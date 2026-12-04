@@ -89,7 +89,7 @@ El navegador bloquea las cookies entre sitios distintos. En local, un proxy (Cad
 - GitHub Actions: `pg_dump` diario, cifrado, a R2; retención 14–30 días (`06` AF-11).
 - Restauración probada antes del lanzamiento y luego mensual en una rama temporal de Neon.
 - Alertas al administrador (panel y correo) si n8n se detiene, la cola de envíos se atrasa, una cuenta de envío falla, se agota un proveedor de IA o el respaldo supera 26 horas.
-- Prueba de carga (k6 o Locust): 1 administrador, 4 ejecutivos, Presidencia y ~50 visitantes simultáneos, con foco en el bloqueo concurrente.
+- Prueba de carga (k6 o Locust): 1 administrador, 4 ejecutivos y ~50 visitantes simultáneos, con foco en el bloqueo concurrente.
 
 ## 9. Lista de verificación antes de producción
 

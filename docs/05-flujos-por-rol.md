@@ -102,7 +102,7 @@ Nuevo lead asignado (al instante) · lead sin primer contacto (4 h laborales) ·
 1. Datos de la empresa (razón social, NIT, datos legales) y cuenta de envío (correo SMTP, tope diario, calentamiento, credencial en n8n); correo de prueba. Verificar SPF, DKIM y DMARC.
 2. Configuración: evento, moneda, precio base por m², beneficios básicos, forma de pago, vigencia, bloqueo, máximo de stands, horario, tope de descuento, modo de invitaciones y textos legales.
 3. Plano e inventario: revisar los 52 stands (precio, `map_ref`); registrar vendidos con venta directa. Paquetes: Oro, Platino, Diamante.
-4. Rubros; 4 ejecutivos con su WhatsApp; usuarios de Presidencia.
+4. Rubros; 4 ejecutivos con su WhatsApp.
 5. Plantillas: ajustar tema, cargar cláusulas del contrato y **publicar** las plantillas (constancia, propuesta, contrato, invitación comercial, invitación por correo y N1).
 6. Preguntas frecuentes y configuración del asistente IA.
 7. Importar la base de 5 empresas, resolver duplicados y asignar.

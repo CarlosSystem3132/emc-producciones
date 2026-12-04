@@ -14,7 +14,7 @@ Convenciones: `uuid` como clave, `timestamptz` UTC, `snake_case`, dinero `numeri
 
 ```
 users   id PK, email citext UNIQUE, password_hash, full_name,
-        role CHECK (admin|ejecutivo|presidencia),
+        role CHECK (admin|ejecutivo),
         status CHECK (activo|bloqueado|inactivo), must_change_password bool,
         failed_logins int, locked_until, last_login_at
 executive_profiles   user_id PK FK, display_name, job_title, experience, whatsapp_e164,
