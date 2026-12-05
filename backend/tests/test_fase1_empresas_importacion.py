@@ -30,8 +30,8 @@ CINCO_EMPRESAS = [
      "contact_email": "contacto3@inmobiliariabolivia.com", "contact_whatsapp": "59173333333"},
     {"legal_name": "Maquinaria Pesada Andina", "country": "Perú",
      "contact_email": "ventas@andina.com.pe"},
-    {"legal_name": "Distribuidora del Sur SRL", "country": "Bolivia",
-     "contact_email": "info@delsur.com"},  # similar a la primera por nombre
+    {"legal_name": "Urbanizaciones del Sur S.A.", "country": "Bolivia",
+     "contact_email": "info@urbanizacionessur.com"},  # mismo nombre normalizado que la primera (`docs/04` §4)
 ]
 
 
@@ -49,7 +49,7 @@ async def test_importa_cinco_empresas(
     assert preview.status_code == 201
     body = preview.json()
     assert body["total"] == 5
-    assert body["duplicates"] >= 1  # «Urbanizaciones del Sur» vs «Distribuidora del Sur»
+    assert body["duplicates"] >= 1  # «Urbanizaciones del Sur S.R.L.» vs «Urbanizaciones del Sur S.A.»
 
     confirm = await client.post(
         f"/v1/admin/imports/{body['id']}/confirm", json={}, headers=headers

@@ -139,6 +139,11 @@ async def create_import(
     }
 
 
+@router.get("/imports/template")
+async def import_template(user: User = AdminUser) -> Response:
+    return Response(content=imports_service.template_csv(), media_type="text/csv")
+
+
 @router.get("/imports/{import_id}")
 async def get_import(
     import_id: int,
@@ -173,11 +178,6 @@ async def confirm_import(
         owner_executive_id=payload.owner_executive_id,
     )
     return {"created": len(created), "company_ids": created}
-
-
-@router.get("/imports/template")
-async def import_template(user: User = AdminUser) -> Response:
-    return Response(content=imports_service.template_csv(), media_type="text/csv")
 
 
 @router.get("/duplicates")

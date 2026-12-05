@@ -21,6 +21,7 @@ import httpx
 import pytest
 import pytest_asyncio
 from alembic.config import Config as AlembicConfig
+from argon2 import PasswordHasher
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -30,6 +31,7 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from alembic import command
+from app import security as app_security
 from app.db import get_db
 from app.main import app
 from app.models import ExecutiveProfile, Package, Stand, User, Zone

@@ -189,6 +189,7 @@ async def test_reasignacion_manual_por_admin(
     )
     company_id = await seed_company(db, "Empresa Reasignar", owner=exec_a)
     lead = await _lead(db, company_id, exec_a)
+    await seed_user(db, email=ADMIN_EMAIL, password=PASSWORD, role="admin")
 
     headers = await auth_headers(client, ADMIN_EMAIL, PASSWORD)
     response = await client.post(
@@ -213,6 +214,7 @@ async def test_venta_directa_completa(
 ) -> None:
     """`docs/05` §3.7: lead en Vendido, stands a Vendido y todo auditado."""
     catalog = await seed_catalog(db)
+    await seed_user(db, email=ADMIN_EMAIL, password=PASSWORD, role="admin")
     headers = await auth_headers(client, ADMIN_EMAIL, PASSWORD)
 
     response = await client.post(
@@ -251,6 +253,7 @@ async def test_venta_directa_falla_si_un_stand_no_esta_disponible(
 ) -> None:
     """Si un stand dejó de estar disponible, no se registra nada (`docs/05` §3.7)."""
     catalog = await seed_catalog(db)
+    await seed_user(db, email=ADMIN_EMAIL, password=PASSWORD, role="admin")
     headers = await auth_headers(client, ADMIN_EMAIL, PASSWORD)
 
     first = await client.post(

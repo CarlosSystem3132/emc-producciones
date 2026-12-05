@@ -23,6 +23,11 @@ def stand_list_price(stand: Stand) -> Decimal:
     return (stand.area_m2 * stand.price_per_m2).quantize(TWO_PLACES, rounding=ROUND_HALF_UP)
 
 
+def money_str(value: Decimal) -> str:
+    """Formato canónico de dinero en `price_snapshot`: 2 decimales (`docs/04` §1)."""
+    return str(value.quantize(TWO_PLACES, rounding=ROUND_HALF_UP))
+
+
 def package_applies(package: Package, stand: Stand) -> bool:
     return package.applies_to == "ambos" or package.applies_to == stand.type
 
@@ -69,11 +74,11 @@ def resolve_prices(
         raise ProblemError(403, "discount_over_cap", cap=str(exec_max_pct))
 
     snapshot = {
-        "stand_price": str(stand_list_price(stand)),
-        "package_price": str(package.price) if package is not None else None,
-        "applied_price": str(base),
-        "final_price": str(final_price),
-        "discount_pct": str(computed_discount),
+        "stand_price": money_str(stand_list_price(stand)),
+        "package_price": money_str(package.price) if package is not None else None,
+        "applied_price": money_str(base),
+        "final_price": money_str(final_price),
+        "discount_pct": money_str(computed_discount),
         "currency": package.currency if package is not None else stand.currency,
     }
     return base, final_price, computed_discount, snapshot

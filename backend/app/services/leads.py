@@ -73,6 +73,8 @@ async def create_lead(
     """Crea la oportunidad con código `EMC-00001`, asignación y bloqueo de stands.
 
     El código se numera con el id de la fila (secuencial y sin carrera).
+    Todos los stands se bloquean en orden ascendente de `id` (`docs/02` §3) y la
+    transacción es única: si alguno falla, no se guarda nada (AF-01, `docs/06`).
     """
     lead = Lead(
         code="EMC-00000",
@@ -89,7 +91,7 @@ async def create_lead(
     lead.code = f"EMC-{lead.id:05d}"
 
     if stands:
-        for stand, package in stands:
+        for stand, package in sorted(stands, key=lambda pair: pair[0].id):
             await ensure_lead_item(
                 db, lead, stand, package,
                 is_admin=is_admin, exec_max_pct=exec_max_pct,

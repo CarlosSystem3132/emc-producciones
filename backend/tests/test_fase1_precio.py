@@ -94,10 +94,10 @@ async def test_snapshot_de_precio_en_la_reserva(
     )
     assert response.status_code == 201
     snapshot = response.json()["price_snapshot"]
-    assert snapshot["applied_price"] == "2500"
+    assert snapshot["applied_price"] == "2500.00"
     assert snapshot["stand_price"] == "900.00"
-    assert snapshot["package_price"] == "2500"
-    assert snapshot["final_price"] == "2500"
+    assert snapshot["package_price"] == "2500.00"
+    assert snapshot["final_price"] == "2500.00"
 
 
 async def test_precio_final_editable_por_debajo_del_limite(db: AsyncSession) -> None:

@@ -10,26 +10,27 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.errors import ProblemError
-from app.models import Import, ImportRow
+from app.models import Import, ImportRow, Rubro
 from app.services.assignment import choose_executive
 from app.services.companies import create_company, normalize_name
-from app.services.duplicates import find_duplicate_signals, register_candidates
+from app.services.duplicates import Match, find_duplicate_signals, register_candidates
 
 RESULT_OK = "ok"
 RESULT_DUPLICADO = "duplicado"
 RESULT_ERROR = "error"
 
+# Columnas de la plantilla de importación (`docs/03` §3.2): empresa, rubro,
+# nombre del contacto, cargo, correo, WhatsApp, teléfono, ciudad y país.
 TEMPLATE_COLUMNS = (
     "legal_name",
-    "country",
-    "department",
-    "city",
     "rubro",
-    "tax_id",
-    "website",
     "contact_name",
+    "contact_position",
     "contact_email",
     "contact_whatsapp",
+    "contact_phone",
+    "city",
+    "country",
 )
 
 
@@ -67,7 +68,7 @@ async def preview_import(
         else:
             normalized = normalize_name(legal_name)
             emails = [raw.get("contact_email") or ""]
-            phones = [raw.get("contact_whatsapp") or "", raw.get("phone") or ""]
+            phones = [raw.get("contact_whatsapp") or "", raw.get("contact_phone") or ""]
             matches = await find_duplicate_signals(
                 db,
                 legal_name=legal_name,
@@ -86,7 +87,8 @@ async def preview_import(
                 result = RESULT_DUPLICADO
                 detail = {
                     "matches": [
-                        {"company_id": m[0], "score": str(m[1]), **m[2]} for m in matches if m[0]
+                        {**m[2]} if m[0] == 0 else {"company_id": m[0], "score": str(m[1]), **m[2]}
+                        for m in matches
                     ]
                 }
                 duplicates += 1
@@ -104,6 +106,19 @@ async def preview_import(
     await db.commit()
     await db.refresh(import_row)
     return import_row
+
+
+async def _resolve_rubro_id(db: AsyncSession, name: Any) -> int | None:
+    """Resuelve el rubro por nombre contra el catálogo del administrador
+    (`docs/03` §3.12). Un rubro desconocido no se inventa: queda sin asignar."""
+    if not name:
+        return None
+    normalized = normalize_name(str(name))
+    rows = (await db.execute(select(Rubro))).scalars()
+    for rubro in rows:
+        if normalize_name(rubro.name) == normalized:
+            return rubro.id
+    return None
 
 
 async def confirm_import(
@@ -129,6 +144,7 @@ async def confirm_import(
     ).scalars()
 
     created: list[int] = []
+    row_companies: dict[int, int] = {}
     for row in rows:
         if row.result == RESULT_ERROR:
             continue
@@ -137,9 +153,10 @@ async def confirm_import(
         if raw.get("contact_email") or raw.get("contact_whatsapp") or raw.get("contact_name"):
             contact = {
                 "full_name": raw.get("contact_name"),
+                "position": raw.get("contact_position"),
                 "email": raw.get("contact_email"),
                 "whatsapp_e164": raw.get("contact_whatsapp"),
-                "phone": raw.get("phone"),
+                "phone": raw.get("contact_phone"),
             }
 
         owner = owner_executive_id
@@ -155,6 +172,7 @@ async def confirm_import(
             origin="carga_admin" if is_admin else "carga_ejecutivo",
             created_by=actor_user_id,
             owner_executive_id=owner,
+            rubro_id=raw.get("rubro_id") or await _resolve_rubro_id(db, raw.get("rubro")),
             department=raw.get("department"),
             city=raw.get("city"),
             tax_id=raw.get("tax_id"),
@@ -162,15 +180,18 @@ async def confirm_import(
             contact=contact,
         )
         created.append(company.id)
+        row_companies[row.row_number] = company.id
 
         if row.result == RESULT_DUPLICADO and isinstance(row.detail, dict):
-            matches = [
-                (m["company_id"], None, {"signals": [m]})
-                for m in row.detail.get("matches", [])
-                if m.get("company_id")
-            ]
+            # Candidatos contra la base (`company_id`) y dentro del mismo archivo
+            # (`in_file_row`), según `docs/06` AF-08.
+            matches: list[Match] = []
+            for m in row.detail.get("matches", []):
+                other = m.get("company_id") or row_companies.get(m.get("in_file_row"))
+                if other:
+                    matches.append((int(other), None, {"signals": [m]}))
             if matches:
-                await register_candidates(db, company_a=company.id, matches=matches)  # type: ignore[arg-type]
+                await register_candidates(db, company_a=company.id, matches=matches)
 
     import_row.status = "confirmado"
     await db.commit()

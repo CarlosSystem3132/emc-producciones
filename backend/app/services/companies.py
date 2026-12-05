@@ -30,13 +30,18 @@ _CORPORATE_SUFFIXES = (
 
 _SEPARATORS = re.compile(r"[^a-z0-9 ]+")
 _SPACES = re.compile(r"\s+")
+# Puntos y comas dentro de abreviaturas se eliminan sin dejar espacio
+# (`S.R.L.` → `srl`, `S.A.` → `sa`) para que los sufijos societarios se
+# reconozcan también en sus formas puntuadas (`docs/04` §4).
+_ABBREV_DOTS = re.compile(r"[.,]")
 
 
 def normalize_name(legal_name: str) -> str:
     """Razón social sin tildes, puntuación ni sufijos societarios (`docs/04` §4)."""
     text = unicodedata.normalize("NFKD", legal_name)
     text = "".join(ch for ch in text if not unicodedata.combining(ch))
-    text = _SEPARATORS.sub(" ", text.lower())
+    text = _ABBREV_DOTS.sub("", text.lower())
+    text = _SEPARATORS.sub(" ", text)
     words = [w for w in _SPACES.split(text.strip()) if w and w not in _CORPORATE_SUFFIXES]
     return " ".join(words)
 

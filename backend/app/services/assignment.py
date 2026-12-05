@@ -134,7 +134,8 @@ async def mark_for_reassignment(db: AsyncSession, executive_id: int, *, by_user:
             {"executive_id": executive_id, "leads": len(leads)},
             dedup_key=f"reasignar:{executive_id}",
         )
-    await db.commit()
+    # Sin commit: la transacción la posee quien llama (`set_user_status`).
+    await db.flush()
     return len(leads)
 
 

@@ -17,6 +17,7 @@ from app.errors import ProblemError
 from app.models import Company, Lead, Package, Reservation, Stand, User
 from app.services import audit as audit_service
 from app.services.companies import create_company
+from app.services.duplicates import register_company_candidates
 from app.services.pricing import resolve_prices
 from app.services.stands import REASON_VENTA_DIRECTA, write_stand_event
 
@@ -61,8 +62,12 @@ async def direct_sale(
             tax_id=data.get("tax_id"),
             rubro_id=data.get("rubro_id"),
         )
+        # «Elige o crea la empresa (avisa de duplicados)» (`docs/05` §3.7).
+        await register_company_candidates(db, company)
 
     # Validación total antes de escribir: si algún stand no está disponible, no se registra nada.
+    # Los stands se toman en orden ascendente de `id` (`docs/02` §3) para evitar interbloqueos.
+    items = sorted(items, key=lambda entry: entry["stand_id"])
     stands: list[Stand] = []
     packages: list[Package | None] = []
     for entry in items:

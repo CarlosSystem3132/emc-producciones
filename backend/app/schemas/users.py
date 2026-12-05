@@ -33,6 +33,20 @@ class ExecutiveProfilePatch(BaseModel):
     sales_goal: int | None = None
 
 
+class ExecutiveSelfPatch(BaseModel):
+    """Autoperfil del ejecutivo (`docs/03` §4.5): nombre, foto, cargo, experiencia
+    y correo público. El WhatsApp y la recepción de asignaciones solo los cambia
+    el administrador (`docs/03` §3.9), por eso se rechazan aquí."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: str | None = Field(default=None, max_length=120)
+    job_title: str | None = Field(default=None, max_length=120)
+    experience: str | None = None
+    public_email: EmailStr | None = None
+    avatar_key: str | None = Field(default=None, max_length=255)
+
+
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

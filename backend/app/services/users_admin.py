@@ -90,9 +90,7 @@ async def set_user_status(
         actor_user_id=actor_user_id, diff={"from": previous, "to": status},
     )
     if status in ("bloqueado", "inactivo"):
-        await db.commit()
         await mark_for_reassignment(db, user.id, by_user=actor_user_id)
-        return user
     await db.commit()
     return user
 

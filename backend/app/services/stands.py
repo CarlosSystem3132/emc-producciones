@@ -208,7 +208,9 @@ async def hold_stand(
     """Bloqueo atómico (`docs/02` §3): cero filas afectadas → conflicto 409.
 
     Si el bloqueo anterior venció, se persiste su expiración y se encola el N1
-    del titular anterior antes de tomarlo.
+    del titular anterior antes de tomarlo. No confirma: la transacción la posee
+    el caso de uso que llama (`create_lead` / AF-01), de modo que el bloqueo de
+    varios stands es todo o nada (`docs/02` §2).
     """
     now = _now()
     stand = await db.get(Stand, stand_id, with_for_update=True)
@@ -262,7 +264,6 @@ async def hold_stand(
         db, stand, None, STAND_BLOQUEADO_TEMPORAL,
         actor_kind="sistema", actor_id=actor_id, lead_id=lead_id, reason=REASON_BLOQUEO_WEB,
     )
-    await db.commit()
     return stand
 
 

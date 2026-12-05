@@ -101,6 +101,29 @@ async def find_duplicate_signals(
     ]
 
 
+async def register_company_candidates(
+    db: AsyncSession, company: Company
+) -> list[Match]:
+    """Detecta los duplicados de una empresa recién creada y registra los
+    candidatos (`docs/04` §4). Lo usan la carga de empresas y la venta directa
+    (`docs/05` §3.7: «avisa de duplicados»). Nunca se fusiona automáticamente."""
+    contacts = (
+        await db.execute(select(Contact).where(Contact.company_id == company.id))
+    ).scalars()
+    matches = await find_duplicate_signals(
+        db,
+        legal_name=company.legal_name,
+        normalized_name=company.normalized_name,
+        tax_id=company.tax_id,
+        emails=[c.email for c in contacts if c.email],
+        phones=[p for c in contacts for p in (c.whatsapp_e164, c.phone) if p],
+        exclude_company_ids={company.id},
+    )
+    if matches:
+        await register_candidates(db, company_a=company.id, matches=matches)
+    return matches
+
+
 async def register_candidates(
     db: AsyncSession,
     *,

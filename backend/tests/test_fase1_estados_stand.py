@@ -63,6 +63,7 @@ async def test_diez_intentos_simultaneos_dan_un_exito(db: AsyncSession) -> None:
                 await stands_service.hold_stand(
                     session, catalog["stand_a"], lead.id, minutes=30
                 )
+                await session.commit()  # la transacción la posee el caso de uso
                 return True
             except ProblemError:
                 return False

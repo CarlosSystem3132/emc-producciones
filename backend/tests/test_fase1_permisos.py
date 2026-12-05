@@ -149,6 +149,7 @@ async def test_admin_ve_todo(
     client: httpx.AsyncClient, db: AsyncSession
 ) -> None:
     esc = await _escenario(db)
+    await seed_user(db, email=ADMIN_EMAIL, password=PASSWORD, role="admin")
     headers = await auth_headers(client, ADMIN_EMAIL, PASSWORD)
 
     empresas = await client.get("/v1/admin/companies", headers=headers)

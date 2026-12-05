@@ -13,7 +13,7 @@ from app.errors import ProblemError
 from app.models import ExecutiveProfile, Reservation, Stand, User
 from app.pagination import page_dict, paginate
 from app.schemas.commercial import ReleaseReservation, ReserveStand, SellReservation
-from app.schemas.users import ExecutiveProfilePatch
+from app.schemas.users import ExecutiveSelfPatch
 
 router = APIRouter(prefix="/v1/exec", tags=["exec-plano"])
 
@@ -92,8 +92,10 @@ async def get_profile(db: DbSession, user: User = ExecUser) -> dict[str, Any]:
 
 @router.put("/profile")
 async def put_profile(
-    payload: ExecutiveProfilePatch, db: DbSession, user: User = ExecUser
+    payload: ExecutiveSelfPatch, db: DbSession, user: User = ExecUser
 ) -> dict[str, Any]:
+    """Autoperfil: WhatsApp y asignaciones solo los confirma el administrador
+    (`docs/03` §4.5)."""
     if user.role != "ejecutivo":
         raise ProblemError(403, "forbidden_role")
     profile = await db.get(ExecutiveProfile, user.id)

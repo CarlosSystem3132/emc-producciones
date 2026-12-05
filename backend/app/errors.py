@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -66,8 +67,11 @@ def problem_body(status_code: int, code: str, **extra: Any) -> dict[str, Any]:
 
 
 def problem_response(status_code: int, code: str, **extra: Any) -> JSONResponse:
+    # `jsonable_encoder` hace serializable todo el cuerpo (p. ej. `Decimal` en los
+    # `ctx` de los errores de validación de Pydantic, `docs/04` §6).
+    content = jsonable_encoder(problem_body(status_code, code, **extra))
     return JSONResponse(
-        status_code=status_code, content=problem_body(status_code, code, **extra), media_type=CONTENT_TYPE
+        status_code=status_code, content=content, media_type=CONTENT_TYPE
     )
 
 

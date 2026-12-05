@@ -26,6 +26,7 @@ from app.models import (
 from app.repositories import scope
 from app.services import audit as audit_service
 from app.services import companies as companies_service
+from app.services import duplicates as duplicates_service
 from app.services import leads as leads_service
 from app.services import settings as settings_service
 from app.services import stands as stands_service
@@ -107,34 +108,11 @@ async def create_company(
         social=payload.get("social"),
         contact=contact_data,
     )
-    matches = await find_and_register_duplicates(db, company)
+    matches = await duplicates_service.register_company_candidates(db, company)
     await db.commit()
     await db.refresh(company)
     return company, matches
 
-
-async def find_and_register_duplicates(
-    db: AsyncSession, company: Company
-) -> list[tuple[int, Decimal | None, dict[str, Any]]]:
-    """Detecta duplicados de una empresa nueva y registra los candidatos."""
-    from app.models import Contact
-    from app.services.duplicates import find_duplicate_signals, register_candidates
-
-    contacts = (
-        await db.execute(select(Contact).where(Contact.company_id == company.id))
-    ).scalars()
-    matches = await find_duplicate_signals(
-        db,
-        legal_name=company.legal_name,
-        normalized_name=company.normalized_name,
-        tax_id=company.tax_id,
-        emails=[c.email for c in contacts if c.email],
-        phones=[p for c in contacts for p in (c.whatsapp_e164, c.phone) if p],
-        exclude_company_ids={company.id},
-    )
-    if matches:
-        await register_candidates(db, company_a=company.id, matches=matches)
-    return matches
 
 
 # ----------------------------- oportunidades -----------------------------
