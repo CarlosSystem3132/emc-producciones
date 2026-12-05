@@ -1,0 +1,64 @@
+# Entorno local de la Plataforma Comercial EMC (`docs/08` §1).
+# Servicios: api, n8n, db (PostgreSQL 16) y mailpit (SMTP de desarrollo).
+# Las imágenes están fijadas en `docs/10` §5. Ningún secreto real vive aquí:
+# los valores de desarrollo se pueden sobrescribir con un `.env` en la raíz.
+
+services:
+  db:
+    image: postgres:16.16
+    environment:
+      POSTGRES_USER: emc
+      POSTGRES_PASSWORD: emc
+      POSTGRES_DB: emc_local
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U emc -d emc_local"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    ports:
+      - "1025:1025"   # SMTP (lo usa n8n en local)
+      - "8025:8025"   # Interfaz web de correo de desarrollo
+
+  n8n:
+    image: n8nio/n8n:3.4.3
+    depends_on:
+      - mailpit
+    environment:
+      GENERIC_TIMEZONE: America/La_Paz
+      TZ: America/La_Paz
+      WEBHOOK_URL: http://localhost:5678/
+      N8N_SECURE_COOKIE: "false"
+    ports:
+      - "5678:5678"
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+  api:
+    build: ./backend
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://emc:emc@db:5432/emc_local
+      JWT_SECRET: solo-desarrollo-cambiar
+      INTERNAL_API_KEY: solo-desarrollo-cambiar
+      JWT_ACCESS_MINUTES: "15"
+      REFRESH_DAYS: "14"
+      REFRESH_COOKIE_SECURE: "false"
+      N8N_WEBHOOK_BASE_URL: http://n8n:5678/
+      N8N_WEBHOOK_SECRET: solo-desarrollo-cambiar
+      ALLOWED_ORIGINS: http://localhost:4321
+      TZ: America/La_Paz
+    ports:
+      - "8000:8000"
+
+volumes:
+  db_data:
+  n8n_data:

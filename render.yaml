@@ -1,0 +1,59 @@
+# Despliegue de la API en Render (`docs/08` §3).
+# Los valores secretos se definen en el panel de Render; aquí solo se declaran
+# las variables (sync: false) y los valores no sensibles.
+
+services:
+  - type: web
+    name: emc-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: INTERNAL_API_KEY
+        sync: false
+      - key: N8N_WEBHOOK_BASE_URL
+        sync: false
+      - key: N8N_WEBHOOK_SECRET
+        sync: false
+      - key: TURNSTILE_SECRET
+        sync: false
+      - key: SIGNING_SECRET
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_KEY
+        sync: false
+      - key: S3_SECRET
+        sync: false
+      - key: SENTRY_DSN
+        sync: false
+      - key: JWT_ACCESS_MINUTES
+        value: "15"
+      - key: REFRESH_DAYS
+        value: "14"
+      - key: TZ
+        value: America/La_Paz
+      - key: PUBLIC_SITE_URL
+        sync: false
+      - key: PANEL_URL
+        sync: false
+      - key: API_URL
+        sync: false
+      - key: ALLOWED_ORIGINS
+        sync: false

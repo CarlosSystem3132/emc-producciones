@@ -1,0 +1,28 @@
+[project]
+name = "emc-plataforma-comercial-api"
+version = "0.1.0"
+description = "API de la Plataforma Comercial EMC — Expo El Alto 2027"
+requires-python = ">=3.12,<3.13"
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "B", "SIM", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+warn_unused_ignores = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-q"
+
+[tool.ruff.lint.per-file-ignores]
+# Migraciones generadas por Alembic: no se reescriben a mano.
+"alembic/versions/*" = ["E501"]

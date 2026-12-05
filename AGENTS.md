@@ -35,7 +35,7 @@ Despliegue: Hostinger (sitio y paneles), Render (API), Neon (base), Northflank (
 
 - Analizar el código Astro existente y reutilizar su estructura, diseño y componentes.
 - No desarrollar con versiones Obsoletas de librerias, herramientas, etc.
-- Mantener versiones compatibles en todo el proyecto. 
+- Mantener versiones compatibles en todo el proyecto.
 - Agregar únicamente los módulos faltantes (conexión a la API, paneles, formularios, plano interactivo).
 - Todo **responsive**; detalles y formularios en **ventanas flotantes**, sin cambiar de pantalla (`docs/03` §0).
 - Mantener la compatibilidad con el diseño actual.
@@ -54,7 +54,7 @@ Siempre se leen `02` §1 y §3, `04` §1.8, §2, §5 y §6.6, y `06` §0.
 1. **No inventes datos de negocio.** Precios, textos legales y plazos salen de los documentos o de Configuración. Si falta algo, pregunta antes de codificar.
 2. **Lo excluido no se implementa** (`docs/01` §3). No agregues funcionalidades que los documentos no pidan.
 3. **La IA propone, el backend decide.** La IA solo se usa en el chat; ninguna regla crítica depende de ella.
-4. **n8n orquesta, la API decide.** Son 4 workflows (`docs/06` §3). Sin workers, colas ni tareas en segundo plano en la API; la cola de envíos es `outbound_messages`. La API nunca abre SMTP: el correo sale solo por n8n desde el correo de EMC, y las credenciales SMTP viven solo en n8n. n8n no accede a la base; solo llama a `/v1/internal/*` (`docs/04` §6.6). Los routers `internal/` son delgados.
+4. **n8n orquesta, la API decide.** Son 4 workflows (`docs/06` §3). Sin workers, colas ni tareas en segundo plano en la API; la cola de envíos es `outbound_messages`. La API nunca abre SMTP: el correo sale solo por n8n desde el correo de EMC, y las credenciales SMTP viven solo en n8n. n8n no accede a la base; solo llama a `/v1/internal/*` (`docs/04` §6.5). Los routers `internal/` son delgados.
 5. **Intocables:** bloqueo atómico, auditoría, permisos entre ejecutivos, lista de exclusión, respaldos.
 6. **Precio:** cada paquete es individual (un stand); incluye el stand y reemplaza su precio; nunca se suman (`docs/04` §1.8).
 7. **Estados del stand:** el sitio muestra 3 (Disponible, Reservado, Vendido); los paneles muestran todos (`docs/03` §0).

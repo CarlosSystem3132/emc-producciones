@@ -14,7 +14,7 @@ El frontend público ya existe en Astro. No se reconstruye: se reutilizan su est
 
 | Capa | Elección | Hosting / servicio |
 |---|---|---|
-| Sitio y paneles | Astro + TypeScript + Tailwind; islas Preact o React | Hostinger Premium (con CDN) |
+| Sitio y paneles | Astro + TypeScript + Tailwind (solo paneles); islas React (sitio público conserva su CSS) | Hostinger Premium (con CDN) |
 | Backend | Python 3.12, FastAPI, Pydantic v2 | Render Free (Docker, 512 MB RAM, 0,1 CPU) |
 | Datos | PostgreSQL 16, SQLAlchemy 2.0 async, Alembic; `pg_trgm`, `unaccent`, `citext` | Neon Free (1 GB, no expira, SSL) |
 | Autenticación | JWT corto + refresh rotativo en cookie httpOnly; Argon2id | Dentro de FastAPI |
