@@ -1,6 +1,7 @@
 """API interna de n8n (`docs/04` §6.5 y §8).
 
 Criterio de salida de Fase 0: `/v1/internal/*` rechaza sin `X-Internal-Key`.
+Los endpoints llegan con su fase (`docs/09` §1): hoy solo `daily` sigue pendiente.
 """
 
 from __future__ import annotations
@@ -50,11 +51,13 @@ async def test_rechaza_con_clave_incorrecta(
     assert response.status_code == 401
 
 
-@pytest.mark.parametrize(("method", "path", "body"), RUTAS)
+@pytest.mark.parametrize(
+    ("method", "path", "body"), [("POST", "/v1/internal/daily", None)]
+)
 async def test_autenticada_pero_pendiente_de_su_fase(
     client: httpx.AsyncClient, method: str, path: str, body: dict | None
 ) -> None:
+    """`daily` es de Fase 3: hasta entonces responde 501 con la clave válida."""
     response = await _call(client, method, path, body, {"X-Internal-Key": CLAVE_OK})
-    # La clave es válida: la lógica llega en su fase y responde 501.
     assert response.status_code == 501
     assert response.json()["detail"] == "not_implemented"

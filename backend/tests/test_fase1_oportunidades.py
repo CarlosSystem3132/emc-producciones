@@ -6,9 +6,12 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import AssignmentHistory, Company, Lead, Notification
-from app.services.assignment import assign_lead, choose_executive, mark_for_reassignment
-from app.services.leads import create_lead
+from app.modules.assignment.models import AssignmentHistory
+from app.modules.companies.models import Company
+from app.modules.leads.models import Lead
+from app.modules.notifications.models import Notification
+from app.modules.assignment.service import assign_lead, choose_executive, mark_for_reassignment
+from app.modules.leads.service import create_lead
 from tests.conftest import (
     ADMIN_EMAIL,
     auth_headers,
@@ -127,7 +130,7 @@ async def test_etapas_se_avanzan_sin_saltos(
 async def test_descartar_pide_motivo_y_libera_bloqueos(
     client: httpx.AsyncClient, db: AsyncSession
 ) -> None:
-    from app.services.stands import hold_stand
+    from app.modules.stands.service import hold_stand
 
     exec_a = await seed_user(
         db, email="descarte-a@emcproducciones.com.bo", password=PASSWORD,
@@ -236,7 +239,8 @@ async def test_venta_directa_completa(
     assert body["lead"]["stage"] == "vendido"
     assert sorted(body["stands"]) == sorted([catalog["stand_a"], catalog["stand_b"]])
 
-    from app.models import AuditLog, Stand
+    from app.modules.audit.models import AuditLog
+    from app.modules.stands.models import Stand
 
     for stand_id in (catalog["stand_a"], catalog["stand_b"]):
         stand = await db.get(Stand, stand_id)
@@ -279,7 +283,7 @@ async def test_venta_directa_falla_si_un_stand_no_esta_disponible(
     )
     assert second.status_code == 409
 
-    from app.models import Stand
+    from app.modules.stands.models import Stand
 
     stand_b = await db.get(Stand, catalog["stand_b"])
     assert stand_b is not None and stand_b.status == "disponible", "no debe quedar registrado nada"

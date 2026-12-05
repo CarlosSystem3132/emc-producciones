@@ -1,4 +1,4 @@
-"""Entorno Alembic: migraciones sobre el motor async de `app.db`."""
+"""Entorno Alembic: migraciones sobre el motor async de `app.core.db`."""
 
 from __future__ import annotations
 
@@ -9,10 +9,10 @@ from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-import app.models  # noqa: F401  (registra todos los modelos)
+import app.modules  # noqa: F401  (importa todos los modelos y completa `Base.metadata`)
 from alembic import context
-from app.config import get_settings
-from app.db import Base
+from app.core.config import get_settings
+from app.core.db import Base
 
 config = context.config
 

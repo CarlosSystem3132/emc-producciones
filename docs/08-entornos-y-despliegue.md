@@ -100,3 +100,43 @@ El navegador bloquea las cookies entre sitios distintos. En local, un proxy (Cad
 - [ ] Webhook perdido: el mensaje sale en la siguiente ejecución programada.
 - [ ] Respaldo diario en R2 y restauración probada en Neon.
 - [ ] Solo datos ficticios hasta la aceptación.
+
+## 10. Suite de pruebas funcionales
+
+La suite vive en `backend/tests/` y se ejecuta contra una **base PostgreSQL real**
+(las migraciones de Alembic se aplican al arrancar, para validar también el camino
+de despliegue). No usa SQLite ni dobles de base.
+
+**Requisitos de la base de prueba**
+
+| Requisito | Detalle |
+|---|---|
+| Motor | PostgreSQL 16 (línea 16; no se usan funciones de 17+) |
+| Extensiones | `citext`, `pg_trgm` y `unaccent` — las migraciones las crean con `CREATE EXTENSION IF NOT EXISTS`, así que el rol de prueba necesita poder crearlas |
+| Rol y base | Rol con permiso de crear extensiones y una base vacía propia de pruebas |
+| Datos | Las pruebas hacen `TRUNCATE … RESTART IDENTITY CASCADE` sobre las tablas de la aplicación en cada caso: no compartir la base con datos reales |
+
+**Configuración** (`backend/tests/conftest.py`, con valores por omisión)
+
+| Variable | Valor por omisión | Nota |
+|---|---|---|
+| `DATABASE_URL` | `postgresql+asyncpg://…@127.0.0.1:55432/emc_test` | El puerto y las credenciales se sobreescriben desde el entorno |
+| `JWT_SECRET` | fijo de prueba | Solo en pruebas |
+| `INTERNAL_API_KEY` | fijo de prueba | Solo en pruebas; valida `/v1/internal/*` |
+| `REFRESH_COOKIE_SECURE` | `false` | El cliente de pruebas va por HTTP |
+
+**Ejecución**
+
+```bash
+cd backend
+python -m pytest                                     # toda la suite
+python -m pytest tests/test_fase1_estados_stand.py   # un archivo
+```
+
+Los casos de Argon2id se ejecutan con coste reducido (`conftest.py`) para que la
+suite sea tolerable: la lógica es la misma, solo cambian los parámetros de hashing.
+La suite completa tarda alrededor de 6 minutos.
+
+La base de pruebas **no** es el contenedor `db` de Docker Compose de §1: ese es el
+entorno de desarrollo con datos ficticios. Conviene una base aparte para poder
+ejecutar la suite mientras el entorno local está levantado.

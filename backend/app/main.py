@@ -3,6 +3,10 @@
 Punto de entrada: `uvicorn app.main:app`. La lógica de negocio vive en la API
 (`docs/02` §1.1); n8n solo orquesta. Errores en `application/problem+json`
 (`docs/04` §6).
+
+Los routers viven en `app/modules/<dominio>/router.py` y aquí se montan con el
+prefijo de rol, de modo que la superficie de `docs/04` §6.3 (admin) y §6.4
+(ejecutivo) no cambia.
 """
 
 from __future__ import annotations
@@ -12,11 +16,60 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api import auth, health, internal
-from app.api.admin import router as admin_router
-from app.api.exec import router as exec_router
-from app.config import get_settings
-from app.errors import ProblemError, http_exception_handler
+from app.core import health
+from app.core.config import get_settings
+from app.core.errors import ProblemError, http_exception_handler
+from app.modules.assignment.router import admin_router as assignment_admin
+from app.modules.audit.router import admin_router as audit_admin
+from app.modules.auth.router import router as auth_routes
+from app.modules.companies.router import admin_router as companies_admin
+from app.modules.companies.router import exec_router as companies_exec
+from app.modules.duplicates.router import admin_router as duplicates_admin
+from app.modules.imports.router import admin_router as imports_admin
+from app.modules.imports.router import exec_router as imports_exec
+from app.modules.internal.router import router as internal_routes
+from app.modules.leads.router import admin_router as leads_admin
+from app.modules.leads.router import exec_router as leads_exec
+from app.modules.packages.router import admin_router as packages_admin
+from app.modules.packages.router import public_router as packages_public
+from app.modules.reservations.router import admin_router as reservations_admin
+from app.modules.reservations.router import exec_router as reservations_exec
+from app.modules.settings.router import admin_router as settings_admin
+from app.modules.settings.router import public_router as settings_public
+from app.modules.stands.router import admin_router as stands_admin
+from app.modules.stands.router import exec_router as stands_exec
+from app.modules.stands.router import public_router as stands_public
+from app.modules.users.router import admin_router as users_admin
+from app.modules.users.router import exec_router as users_exec
+
+PUBLIC_ROUTERS = (
+    stands_public,
+    packages_public,
+    settings_public,
+)
+
+ADMIN_ROUTERS = (
+    users_admin,
+    assignment_admin,
+    stands_admin,
+    packages_admin,
+    companies_admin,
+    imports_admin,
+    duplicates_admin,
+    leads_admin,
+    reservations_admin,
+    settings_admin,
+    audit_admin,
+)
+
+EXEC_ROUTERS = (
+    users_exec,
+    stands_exec,
+    companies_exec,
+    imports_exec,
+    leads_exec,
+    reservations_exec,
+)
 
 
 def create_app() -> FastAPI:
@@ -42,10 +95,14 @@ def create_app() -> FastAPI:
     application.add_exception_handler(RequestValidationError, http_exception_handler)
 
     application.include_router(health.router)
-    application.include_router(auth.router)
-    application.include_router(internal.router)
-    application.include_router(admin_router)
-    application.include_router(exec_router)
+    application.include_router(auth_routes)
+    application.include_router(internal_routes)
+    for router in PUBLIC_ROUTERS:
+        application.include_router(router)
+    for router in ADMIN_ROUTERS:
+        application.include_router(router)
+    for router in EXEC_ROUTERS:
+        application.include_router(router)
     return application
 
 

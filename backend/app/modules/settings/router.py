@@ -1,0 +1,128 @@
+"""Rutas HTTP del módulo `settings` (`docs/04` §6).
+
+Se monta desde `app.main` con el prefijo de rol; la lógica vive en `service.py`.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import select
+
+from app.core.deps import DbSession, require_roles
+from app.core.errors import ProblemError
+from app.core.pagination import page_dict, paginate
+from app.modules.audit import service as audit_service
+from app.modules.companies.models import Rubro
+from app.modules.companies.schemas import rubro_out
+from app.modules.settings import service as settings_service
+from app.modules.settings.models import Event
+from app.modules.settings.schemas import EventPut, RubroCreate, SettingsPut
+from app.modules.users.models import User
+
+
+admin_router = APIRouter(prefix="/v1/admin", tags=["admin-ajustes"])
+
+
+AdminUser = Depends(require_roles("admin"))
+
+
+@admin_router.get("/settings/{key}")
+async def admin_get_setting(
+    key: str,
+    db: DbSession,
+    user: User = AdminUser,
+) -> dict[str, Any]:
+    return {"key": key, "value": await settings_service.get_setting(db, key)}
+
+
+@admin_router.put("/settings/{key}")
+async def admin_put_setting(
+    key: str, payload: SettingsPut, db: DbSession, user: User = AdminUser
+) -> dict[str, Any]:
+    value = await settings_service.put_setting(db, key, payload.value, user.id)
+    audit_service.record(
+        db, action="ajuste_actualizado", entity="setting", entity_id=key,
+        actor_user_id=user.id, diff={"value": str(payload.value)},
+    )
+    await db.commit()
+    return {"key": key, "value": value}
+
+
+@admin_router.get("/event")
+async def admin_get_event(db: DbSession, user: User = AdminUser) -> dict[str, Any]:
+    event = (await db.execute(select(Event).order_by(Event.id))).scalars().first()
+    if event is None:
+        return {"name": None, "event_date": None, "venue": None, "goals": None}
+    return {
+        "id": event.id, "name": event.name, "event_date": event.event_date,
+        "venue": event.venue, "goals": event.goals,
+    }
+
+
+@admin_router.put("/event")
+async def admin_put_event(
+    payload: EventPut,
+    db: DbSession,
+    user: User = AdminUser,
+) -> dict[str, Any]:
+    event = (await db.execute(select(Event).order_by(Event.id))).scalars().first()
+    if event is None:
+        event = Event(name=payload.name)
+        db.add(event)
+    event.name = payload.name
+    event.event_date = payload.event_date
+    event.venue = payload.venue
+    event.goals = payload.goals
+    await db.commit()
+    return {
+        "id": event.id, "name": event.name, "event_date": event.event_date,
+        "venue": event.venue, "goals": event.goals,
+    }
+
+
+@admin_router.get("/rubros")
+async def admin_list_rubros(
+    db: DbSession,
+    user: User = AdminUser,
+    cursor: int | None = Query(None),
+    limit: int | None = Query(None),
+) -> dict[str, Any]:
+    rows, next_cursor = await paginate(db, select(Rubro), Rubro, cursor, limit)
+    return page_dict([rubro_out(r) for r in rows], next_cursor)
+
+
+@admin_router.post("/rubros", status_code=201)
+async def admin_create_rubro(
+    payload: RubroCreate,
+    db: DbSession,
+    user: User = AdminUser,
+) -> dict[str, Any]:
+    if (await db.execute(select(Rubro).where(Rubro.name == payload.name))).scalar_one_or_none():
+        raise ProblemError(409, "conflict", reason="rubro_exists")
+    rubro = Rubro(**payload.model_dump())
+    db.add(rubro)
+    await db.commit()
+    return rubro_out(rubro)
+
+
+# ------------------------------- público (`docs/04` §6.1) -------------------------------
+
+public_router = APIRouter(prefix="/v1/public", tags=["publico-evento"])
+
+
+@public_router.get("/event")
+async def public_event(db: DbSession) -> dict[str, Any]:
+    """Datos públicos del evento (`docs/04` §1.1, tabla `events`)."""
+    from app.modules.settings.models import Event
+
+    event = (await db.execute(select(Event).order_by(Event.id).limit(1))).scalar_one_or_none()
+    if event is None:
+        return {"name": "", "event_date": None, "venue": "", "goals": {}}
+    return {
+        "name": event.name,
+        "event_date": event.event_date.isoformat() if event.event_date else None,
+        "venue": event.venue,
+        "goals": event.goals or {},
+    }

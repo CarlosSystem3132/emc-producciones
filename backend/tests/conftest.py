@@ -31,12 +31,14 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from alembic import command
-from app import security as app_security
-from app.db import get_db
+from app.core import security as app_security
+from app.core.db import get_db
 from app.main import app
-from app.models import ExecutiveProfile, Package, Stand, User, Zone
-from app.models.user import ROLE_ADMIN, ROLE_EJECUTIVO, STATUS_ACTIVO
-from app.security import hash_password
+from app.modules.packages.models import Package
+from app.modules.stands.models import Stand, Zone
+from app.modules.users.models import ExecutiveProfile, User
+from app.modules.users.models import ROLE_ADMIN, ROLE_EJECUTIVO, STATUS_ACTIVO
+from app.core.security import hash_password
 
 # Argon2id con parámetros ligeros SOLO en pruebas: la lógica es la misma y el
 # coste de hashing por defecto haría la suite intolerablemente lenta.
@@ -181,7 +183,7 @@ async def seed_catalog(db: AsyncSession) -> dict[str, int]:
 
 
 async def seed_company(db: AsyncSession, legal_name: str, owner: int | None = None, **kw) -> int:
-    from app.services.companies import create_company
+    from app.modules.companies.repository import create_company
 
     company = await create_company(
         db,
@@ -199,7 +201,7 @@ async def seed_company(db: AsyncSession, legal_name: str, owner: int | None = No
 
 async def make_refresh_for(db: AsyncSession, user_id: int) -> str:
     """Crea un refresh válido directamente y devuelve el token crudo."""
-    from app.services.auth_service import issue_tokens
+    from app.modules.auth.service import issue_tokens
 
     user = await db.get(User, user_id)
     assert user is not None

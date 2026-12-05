@@ -11,7 +11,9 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Company, DuplicateCandidate, OutboundMessage, SuppressionList
+from app.modules.companies.models import Company
+from app.modules.duplicates.models import DuplicateCandidate
+from app.modules.outbound.models import OutboundMessage, SuppressionList
 from tests.conftest import (
     ADMIN_EMAIL,
     ADMIN_PASSWORD,
@@ -101,10 +103,21 @@ async def test_importacion_con_fila_invalida(
 async def test_plantilla_de_importacion(
     client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
 ) -> None:
+    """La plantilla expone exactamente las 9 columnas de `docs/03` §3.2, en ese orden.
+
+    El contrato documentado es: empresa, rubro, nombre del contacto, cargo, correo,
+    WhatsApp, teléfono, ciudad y país. Se escribe el encabezado literal (y no se
+    importa `TEMPLATE_COLUMNS`) para que la prueba siga siendo una comprobación
+    independiente de la especificación.
+    """
     headers = await auth_headers(client, ADMIN_EMAIL, ADMIN_PASSWORD)
     response = await client.get("/v1/admin/imports/template", headers=headers)
     assert response.status_code == 200
-    assert response.text.startswith("legal_name,country")
+    assert response.headers["content-type"].startswith("text/csv")
+    assert response.text == (
+        "legal_name,rubro,contact_name,contact_position,contact_email,"
+        "contact_whatsapp,contact_phone,city,country\n"
+    )
 
 
 async def test_duplicados_se_resuelven_sin_fusion_automatica(

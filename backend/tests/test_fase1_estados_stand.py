@@ -14,10 +14,13 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.errors import ProblemError
-from app.models import Company, Lead, Notification, Stand, StandEvent
-from app.services import stands as stands_service
-from app.services.leads import create_lead
+from app.core.errors import ProblemError
+from app.modules.companies.models import Company
+from app.modules.leads.models import Lead
+from app.modules.notifications.models import Notification
+from app.modules.stands.models import Stand, StandEvent
+from app.modules.stands import service as stands_service
+from app.modules.leads.service import create_lead
 from tests.conftest import (
     ADMIN_EMAIL,
     ADMIN_PASSWORD,
@@ -303,7 +306,7 @@ async def test_inhabilitar_stand_con_reserva_activa(
 
 
 async def test_toda_transicion_escribe_evento_y_auditoria(db: AsyncSession) -> None:
-    from app.models import AuditLog
+    from app.modules.audit.models import AuditLog
 
     catalog = await seed_catalog(db)
     company_id = await seed_company(db, "Empresa Auditoria")

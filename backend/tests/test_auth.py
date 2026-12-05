@@ -9,8 +9,8 @@ from __future__ import annotations
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.user import User
-from app.security import create_access_token
+from app.modules.users.models import User
+from app.core.security import create_access_token
 from tests.conftest import (
     ADMIN_EMAIL,
     ADMIN_PASSWORD,
@@ -184,7 +184,7 @@ async def test_token_de_un_rol_no_da_privilegios_de_otro(
     """El JWT porta el rol; `require_roles` lo exige por ruta (`docs/04` §5)."""
     from fastapi import HTTPException
 
-    from app.api.deps import require_roles
+    from app.core.deps import require_roles
 
     admin_user = User(
         id=seed_users["admin"],
@@ -212,7 +212,7 @@ async def test_token_de_un_rol_no_da_privilegios_de_otro(
 async def test_access_token_expirado_es_invalido(
     client: httpx.AsyncClient, seed_users: dict[str, int]
 ) -> None:
-    from app.security import AuthError, decode_access_token
+    from app.core.security import AuthError, decode_access_token
 
     token = create_access_token(seed_users["admin"], "admin")
     assert decode_access_token(token)["role"] == "admin"

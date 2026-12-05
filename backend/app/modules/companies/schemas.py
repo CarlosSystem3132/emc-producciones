@@ -1,0 +1,99 @@
+"""Esquemas Pydantic del módulo `companies`."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, EmailStr, Field
+
+from app.modules.companies.models import Company, Contact, Rubro
+
+
+class ContactIn(BaseModel):
+    full_name: str | None = Field(default=None, max_length=120)
+    position: str | None = Field(default=None, max_length=120)
+    email: EmailStr | None = None
+    whatsapp_e164: str | None = Field(default=None, max_length=20)
+    phone: str | None = Field(default=None, max_length=20)
+    is_primary: bool = True
+
+
+class CompanyCreate(BaseModel):
+    legal_name: str = Field(min_length=1, max_length=200)
+    country: str = Field(min_length=1, max_length=60)
+    department: str | None = Field(default=None, max_length=80)
+    city: str | None = Field(default=None, max_length=80)
+    rubro_id: int | None = None
+    tax_id: str | None = Field(default=None, max_length=40)
+    website: str | None = Field(default=None, max_length=200)
+    social: dict[str, Any] | None = None
+    owner_executive_id: int | None = None
+    contact: ContactIn | None = None
+
+
+class CompanyPatch(BaseModel):
+    legal_name: str | None = Field(default=None, min_length=1, max_length=200)
+    country: str | None = Field(default=None, min_length=1, max_length=60)
+    department: str | None = Field(default=None, max_length=80)
+    city: str | None = Field(default=None, max_length=80)
+    rubro_id: int | None = None
+    tax_id: str | None = Field(default=None, max_length=40)
+    website: str | None = Field(default=None, max_length=200)
+    social: dict[str, Any] | None = None
+    owner_executive_id: int | None = None
+    status: str | None = Field(default=None, pattern="^(prospecto|en_gestion|cliente|descartada)$")
+
+
+class DoNotContact(BaseModel):
+    reason: str | None = Field(default=None, max_length=200)
+
+
+class BulkReassign(BaseModel):
+    company_ids: list[int] = Field(min_length=1)
+    executive_id: int
+
+
+def contact_out(contact: Contact) -> dict[str, Any]:
+    return {
+        "id": contact.id,
+        "company_id": contact.company_id,
+        "full_name": contact.full_name,
+        "position": contact.position,
+        "email": contact.email,
+        "whatsapp_e164": contact.whatsapp_e164,
+        "phone": contact.phone,
+        "is_primary": contact.is_primary,
+        "email_valid": contact.email_valid,
+    }
+
+
+def company_out(company: Company, seguimiento: str | None = None) -> dict[str, Any]:
+    return {
+        "id": company.id,
+        "legal_name": company.legal_name,
+        "normalized_name": company.normalized_name,
+        "rubro_id": company.rubro_id,
+        "country": company.country,
+        "department": company.department,
+        "city": company.city,
+        "tax_id": company.tax_id,
+        "website": company.website,
+        "social": company.social,
+        "origin": company.origin,
+        "owner_executive_id": company.owner_executive_id,
+        "contact_status": company.contact_status,
+        "do_not_contact": company.do_not_contact,
+        "status": company.status,
+        "invited_at": company.invited_at,
+        "created_by": company.created_by,
+        "seguimiento": seguimiento,
+    }
+
+
+def rubro_out(rubro: Rubro) -> dict[str, Any]:
+    return {
+        "id": rubro.id,
+        "name": rubro.name,
+        "priority": rubro.priority,
+        "active": rubro.active,
+    }

@@ -1,0 +1,226 @@
+"""API interna para n8n `/v1/internal/*` (`docs/04` §6.5).
+
+Todas las rutas exigen `X-Internal-Key` (401 sin ella o con clave incorrecta).
+Son idempotentes y **registran una fila en `automation_runs`** en cada llamada:
+con ese latido la API detecta que n8n se detuvo (`docs/06` §3.1).
+
+Reglas (`AGENTS.md` regla 4): n8n orquesta, la API decide. Estos routers son
+delgados: no hay reglas de negocio aquí, solo delegar y registrar.
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from fastapi import APIRouter, Depends, Response, status
+from pydantic import BaseModel
+from sqlalchemy import select, update
+
+from app.core.deps import DbSession, require_internal_key
+from app.modules.documents import service as documents_service
+from app.modules.outbound import service as outbound_service
+from app.modules.internal.models import AutomationRun
+from app.modules.leads.models import Lead
+from app.modules.notifications.service import notify_admins, notify_user
+from app.modules.outbound.models import OutboundMessage
+from app.modules.stands import service as stands_service
+from app.modules.users.models import User
+
+router = APIRouter(
+    prefix="/v1/internal",
+    tags=["interna"],
+    dependencies=[Depends(require_internal_key)],
+)
+
+_NOT_IMPLEMENTED = status.HTTP_501_NOT_IMPLEMENTED
+
+# Un reclamo sin resultado tras este tiempo vuelve a la cola (`docs/06` AF-02).
+STALE_CLAIM_MINUTES = 10
+# Bloqueo con este tiempo o más transcurrido → aviso «Stand por expirar».
+EXPIRING_ALERT_MINUTES = 20
+
+
+class OutboundClaimRequest(BaseModel):
+    limit: int = 10
+
+
+class OutboundResultRequest(BaseModel):
+    claim_token: str
+    status: str
+    error: str | None = None
+
+
+class SystemAlertRequest(BaseModel):
+    workflow: str
+    message: str
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+async def _record(db: DbSession, workflow: str, processed: int, detail: Any = None) -> None:
+    db.add(
+        AutomationRun(
+            workflow=workflow, status="ok", processed=processed, detail=detail, created_at=_now()
+        )
+    )
+    await db.commit()
+
+
+@router.post("/outbound/claim")
+async def outbound_claim(body: OutboundClaimRequest, db: DbSession) -> list[dict[str, Any]]:
+    """Entrega mensajes en cola (`docs/06` AF-03)."""
+    delivered = await outbound_service.claim(db, limit=body.limit)
+    await _record(db, "dispatch_outbound", len(delivered))
+    return delivered
+
+
+@router.post("/outbound/{outbound_id}/result")
+async def outbound_result(
+    outbound_id: int, body: OutboundResultRequest, db: DbSession
+) -> dict[str, Any]:
+    """Resultado del envío (`docs/06` AF-03 paso 4)."""
+    result = await outbound_service.report_result(
+        db,
+        message_id=outbound_id,
+        claim_token=body.claim_token,
+        status=body.status,
+        error=body.error,
+    )
+    await _record(db, "dispatch_outbound", 1, detail={"message": outbound_id, "status": body.status})
+    return result
+
+
+@router.get("/documents/{document_id}/pdf", response_class=Response)
+async def document_pdf(document_id: int, claim_token: str, db: DbSession) -> Response:
+    """PDF del documento asociado a un reclamo (`docs/06` AF-03 paso 3).
+
+    El `claim_token` limita la descarga al envío que se está entregando: sin un
+    reclamo vigente que referencie el documento no se entrega nada.
+    """
+    linked = (
+        await db.execute(
+            select(OutboundMessage.id).where(
+                OutboundMessage.document_id == document_id,
+                OutboundMessage.claim_token == claim_token,
+                OutboundMessage.status == outbound_service.STATUS_ENVIANDO,
+            )
+        )
+    ).scalar_one_or_none()
+    if linked is None:
+        return Response(status_code=status.HTTP_404_NOT_FOUND)
+
+    payload = await documents_service.render_pdf(db, document_id)
+    await _record(db, "dispatch_outbound", 1, detail={"document": document_id})
+    return Response(content=payload, media_type="application/pdf")
+
+
+@router.post("/tick")
+async def tick(db: DbSession) -> dict[str, Any]:
+    """Tareas programadas cada 5 minutos (`docs/06` AF-02).
+
+    **La corrección no depende de n8n:** los bloqueos vencidos se exponen como
+    Disponibles en toda lectura (`docs/02` §3); aquí solo se persiste el efecto
+    (evento, alerta y correo N1).
+    """
+    released = await stands_service.release_expired_holds(db)
+    expiring = await _alert_expiring_holds(db)
+    pending_contact = await _alert_leads_without_first_contact(db)
+    requeued = await _requeue_stale_claims(db)
+    await _record(
+        db,
+        "tick",
+        released + expiring + pending_contact + requeued,
+        detail={
+            "released": released,
+            "expiring": expiring,
+            "leads_without_contact": pending_contact,
+            "requeued": requeued,
+        },
+    )
+    return {
+        "released": released,
+        "alerts": expiring + pending_contact,
+        "invitations_scheduled": 0,
+        "requeued": requeued,
+        "health": "ok",
+    }
+
+
+@router.post("/alerts/system")
+async def system_alert(body: SystemAlertRequest, db: DbSession) -> dict[str, int]:
+    """Alerta de sistema desde el Error Trigger de n8n (`docs/06` §3)."""
+    created = await notify_admins(
+        db,
+        kind="alerta_sistema",
+        payload={"workflow": body.workflow, "message": body.message},
+        dedup_key=f"alerta_sistema:{body.workflow}:{body.message}",
+    )
+    await _record(db, "error_notify", created, detail={"workflow": body.workflow})
+    return {"created": created}
+
+
+@router.post("/daily", status_code=_NOT_IMPLEMENTED)
+async def daily() -> dict[str, Any]:
+    return {"detail": "not_implemented"}
+
+
+async def _alert_expiring_holds(db: DbSession) -> int:
+    """«Stand por expirar»: bloqueo con 20 minutos o más, una sola vez por bloqueo."""
+    rows = await stands_service.holds_expiring(db, minutes=EXPIRING_ALERT_MINUTES)
+    created = 0
+    for stand, lead in rows:
+        if lead is None or lead.executive_id is None:
+            continue
+        created += await notify_user(
+            db,
+            user_id=lead.executive_id,
+            kind="bloqueo_por_expirar",
+            payload={"stand": stand.code, "lead": lead.code},
+            dedup_key=f"bloqueo_por_expirar:{lead.id}:{stand.id}",
+        )
+    return created
+
+
+async def _alert_leads_without_first_contact(db: DbSession) -> int:
+    """«Lead sin primer contacto» tras `alerts.new_lead_hours` horas (`docs/06` AF-02)."""
+    from app.modules.settings.service import get_numeric_setting
+
+    hours = int(await get_numeric_setting(db, "alerts.new_lead_hours", 4))
+    limit = _now().timestamp() - hours * 3600
+    leads = (
+        await db.execute(
+            select(Lead).where(
+                Lead.stage == "nuevo",
+                Lead.first_contact_at.is_(None),
+                Lead.last_activity_at <= datetime.fromtimestamp(limit, tz=UTC),
+            )
+        )
+    ).scalars().all()
+    created = 0
+    for lead in leads:
+        if lead.executive_id is not None:
+            created += await notify_user(
+                db,
+                user_id=lead.executive_id,
+                kind="lead_sin_primer_contacto",
+                payload={"lead": lead.code},
+                dedup_key=f"lead_sin_primer_contacto:{lead.id}",
+            )
+    return created
+
+
+async def _requeue_stale_claims(db: DbSession) -> int:
+    """Reposición: `enviando` sin resultado tras 10 minutos vuelve a `en_cola`."""
+    result = await db.execute(
+        update(OutboundMessage)
+        .where(
+            OutboundMessage.status == outbound_service.STATUS_ENVIANDO,
+            OutboundMessage.claimed_at.is_not(None),
+            OutboundMessage.claimed_at <= _now() - timedelta(minutes=STALE_CLAIM_MINUTES),
+        )
+        .values(status=outbound_service.STATUS_EN_COLA, claim_token=None, claimed_at=None)
+    )
+    return result.rowcount or 0

@@ -71,11 +71,12 @@ emc-producciones/
 ├── docs/
 ├── backend/
 │   ├── Dockerfile · requirements.txt · alembic.ini
-│   ├── app/  (main.py · core/ · modules/)
-│   │   modules/: auth users stands packages companies leads reservations pricing imports
-│   │             duplicates assignment templates documents outbound chat faq llm_router
-│   │             notifications reports settings audit internal
-│   ├── migrations/
+│   ├── alembic/            env.py · versions/
+│   ├── app/
+│   │   ├── main.py         monta los routers con el prefijo de rol
+│   │   ├── core/           config · db · errors · pagination · security · deps · scope · health
+│   │   └── modules/        corte vertical por dominio
+│   │       └── <dominio>/  models.py · schemas.py · repository.py · service.py · router.py
 │   └── tests/
 ├── n8n/  (workflows/ · README.md)
 ├── templates/
@@ -83,7 +84,61 @@ emc-producciones/
 └── frontend/  (Astro: sitio y paneles)
 ```
 
-Cada módulo: `router → service → repository` con esquemas Pydantic. `internal/` solo tiene routers delgados que llaman a los servicios existentes.
+**`core/`** es infraestructura transversal, sin dominio. Incluye `scope.py`, que
+define el filtro de propietario de **una sola vez** (`docs/04` §5) y que todos los
+módulos usan; `health.py`, con `/health` (sin base) y `/ready` (con base)
+(`docs/02` §1.3); y `deps.py`, con las dependencias de FastAPI.
+
+**`modules/<dominio>/`** reúne lo que pertenece a un dominio:
+
+| Archivo | Contenido |
+|---|---|
+| `models.py` | Modelo ORM del dominio |
+| `schemas.py` | Esquemas Pydantic de entrada y los `*_out` de respuesta |
+| `repository.py` | Acceso a datos propio del dominio |
+| `service.py` | Reglas de negocio y casos de uso |
+| `router.py` | Rutas HTTP: `admin_router` (`/v1/admin`) y/o `exec_router` (`/v1/exec`) |
+
+La cadena de llamada es `router → service → repository`. El filtro de propietario
+no se reimplementa por módulo: sale de `core/scope.py`, que es **la única capa de
+repositorio** del filtro (`docs/04` §5). Un módulo lleva `repository.py` cuando
+tiene acceso a datos propio además de ese filtro.
+
+**`main.py`** monta cada `admin_router` y `exec_router` con su prefijo, de modo
+que la superficie de `docs/04` §6.3 y §6.4 no depende de la distribución interna.
+
+#### Módulos
+
+| Módulo | Contenido hoy | Fase |
+|---|---|---|
+| `auth` | models · schemas · service · router | 0 |
+| `users` | models · schemas · service · router | 1 |
+| `settings` | models · schemas · service · router | 1 |
+| `audit` | models · schemas · service · router | 1 |
+| `stands` | models · schemas · service · router | 1 |
+| `packages` | models · schemas · router | 1 |
+| `companies` | models · schemas · repository · service · router | 1 |
+| `leads` | models · schemas · service · router | 1 |
+| `reservations` | models · schemas · service · router | 1 |
+| `assignment` | models · schemas · service · router | 1 |
+| `duplicates` | models · schemas · service · router | 1 |
+| `imports` | models · schemas · service · router | 1 |
+| `pricing` | service | 1 |
+| `notifications` | models · service | 1 |
+| `internal` | models · router | 0 |
+| `templates` | models | 3 |
+| `documents` | models | 3 |
+| `outbound` | models | 2–3 |
+| `chat` | models | 4 |
+| `faq` | models | 4 |
+| `llm_router` | models | 4 |
+| `reports` | — (aún no existe) | 5 |
+
+Un módulo nace cuando su fase lo necesita: los de Fases 3–5 existen hoy solo con
+`models.py`, porque el esquema de datos ya los define (`docs/04` §1.4 y §1.5).
+
+`internal/` solo tiene routers delgados que llaman a los servicios existentes;
+hoy responden `501 not_implemented` hasta que su fase los implemente.
 
 ---
 
