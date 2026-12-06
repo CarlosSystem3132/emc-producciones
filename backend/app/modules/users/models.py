@@ -10,7 +10,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 
-
 ROLE_ADMIN = "admin"
 ROLE_EJECUTIVO = "ejecutivo"
 ROLES = (ROLE_ADMIN, ROLE_EJECUTIVO)

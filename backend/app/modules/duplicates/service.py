@@ -15,8 +15,8 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.companies.models import Company, Contact
-from app.modules.duplicates.models import DuplicateCandidate
 from app.modules.companies.repository import normalize_phone
+from app.modules.duplicates.models import DuplicateCandidate
 
 SIMILARITY_THRESHOLD = Decimal("0.85")
 

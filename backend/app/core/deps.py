@@ -15,8 +15,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.db import get_db
-from app.modules.users.models import User
 from app.core.security import AuthError, constant_time_equals, decode_access_token
+from app.modules.users.models import User
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 

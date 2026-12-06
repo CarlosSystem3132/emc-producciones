@@ -12,7 +12,6 @@ from fastapi import APIRouter, Depends
 from app.core.deps import DbSession, require_roles
 from app.modules.users.models import User
 
-
 admin_router = APIRouter(prefix="/v1/admin", tags=["admin-asignacion"])
 
 

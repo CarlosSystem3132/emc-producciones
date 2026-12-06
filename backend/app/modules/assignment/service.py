@@ -17,11 +17,11 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.assignment.models import AssignmentHistory
+from app.modules.audit import service as audit_service
 from app.modules.companies.models import Company
 from app.modules.leads.models import Lead
-from app.modules.users.models import ExecutiveProfile, User
-from app.modules.audit import service as audit_service
 from app.modules.notifications.service import notify_admins
+from app.modules.users.models import ExecutiveProfile, User
 
 # Clave estable para el candado de asignación (cualquier entero fijo es válido).
 ASSIGNMENT_LOCK_KEY = 815_2027

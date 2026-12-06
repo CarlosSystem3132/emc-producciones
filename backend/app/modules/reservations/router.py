@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 
+from app.core import scope
 from app.core.deps import DbSession, require_roles
 from app.core.errors import ProblemError
 from app.core.pagination import page_dict, paginate
@@ -17,12 +18,24 @@ from app.modules.leads.schemas import lead_out
 from app.modules.leads.service import get_lead_or_404
 from app.modules.pricing.service import exec_max_discount
 from app.modules.reservations.models import Reservation
-from app.modules.reservations.schemas import CancelReservation, DirectSale, ReleaseReservation, ReserveStand, SellReservation, reservation_out
-from app.modules.reservations.service import direct_sale, get_reservation_or_404, release_reservation, reserve_stand, sell_reservation
+from app.modules.reservations.schemas import (
+    CancelReservation,
+    DirectSale,
+    ReleaseReservation,
+    ReserveStand,
+    SellReservation,
+    reservation_out,
+)
+from app.modules.reservations.service import (
+    direct_sale,
+    get_reservation_or_404,
+    release_reservation,
+    reserve_stand,
+    sell_reservation,
+)
 from app.modules.stands import service as stands_service
 from app.modules.stands.models import Stand
 from app.modules.users.models import User
-
 
 admin_router = APIRouter(prefix="/v1/admin", tags=["admin-reservas"])
 

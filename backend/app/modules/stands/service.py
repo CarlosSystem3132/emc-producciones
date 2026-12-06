@@ -19,7 +19,6 @@ from app.core.errors import ProblemError
 from app.modules.audit import service as audit_service
 from app.modules.companies.models import Contact
 from app.modules.leads.models import Lead, LeadItem
-from app.modules.notifications.models import Notification
 from app.modules.notifications.service import notify_user
 from app.modules.outbound.models import OutboundMessage, SuppressionList
 from app.modules.packages.models import Package
@@ -27,9 +26,15 @@ from app.modules.pricing.service import resolve_prices
 from app.modules.reservations.models import Reservation
 from app.modules.settings import service as settings_service
 from app.modules.settings.service import get_setting
-from app.modules.stands.models import STAND_BLOQUEADO_TEMPORAL, STAND_DISPONIBLE, STAND_RESERVADO, STAND_VENDIDO, Stand, StandEvent
+from app.modules.stands.models import (
+    STAND_BLOQUEADO_TEMPORAL,
+    STAND_DISPONIBLE,
+    STAND_RESERVADO,
+    STAND_VENDIDO,
+    Stand,
+    StandEvent,
+)
 from app.modules.templates.models import Template
-
 
 # Motivos documentados o de operación interna.
 REASON_EXPIRACION = "expiracion"

@@ -1,4 +1,5 @@
-"""Modelo ORM del módulo `duplicates`: Detección y resolución de duplicados, sin fusión automática (docs/04 §4)."""
+"""Modelo ORM del módulo `duplicates`: Detección y resolución de duplicados, sin fusión automática
+(docs/04 §4)."""
 
 from __future__ import annotations
 

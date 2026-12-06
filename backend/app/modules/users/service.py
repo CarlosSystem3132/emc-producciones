@@ -9,12 +9,11 @@ from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ProblemError
-from app.modules.auth.models import RefreshToken
-from app.modules.users.models import ExecutiveProfile, User
-from app.modules.users.models import ROLES, STATUSES
 from app.core.security import hash_password
-from app.modules.audit import service as audit_service
 from app.modules.assignment.service import mark_for_reassignment
+from app.modules.audit import service as audit_service
+from app.modules.auth.models import RefreshToken
+from app.modules.users.models import ROLES, STATUSES, ExecutiveProfile, User
 
 PASSWORD_LENGTH = 12
 

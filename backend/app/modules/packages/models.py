@@ -1,4 +1,5 @@
-"""Modelo ORM del módulo `packages`: Paquetes comerciales; el paquete reemplaza el precio del stand (docs/04 §1.8)."""
+"""Modelo ORM del módulo `packages`: Paquetes comerciales; el paquete reemplaza el precio del stand
+(docs/04 §1.8)."""
 
 from __future__ import annotations
 
@@ -10,7 +11,6 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
-
 
 PACKAGE_APPLIES_TO = ("interior", "exterior", "ambos")
 

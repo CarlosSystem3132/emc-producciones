@@ -20,7 +20,6 @@ from app.modules.companies.schemas import BulkReassign, CompanyCreate, CompanyPa
 from app.modules.companies.service import create_company, do_not_contact, patch_company
 from app.modules.users.models import User
 
-
 admin_router = APIRouter(prefix="/v1/admin", tags=["admin-empresas"])
 
 exec_router = APIRouter(prefix="/v1/exec", tags=["exec-empresas"])

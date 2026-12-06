@@ -17,11 +17,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ProblemError
 from app.modules.companies.models import Company, Contact
 from app.modules.documents.models import Document
-from app.modules.documents.pdf import render, MESES as pdf_MESES
+from app.modules.documents.pdf import MESES as PDF_MESES
+from app.modules.documents.pdf import render
 from app.modules.leads.models import Lead
 from app.modules.settings.service import get_setting
 from app.modules.stands.models import Stand
-from app.modules.users.models import ExecutiveProfile, User
+from app.modules.users.models import User
 
 KIND_CONSTANCIA = "constancia"
 STATUS_GENERADO = "generado"
@@ -44,7 +45,7 @@ def _fmt_money(value: Decimal | None, currency: str = "$us") -> str:
 
 def _fecha_emision_larga() -> str:
     now = _now()
-    return f"{now.day} de {pdf_MESES[now.month - 1]} de {now.year}"
+    return f"{now.day} de {PDF_MESES[now.month - 1]} de {now.year}"
 
 
 def _saludo(contact: Contact | None, company: Company) -> str:
@@ -108,9 +109,6 @@ async def create_constancia(
 
 async def _layout_context(db: AsyncSession, snapshot: dict[str, Any]) -> dict[str, Any]:
     """Contexto del layout EXPOINCO (`docs/07` §5) a partir del snapshot."""
-    profile = (
-        await db.execute(select(ExecutiveProfile).order_by(ExecutiveProfile.user_id).limit(1))
-    ).scalar_one_or_none()
     org = await get_setting(db, "org.profile") or {}
     legal = await get_setting(db, "org.legal_fields") or {}
 
@@ -132,7 +130,7 @@ async def _layout_context(db: AsyncSession, snapshot: dict[str, Any]) -> dict[st
         "evento": {
             "fecha_larga": "del 21 al 23 de abril de 2027",
             "anio": "2027",
-            "lugar": "Polideportivo Héroes de Octubre\nEl Alto – La Paz, Bolivia",
+            "lugar": "Polideportivo Héroes de Octubre\nEl Alto - La Paz, Bolivia",
         },
         "remitente": {
             "razon_social": org.get("legal_name", "EMC Producciones"),
@@ -175,5 +173,5 @@ async def render_pdf(db: AsyncSession, document_id: int) -> bytes:
     context = await _layout_context(db, document.data_snapshot or {})
     try:
         return render(LAYOUT_MEMBRETE, context, "letter")
-    except Exception as exc:  # noqa: BLE001  (se traduce a un error de dominio estable)
+    except Exception as exc:
         raise ProblemError(422, "document_overflow") from exc

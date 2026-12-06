@@ -17,10 +17,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.errors import ProblemError
 from app.modules.companies.models import Company
 from app.modules.leads.models import Lead
-from app.modules.notifications.models import Notification
-from app.modules.stands.models import Stand, StandEvent
-from app.modules.stands import service as stands_service
 from app.modules.leads.service import create_lead
+from app.modules.notifications.models import Notification
+from app.modules.stands import service as stands_service
+from app.modules.stands.models import Stand, StandEvent
 from tests.conftest import (
     ADMIN_EMAIL,
     ADMIN_PASSWORD,

@@ -26,3 +26,8 @@ addopts = "-q"
 [tool.ruff.lint.per-file-ignores]
 # Migraciones generadas por Alembic: no se reescriben a mano.
 "alembic/versions/*" = ["E501"]
+
+[[tool.mypy.overrides]]
+# WeasyPrint no publica marcadores de tipos (`documents/pdf.py`).
+module = ["weasyprint", "weasyprint.*"]
+ignore_missing_imports = true

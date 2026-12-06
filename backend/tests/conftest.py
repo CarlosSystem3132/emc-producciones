@@ -33,12 +33,11 @@ from sqlalchemy.ext.asyncio import (
 from alembic import command
 from app.core import security as app_security
 from app.core.db import get_db
+from app.core.security import hash_password
 from app.main import app
 from app.modules.packages.models import Package
 from app.modules.stands.models import Stand, Zone
-from app.modules.users.models import ExecutiveProfile, User
-from app.modules.users.models import ROLE_ADMIN, ROLE_EJECUTIVO, STATUS_ACTIVO
-from app.core.security import hash_password
+from app.modules.users.models import ROLE_ADMIN, ROLE_EJECUTIVO, STATUS_ACTIVO, ExecutiveProfile, User
 
 # Argon2id con parámetros ligeros SOLO en pruebas: la lógica es la misma y el
 # coste de hashing por defecto haría la suite intolerablemente lenta.
@@ -156,6 +155,7 @@ async def auth_headers(client: httpx.AsyncClient, email: str, password: str) -> 
     return {"Authorization": f"Bearer {token}"}
 
 
+@pytest_asyncio.fixture
 async def seed_catalog(db: AsyncSession) -> dict[str, int]:
     """Catálogo mínimo: zona, dos stands y un paquete."""
     zone = Zone(name="norte")

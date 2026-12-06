@@ -19,7 +19,6 @@ from app.modules.duplicates.models import DuplicateCandidate
 from app.modules.duplicates.schemas import DuplicateResolve, duplicate_out
 from app.modules.users.models import User
 
-
 admin_router = APIRouter(prefix="/v1/admin", tags=["admin-duplicados"])
 
 

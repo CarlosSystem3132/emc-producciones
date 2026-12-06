@@ -18,7 +18,6 @@ from app.modules.packages.schemas import PackageBase, PackageCreate, package_out
 from app.modules.reservations.models import Reservation
 from app.modules.users.models import User
 
-
 admin_router = APIRouter(prefix="/v1/admin", tags=["admin-paquetes"])
 
 

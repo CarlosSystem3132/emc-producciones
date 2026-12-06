@@ -15,9 +15,11 @@ import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import httpx
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.modules.companies.models import Company
 from app.modules.internal.models import AutomationRun
 from app.modules.outbound.models import OutboundMessage, SuppressionList
@@ -108,7 +110,9 @@ async def suppression_reason(db: AsyncSession, message: OutboundMessage) -> str 
 
     blocked = (
         await db.execute(
-            select(SuppressionList.id).where(SuppressionList.kind.in_(("email", "dominio")), or_(*clauses)).limit(1)
+            select(SuppressionList.id)
+            .where(SuppressionList.kind.in_(("email", "dominio")), or_(*clauses))
+            .limit(1)
         )
     ).scalar_one_or_none()
     if blocked is not None:
@@ -235,3 +239,30 @@ async def record_automation_run(
     db.add(
         AutomationRun(workflow=workflow, status=status, processed=processed, detail=detail, created_at=_now())
     )
+
+
+async def notify_outbound_ready(db: AsyncSession) -> None:
+    """Avisa a n8n con el webhook `outbound-ready` (`docs/06` AF-01 paso 10).
+
+    Mejor esfuerzo: si n8n no responde, la ejecución programada de
+    `dispatch_outbound` recoge la cola igual (nada depende del webhook).
+    """
+    settings = get_settings()
+    if not settings.n8n_webhook_base_url:
+        return
+    pending = (
+        await db.execute(
+            select(func.count()).select_from(OutboundMessage).where(
+                OutboundMessage.status == STATUS_EN_COLA
+            )
+        )
+    ).scalar_one()
+    try:
+        async with httpx.AsyncClient(timeout=5) as client:
+            await client.post(
+                f"{settings.n8n_webhook_base_url}/webhook/outbound-ready",
+                headers={"X-Webhook-Secret": settings.n8n_webhook_secret},
+                json={"count": int(pending)},
+            )
+    except httpx.HTTPError:
+        return

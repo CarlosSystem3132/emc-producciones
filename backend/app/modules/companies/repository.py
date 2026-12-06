@@ -12,10 +12,10 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.audit import service as audit_service
 from app.modules.companies.models import Company, Contact
 from app.modules.leads.models import Activity, Lead
 from app.modules.outbound.models import OutboundMessage, SuppressionList
-from app.modules.audit import service as audit_service
 
 # Sufijos societarios que se ignoran al normalizar (`docs/04` §4).
 _CORPORATE_SUFFIXES = (

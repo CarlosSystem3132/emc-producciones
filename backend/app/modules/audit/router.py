@@ -16,7 +16,6 @@ from app.modules.audit.models import AuditLog
 from app.modules.audit.schemas import audit_out
 from app.modules.users.models import User
 
-
 admin_router = APIRouter(prefix="/v1/admin", tags=["admin-auditoria"])
 
 

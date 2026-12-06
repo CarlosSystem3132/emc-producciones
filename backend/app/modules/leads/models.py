@@ -12,7 +12,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 
-
 LEAD_STAGES = (
     "nuevo",
     "contactado",
@@ -90,3 +89,17 @@ class Activity(Base):
     summary: Mapped[str] = mapped_column(Text, nullable=False)
     occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     next_action_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class IdempotencyKey(Base):
+    """Respuesta almacenada de los POST públicos con `Idempotency-Key` (`docs/04` §6).
+
+    Decisión técnica documentada en `docs/04` §1.4: sin esta tabla la regla
+    «misma clave → misma respuesta» de AF-01 no tiene dónde persistirse.
+    """
+
+    __tablename__ = "idempotency_keys"
+
+    key: Mapped[str] = mapped_column(String(120), primary_key=True)
+    response: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

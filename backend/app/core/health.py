@@ -10,7 +10,6 @@ from sqlalchemy import text
 
 from app.core.deps import DbSession
 
-
 router = APIRouter(tags=["salud"])
 
 

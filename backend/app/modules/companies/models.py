@@ -11,7 +11,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 
-
 COMPANY_ORIGINS = ("carga_ejecutivo", "carga_admin", "web", "chat", "whatsapp")
 COMPANY_STATUSES = ("prospecto", "en_gestion", "cliente", "descartada")
 

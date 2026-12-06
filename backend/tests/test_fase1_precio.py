@@ -10,10 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ProblemError
 from app.modules.companies.models import Company
-from app.modules.packages.models import Package
-from app.modules.stands.models import Stand
-from app.modules.pricing import service as pricing
 from app.modules.leads.service import create_lead
+from app.modules.packages.models import Package
+from app.modules.pricing import service as pricing
+from app.modules.stands.models import Stand
 from tests.conftest import (
     ADMIN_EMAIL,
     ADMIN_PASSWORD,

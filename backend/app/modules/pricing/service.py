@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,7 +17,6 @@ from app.core.errors import ProblemError
 from app.modules.packages.models import Package
 from app.modules.settings import service as settings_service
 from app.modules.stands.models import Stand
-
 
 TWO_PLACES = Decimal("0.01")
 

@@ -11,8 +11,14 @@ from app.core.config import get_settings
 from app.core.deps import CurrentUser, DbSession, client_ip, client_user_agent
 from app.core.security import AuthError, check_password_policy
 from app.modules.auth.schemas import ChangePasswordRequest, LoginRequest, TokenResponse, UserOut
-from app.modules.auth.service import LoginDeniedError, authenticate, change_password, issue_tokens, revoke_refresh, rotate_refresh
-
+from app.modules.auth.service import (
+    LoginDeniedError,
+    authenticate,
+    change_password,
+    issue_tokens,
+    revoke_refresh,
+    rotate_refresh,
+)
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
 

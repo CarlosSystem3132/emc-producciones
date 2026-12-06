@@ -12,7 +12,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 
-
 RESERVATION_STATUSES = ("reservado", "vendido", "cancelado")
 
 

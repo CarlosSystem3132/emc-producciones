@@ -7,11 +7,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.assignment.models import AssignmentHistory
+from app.modules.assignment.service import assign_lead, choose_executive, mark_for_reassignment
 from app.modules.companies.models import Company
 from app.modules.leads.models import Lead
-from app.modules.notifications.models import Notification
-from app.modules.assignment.service import assign_lead, choose_executive, mark_for_reassignment
 from app.modules.leads.service import create_lead
+from app.modules.notifications.models import Notification
 from tests.conftest import (
     ADMIN_EMAIL,
     auth_headers,

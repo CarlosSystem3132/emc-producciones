@@ -19,13 +19,12 @@ from sqlalchemy import select, update
 
 from app.core.deps import DbSession, require_internal_key
 from app.modules.documents import service as documents_service
-from app.modules.outbound import service as outbound_service
 from app.modules.internal.models import AutomationRun
 from app.modules.leads.models import Lead
 from app.modules.notifications.service import notify_admins, notify_user
+from app.modules.outbound import service as outbound_service
 from app.modules.outbound.models import OutboundMessage
 from app.modules.stands import service as stands_service
-from app.modules.users.models import User
 
 router = APIRouter(
     prefix="/v1/internal",
@@ -222,5 +221,6 @@ async def _requeue_stale_claims(db: DbSession) -> int:
             OutboundMessage.claimed_at <= _now() - timedelta(minutes=STALE_CLAIM_MINUTES),
         )
         .values(status=outbound_service.STATUS_EN_COLA, claim_token=None, claimed_at=None)
+        .returning(OutboundMessage.id)
     )
-    return result.rowcount or 0
+    return len(result.scalars().all())

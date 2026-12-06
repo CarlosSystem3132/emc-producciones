@@ -10,7 +10,6 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 
-
 ZONE_NAMES = ("este", "oeste", "norte", "sur")
 STAND_TYPES = ("interior", "exterior")
 

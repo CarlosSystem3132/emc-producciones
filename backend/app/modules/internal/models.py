@@ -1,4 +1,5 @@
-"""Modelo ORM del módulo `internal`: API interna para n8n (docs/04 §6.5): routers delgados, sin reglas de negocio."""
+"""Modelo ORM del módulo `internal`: API interna para n8n (docs/04 §6.5): routers delgados, sin
+reglas de negocio."""
 
 from __future__ import annotations
 

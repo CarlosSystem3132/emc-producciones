@@ -5,14 +5,11 @@ Se monta desde `app.main` con el prefijo de rol; la lógica vive en `service.py`
 
 from __future__ import annotations
 
-from fastapi import Response
-
 import hashlib
-
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import select
 
 from app.core.deps import DbSession, require_roles
@@ -20,9 +17,17 @@ from app.core.errors import ProblemError
 from app.core.pagination import page_dict, paginate
 from app.modules.stands import service as stands_service
 from app.modules.stands.models import Stand, StandEvent, Zone
-from app.modules.stands.schemas import BulkPrice, StandCreate, StandPatch, StandTransition, ZoneCreate, stand_event_out, stand_out, zone_out
+from app.modules.stands.schemas import (
+    BulkPrice,
+    StandCreate,
+    StandPatch,
+    StandTransition,
+    ZoneCreate,
+    stand_event_out,
+    stand_out,
+    zone_out,
+)
 from app.modules.users.models import User
-
 
 admin_router = APIRouter(prefix="/v1/admin", tags=["admin-inventario"])
 
@@ -232,7 +237,8 @@ async def public_stands(db: DbSession, response: Response) -> dict[str, Any]:
         _cache["stands"] = (time.monotonic(), rows)
 
     payload = {"items": rows}
-    etag = '"%s"' % hashlib.sha256(repr(rows).encode()).hexdigest()[:32]
+    digest = hashlib.sha256(repr(rows).encode()).hexdigest()[:32]
+    etag = f'"{digest}"' 
     response.headers["ETag"] = etag
     response.headers["Cache-Control"] = "public, max-age=5"
     return payload

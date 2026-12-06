@@ -21,7 +21,6 @@ from app.modules.settings.models import Event
 from app.modules.settings.schemas import EventPut, RubroCreate, SettingsPut
 from app.modules.users.models import User
 
-
 admin_router = APIRouter(prefix="/v1/admin", tags=["admin-ajustes"])
 
 
@@ -122,7 +121,7 @@ async def public_event(db: DbSession) -> dict[str, Any]:
         return {"name": "", "event_date": None, "venue": "", "goals": {}}
     return {
         "name": event.name,
-        "event_date": event.event_date.isoformat() if event.event_date else None,
+        "event_date": event.event_date,
         "venue": event.venue,
         "goals": event.goals or {},
     }

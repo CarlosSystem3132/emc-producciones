@@ -12,8 +12,6 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
-from app.modules.auth.models import RefreshToken
-from app.modules.users.models import STATUS_ACTIVO, STATUS_BLOQUEADO, STATUS_INACTIVO, User
 from app.core.security import (
     AuthError,
     create_access_token,
@@ -22,6 +20,8 @@ from app.core.security import (
     hash_refresh_token,
     verify_password,
 )
+from app.modules.auth.models import RefreshToken
+from app.modules.users.models import STATUS_ACTIVO, STATUS_BLOQUEADO, STATUS_INACTIVO, User
 
 MAX_FAILED_LOGINS = 5
 LOCK_MINUTES = 15

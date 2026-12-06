@@ -1,4 +1,5 @@
-"""Modelo ORM del módulo `settings`: Configuración de la organización, evento y cuentas de envío (docs/04 §1.1)."""
+"""Modelo ORM del módulo `settings`: Configuración de la organización, evento y cuentas de envío
+(docs/04 §1.1)."""
 
 from __future__ import annotations
 

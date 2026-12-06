@@ -8,7 +8,7 @@ muestras de `design/samples/`. Las reglas que se conservan son las del documento
 2. WeasyPrint con `SafeFetcher`: solo lee archivos dentro del directorio de layouts
    y **bloquea la red**. Desde WeasyPrint 68 el `url_fetcher` es una clase.
 3. El documento debe caber en **una sola página**; si no cabe se rechaza con
-   `DocumentOverflow` (no se recorta ni pasa a una hoja siguiente).
+   `DocumentOverflowError` (no se recorta ni pasa a una hoja siguiente).
 4. Las fuentes se incrustan: el PDF no necesita internet.
 """
 
@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import datetime
 from pathlib import Path
+from typing import Any
 
 import weasyprint
 import weasyprint.urls
@@ -33,11 +34,11 @@ PAGE_LETTER = "letter"
 PAGE_A4 = "A4"
 
 
-class DocumentOverflow(Exception):
+class DocumentOverflowError(Exception):
     """El cuerpo no cabe en una hoja (`document_overflow` en la API)."""
 
 
-class SafeFetcher(weasyprint.urls.URLFetcher):
+class SafeFetcher(weasyprint.urls.URLFetcher):  # type: ignore[misc]  # weasyprint sin tipos
     """Solo permite leer archivos **dentro** del directorio de layouts.
 
     Incompatible con el HTML original: ahí se permitían recursos externos. Aquí el
@@ -48,7 +49,7 @@ class SafeFetcher(weasyprint.urls.URLFetcher):
         super().__init__(allowed_protocols={"file"})
         self._base = base_dir.resolve().as_uri()
 
-    def fetch(self, url: str, headers: object = None):  # noqa: ANN001
+    def fetch(self, url: str, headers: object = None) -> Any:
         if not url.startswith(self._base + "/") or ".." in url:
             raise ValueError(f"Recurso bloqueado: {url}")
         return super().fetch(url, headers)
@@ -90,7 +91,7 @@ def _free_margin_px(document: weasyprint.document.Document) -> float:
         (b.position_y + b.height for b in main.descendants() if isinstance(b, boxes.TextBox)),
         default=footer.position_y,
     )
-    return footer.position_y - last
+    return float(footer.position_y - last)
 
 
 def render(layout: str, context: dict[str, object], page: str = PAGE_LETTER) -> bytes:
@@ -111,7 +112,7 @@ def render(layout: str, context: dict[str, object], page: str = PAGE_LETTER) -> 
     ).render()
     free = _free_margin_px(document)
     if free < 0 or len(document.pages) != 1:
-        raise DocumentOverflow(
+        raise DocumentOverflowError(
             f"El contenido excede la hoja en {-free:.0f} px (páginas: {len(document.pages)})"
         )
-    return document.write_pdf()
+    return bytes(document.write_pdf())

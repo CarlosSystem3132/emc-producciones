@@ -16,8 +16,14 @@ from app.core.pagination import page_dict, paginate
 from app.modules.leads.models import Lead
 from app.modules.users import service as users_admin
 from app.modules.users.models import ExecutiveProfile, User
-from app.modules.users.schemas import ExecutiveProfilePatch, ExecutiveSelfPatch, UserCreate, UserPatch, executive_out, user_out
-
+from app.modules.users.schemas import (
+    ExecutiveProfilePatch,
+    ExecutiveSelfPatch,
+    UserCreate,
+    UserPatch,
+    executive_out,
+    user_out,
+)
 
 admin_router = APIRouter(prefix="/v1/admin", tags=["admin-usuarios"])
 

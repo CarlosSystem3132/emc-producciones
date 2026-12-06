@@ -9,8 +9,8 @@ from __future__ import annotations
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.users.models import User
 from app.core.security import create_access_token
+from app.modules.users.models import User
 from tests.conftest import (
     ADMIN_EMAIL,
     ADMIN_PASSWORD,

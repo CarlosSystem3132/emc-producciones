@@ -16,10 +16,24 @@ from app.core.errors import ProblemError
 from app.core.pagination import page_dict, paginate
 from app.modules.assignment.service import assign_lead
 from app.modules.leads.models import Activity, Lead
-from app.modules.leads.schemas import ActivityCreate, Discard, LeadPatch, Reassign, StageChange, activity_out, lead_out
-from app.modules.leads.service import add_activity, change_stage, discard_lead, first_contact, get_lead_or_404, patch_lead
+from app.modules.leads.schemas import (
+    ActivityCreate,
+    Discard,
+    LeadPatch,
+    Reassign,
+    StageChange,
+    activity_out,
+    lead_out,
+)
+from app.modules.leads.service import (
+    add_activity,
+    change_stage,
+    discard_lead,
+    first_contact,
+    get_lead_or_404,
+    patch_lead,
+)
 from app.modules.users.models import User
-
 
 admin_router = APIRouter(prefix="/v1/admin", tags=["admin-oportunidades"])
 

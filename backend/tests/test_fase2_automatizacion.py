@@ -17,7 +17,6 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 import httpx
-import pytest
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,7 +24,7 @@ from app.modules.internal.models import AutomationRun
 from app.modules.outbound import service as outbound_service
 from app.modules.outbound.models import OutboundMessage, SuppressionList
 from app.modules.stands.models import STAND_BLOQUEADO_TEMPORAL, STAND_DISPONIBLE, Stand
-from tests.conftest import make_engine, seed_catalog, seed_company
+from tests.conftest import make_engine, seed_company
 
 CLAVE_OK = "clave-interna-de-pruebas"
 INTERNAL = {"X-Internal-Key": CLAVE_OK}
@@ -120,7 +119,9 @@ async def test_resultado_fallo_reprograma_y_luego_falla(
             assert stored is not None
             stored.scheduled_at = datetime.now(UTC) - timedelta(minutes=1)
             await db.commit()
-            claim = (await client.post("/v1/internal/outbound/claim", json={"limit": 5}, headers=INTERNAL)).json()
+            claim = (
+                await client.post("/v1/internal/outbound/claim", json={"limit": 5}, headers=INTERNAL)
+            ).json()
         token = claim[0]["claim_token"]
         result = (
             await client.post(
@@ -264,7 +265,11 @@ async def test_cada_llamada_interna_registra_el_latido(
 ) -> None:
     """`docs/06` §3.1: con `automation_runs` la API detecta que n8n se detuvo."""
     await client.post("/v1/internal/tick", headers=INTERNAL)
-    await client.post("/v1/internal/alerts/system", json={"workflow": "tick", "message": "x"}, headers=INTERNAL)
+    await client.post(
+        "/v1/internal/alerts/system",
+        json={"workflow": "tick", "message": "x"},
+        headers=INTERNAL,
+    )
 
     runs = (await db.execute(select(AutomationRun))).scalars().all()
     workflows = sorted(r.workflow for r in runs)

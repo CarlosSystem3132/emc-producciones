@@ -10,11 +10,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ProblemError
-from app.modules.companies.models import Rubro
-from app.modules.imports.models import Import, ImportRow
 from app.modules.assignment.service import choose_executive
+from app.modules.companies.models import Rubro
 from app.modules.companies.repository import create_company, normalize_name
 from app.modules.duplicates.service import Match, find_duplicate_signals, register_candidates
+from app.modules.imports.models import Import, ImportRow
 
 RESULT_OK = "ok"
 RESULT_DUPLICADO = "duplicado"

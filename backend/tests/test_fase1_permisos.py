@@ -12,9 +12,9 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.companies.models import Company
-from app.modules.stands.models import Stand
-from app.modules.stands import service as stands_service
 from app.modules.leads.service import create_lead
+from app.modules.stands import service as stands_service
+from app.modules.stands.models import Stand
 from tests.conftest import (
     ADMIN_EMAIL,
     auth_headers,
