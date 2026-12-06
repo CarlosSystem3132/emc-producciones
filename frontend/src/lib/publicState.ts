@@ -1,0 +1,118 @@
+/**
+ * Estado compartido del sitio público: bandeja de selección de stands y apertura
+ * del formulario flotante único (docs/03 §1.1–1.2).
+ *
+ * Vive en un módulo (no en React) para que el plano, los paquetes, el botón de
+ * WhatsApp y el formulario se comuniquen sin importar en qué isla estén.
+ */
+
+import type { PublicPackage, PublicStand } from './types';
+
+/** Máximo de stands por solicitud (`docs/01` §4, configurable en el panel). */
+export const MAX_SELECTION = 3;
+
+export interface SelectionItem {
+  stand: PublicStand;
+  /** `null` = «Stand con paquete básico». */
+  packageId: number | null;
+  packageName: string;
+  /** Precio referencial: el paquete reemplaza el precio del stand, nunca se suma. */
+  price: number;
+}
+
+export const BASIC_PACKAGE_LABEL = 'Stand con paquete básico';
+
+const listeners = new Set<() => void>();
+let selection: SelectionItem[] = [];
+
+function emit(): void {
+  for (const listener of listeners) listener();
+}
+
+export function getSelection(): SelectionItem[] {
+  return selection;
+}
+
+export function subscribeSelection(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function priceOf(stand: PublicStand, pack: PublicPackage | null): number {
+  const standPrice = Number.parseFloat(stand.price) || 0;
+  return pack ? Number.parseFloat(pack.price) || standPrice : standPrice;
+}
+
+/** Paquetes aplicables a un stand según su tipo (`applies_to`). */
+export function packagesForStand(
+  stand: PublicStand,
+  packages: PublicPackage[],
+): PublicPackage[] {
+  return packages.filter((p) => p.applies_to === 'ambos' || p.applies_to === stand.type);
+}
+
+/** Añade un stand a la bandeja (sin duplicar y respetando el máximo). */
+export function addStand(stand: PublicStand): boolean {
+  if (selection.some((item) => item.stand.id === stand.id)) return true;
+  if (selection.length >= MAX_SELECTION) return false;
+  selection = [
+    ...selection,
+    { stand, packageId: null, packageName: BASIC_PACKAGE_LABEL, price: priceOf(stand, null) },
+  ];
+  emit();
+  return true;
+}
+
+export function removeStand(standId: number): void {
+  selection = selection.filter((item) => item.stand.id !== standId);
+  emit();
+}
+
+export function clearSelection(): void {
+  selection = [];
+  emit();
+}
+
+/** Cambia la opción de compra de un stand seleccionado. */
+export function setPurchaseOption(
+  standId: number,
+  pack: PublicPackage | null,
+): void {
+  selection = selection.map((item) =>
+    item.stand.id === standId
+      ? {
+          ...item,
+          packageId: pack ? pack.id : null,
+          packageName: pack ? pack.name : BASIC_PACKAGE_LABEL,
+          price: priceOf(item.stand, pack),
+        }
+      : item,
+  );
+  emit();
+}
+
+/** Total referencial de la bandeja (el paquete reemplaza el precio del stand). */
+export function selectionTotal(): number {
+  return selection.reduce((total, item) => total + item.price, 0);
+}
+
+/** Si un stand deja de estar disponible se avisa y se quita de la bandeja. */
+export function dropIfUnavailable(standId: number): boolean {
+  if (!selection.some((item) => item.stand.id === standId)) return false;
+  removeStand(standId);
+  return true;
+}
+
+// ------------------------------------------------------------ Formulario flotante
+
+export const OPEN_REQUEST_FORM_EVENT = 'emc:open-request-form';
+
+export interface OpenRequestFormDetail {
+  /** Origen de la apertura (plano, whatsapp, paquetes…). */
+  source?: string;
+}
+
+/** Abre el formulario flotante único desde cualquier isla o botón del sitio. */
+export function openRequestForm(detail: OpenRequestFormDetail = {}): void {
+  window.dispatchEvent(new CustomEvent<OpenRequestFormDetail>(OPEN_REQUEST_FORM_EVENT, { detail }));
+}

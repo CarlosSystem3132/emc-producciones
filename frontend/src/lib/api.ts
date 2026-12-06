@@ -1,0 +1,187 @@
+/**
+ * Cliente HTTP compartido por el sitio público y los paneles.
+ *
+ * - Base URL: `import.meta.env.PUBLIC_API_URL`.
+ * - Errores `application/problem+json`: se normalizan en `ApiError` con el código
+ *   estable (`detail`) y el `reason`, para traducirlos en `errors.ts`.
+ * - Autenticación: `Authorization: Bearer <access_token>`; la cookie httpOnly del
+ *   refresh viaja con `credentials: 'include'`.
+ * - Listas: `{ items, next_cursor }` (cursor por id).
+ */
+
+import { translateProblem, type ProblemTranslation } from './errors';
+
+const API_BASE = (import.meta.env.PUBLIC_API_URL ?? '').replace(/\/+$/, '');
+
+/** URL absoluta del backend (para enlaces directos como descargas de PDF). */
+export function apiUrl(path: string): string {
+  return `${API_BASE}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+export interface ProblemBody {
+  type?: string;
+  title?: string;
+  status?: number;
+  detail?: string;
+  reason?: string;
+  entity?: string;
+  errors?: unknown;
+  [key: string]: unknown;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly reason?: string;
+  readonly body: ProblemBody;
+
+  constructor(status: number, code: string, body: ProblemBody = {}) {
+    super(code);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.reason = typeof body.reason === 'string' ? body.reason : undefined;
+    this.body = body;
+  }
+
+  /** Mensaje claro en español con la acción sugerida (`docs/03` §0.6). */
+  get translation(): ProblemTranslation {
+    return translateProblem(this.code, this.reason);
+  }
+}
+
+export interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
+  /** Cuerpo JSON. */
+  body?: unknown;
+  /** Envía el token de acceso (paneles). */
+  auth?: boolean;
+  /** `Idempotency-Key` para POST públicos. */
+  idempotencyKey?: string;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+}
+
+let accessToken: string | null = null;
+
+/** Guarda/limpia el token de acceso en memoria del módulo. */
+export function setAccessToken(token: string | null): void {
+  accessToken = token;
+}
+
+export function getAccessToken(): string | null {
+  return accessToken;
+}
+
+/** Realiza una llamada a la API y normaliza errores y respuestas. */
+export async function apiFetch<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { method = 'GET', body, auth = false, idempotencyKey, headers: extraHeaders, signal } = options;
+
+  const headers: Record<string, string> = {
+    Accept: 'application/json, application/problem+json',
+    ...extraHeaders,
+  };
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (auth && accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
+  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey;
+
+  let response: Response;
+  try {
+    response = await fetch(apiUrl(path), {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: 'include',
+      signal,
+    });
+  } catch {
+    throw new ApiError(0, 'network_error');
+  }
+
+  if (response.status === 204) return undefined as T;
+
+  const contentType = response.headers.get('content-type') ?? '';
+  const isJson = contentType.includes('json');
+
+  if (!response.ok) {
+    const problem = isJson ? ((await response.json().catch(() => ({}))) as ProblemBody) : {};
+    const code =
+      typeof problem.detail === 'string' && problem.detail.length > 0
+        ? problem.detail
+        : response.status === 429
+          ? 'rate_limited'
+          : `http_${response.status}`;
+    throw new ApiError(response.status, code, problem);
+  }
+
+  return (isJson ? await response.json() : await response.text()) as T;
+}
+
+/** Descarga un archivo (PDF, CSV, plantilla) como blob. */
+export async function apiDownload(
+  path: string,
+  options: RequestOptions = {},
+): Promise<{ blob: Blob; filename: string | null }> {
+  const { method = 'GET', auth = false, headers: extraHeaders } = options;
+  const headers: Record<string, string> = { ...extraHeaders };
+  if (auth && accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
+
+  let response: Response;
+  try {
+    response = await fetch(apiUrl(path), { method, headers, credentials: 'include' });
+  } catch {
+    throw new ApiError(0, 'network_error');
+  }
+  if (!response.ok) {
+    const contentType = response.headers.get('content-type') ?? '';
+    const problem = contentType.includes('json')
+      ? ((await response.json().catch(() => ({}))) as ProblemBody)
+      : {};
+    const code =
+      typeof problem.detail === 'string' && problem.detail.length > 0
+        ? problem.detail
+        : `http_${response.status}`;
+    throw new ApiError(response.status, code, problem);
+  }
+
+  const disposition = response.headers.get('content-disposition');
+  const match = disposition?.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i);
+  return { blob: await response.blob(), filename: match ? decodeURIComponent(match[1]) : null };
+}
+
+/** Atajos tipados. */
+export const apiGet = <T,>(path: string, options?: RequestOptions): Promise<T> =>
+  apiFetch<T>(path, { ...options, method: 'GET' });
+export const apiPost = <T,>(path: string, body?: unknown, options?: RequestOptions): Promise<T> =>
+  apiFetch<T>(path, { ...options, method: 'POST', body });
+export const apiPatch = <T,>(path: string, body?: unknown, options?: RequestOptions): Promise<T> =>
+  apiFetch<T>(path, { ...options, method: 'PATCH', body });
+export const apiPut = <T,>(path: string, body?: unknown, options?: RequestOptions): Promise<T> =>
+  apiFetch<T>(path, { ...options, method: 'PUT', body });
+export const apiDelete = <T,>(path: string, options?: RequestOptions): Promise<T> =>
+  apiFetch<T>(path, { ...options, method: 'DELETE' });
+
+/** Página de listas con cursor (`docs/04` §6). */
+export interface Page<T> {
+  items: T[];
+  next_cursor: number | null;
+}
+
+/** Recorre todas las páginas de una lista por cursor (con tope de seguridad). */
+export async function fetchAllPages<T>(
+  path: string,
+  options: RequestOptions = {},
+  maxPages = 40,
+): Promise<T[]> {
+  const all: T[] = [];
+  let cursor: number | null = null;
+  for (let page = 0; page < maxPages; page += 1) {
+    const separator = path.includes('?') ? '&' : '?';
+    const url: string = cursor === null ? path : `${path}${separator}cursor=${cursor}`;
+    const result: Page<T> = await apiGet<Page<T>>(url, options);
+    all.push(...(result.items ?? []));
+    cursor = result.next_cursor ?? null;
+    if (cursor === null) break;
+  }
+  return all;
+}
