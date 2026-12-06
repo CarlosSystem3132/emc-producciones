@@ -15,7 +15,7 @@ Convenciones: `uuid` como clave, `timestamptz` UTC, `snake_case`, dinero `numeri
 ```
 users   id PK, email citext UNIQUE, password_hash, full_name,
         role CHECK (admin|ejecutivo),
-        status CHECK (activo|bloqueado|inactivo), must_change_password bool,
+        status CHECK (activo|bloqueado|inactivo),
         failed_logins int, locked_until, last_login_at
 executive_profiles   user_id PK FK, display_name, job_title, experience, whatsapp_e164,
                      public_email, avatar_key, accepts_assignments bool, sales_goal NULL
@@ -46,10 +46,10 @@ stands  id PK, code UNIQUE, zone_id FK, type CHECK (interior|exterior),
         area_m2 numeric(6,2) DEFAULT 9, price_per_m2 numeric(10,2), currency,
         status CHECK (disponible|bloqueado_temporal|reservado|vendido) DEFAULT 'disponible',
         enabled bool DEFAULT true, hold_expires_at NULL, held_by_lead_id NULL,
-        map_ref,   -- id del elemento del plano SVG de la página
+        map_ref, location_label NULL, -- ranura y rótulo descriptivo del plano SVG
         notes
 
-packages  id PK, name, price numeric(12,2), currency, benefits jsonb,
+packages  id PK, name, description text NULL, price numeric(12,2), currency, benefits jsonb,
           applies_to CHECK (interior|exterior|ambos), active bool, sort_order
           -- un paquete = un stand; el precio reemplaza al del stand
 
@@ -132,6 +132,9 @@ outbound_messages  id PK, company_id FK, contact_id NULL, lead_id NULL, document
                    status CHECK (en_cola|enviando|enviado|fallido|cancelado|omitido),
                    scheduled_at, sent_at, error, attempts DEFAULT 0,
                    claim_token NULL, claimed_at NULL, idempotency_key UNIQUE
+
+idempotency_keys  key PK, response jsonb, created_at
+                  -- respuesta de POST público bajo el mismo Idempotency-Key
 
 notifications  id PK, user_id FK, kind, payload jsonb, channel CHECK (panel|correo),
                dedup_key UNIQUE NULL, read_at NULL, sent_at NULL
@@ -241,7 +244,7 @@ Prefijo `/v1`. Errores `application/problem+json` con `code` estable. Paginació
 | Método | Ruta | Descripción |
 |---|---|---|
 | GET | `/stands` | Código, zona, tipo, área, precio, beneficios básicos y estado público (`disponible`, `reservado`, `vendido`), con ETag |
-| GET | `/packages` | Paquetes activos con precio y beneficios |
+| GET | `/packages` | Paquetes activos con descripción, precio y beneficios |
 | GET | `/event` | Datos públicos del evento |
 | POST | `/requests` | Cuerpo: `empresa`, `correo`, `rubro`, `pais`, `whatsapp` y, opcional, stands con opción de compra. Crea empresa, contacto y lead; asigna; bloquea si hay stands; devuelve código, expiración, ejecutivo y enlaces (`constancia`, `wa.me`) |
 | GET | `/requests/{code}/constancia` | PDF por URL firmada |
@@ -268,6 +271,11 @@ Prefijo `/v1`. Errores `application/problem+json` con `code` estable. Paginació
 | Envíos | `GET /outbound`, `POST /outbound/{id}/cancel`, `GET/POST/DELETE /suppression` |
 | Chat | CRUD `/faq`, `GET/PUT /chat/config`, `GET/PUT /llm/providers`, `POST /llm/providers/{id}/test`, `GET /conversations`, `GET /conversations/{id}`, `POST /conversations/{id}/to-lead` |
 | Otros | `GET /reports/{tipo}`, `/reports/{tipo}/export`, `GET /alerts`, `GET /audit`, `GET /dashboard` |
+
+`POST /users` exige que el administrador envíe la contraseña inicial de la
+cuenta. El usuario puede iniciar sesión con ella inmediatamente; la API no
+marca cuentas para cambio obligatorio. `POST /users/{id}/reset-password`
+devuelve `new_password`, que también funciona de inmediato.
 
 ### 6.4 Ejecutivo (`/v1/exec`, solo datos propios)
 
@@ -315,7 +323,7 @@ Rutas públicas de salud: `GET /health` (sin base), `GET /ready` (con base) y `G
 
 ## 8. Seguridad
 
-- Acceso de 15 minutos; refresh rotativo en cookie httpOnly; Argon2id; bloqueo de 15 minutos tras 5 intentos fallidos; cambio de contraseña en el primer ingreso.
+- Acceso de 15 minutos; refresh rotativo en cookie httpOnly; Argon2id; bloqueo de 15 minutos tras 5 intentos fallidos. El login usa correo y contraseña y abre directamente el panel.
 - Rol por ruta; filtro por propietario en repositorio; pruebas negativas.
 - Público: Turnstile, honeypot, límite de tasa por IP y correo, tamaño máximo de carga.
 - Chat: sin herramientas de escritura, salida filtrada, defensa ante inyección.

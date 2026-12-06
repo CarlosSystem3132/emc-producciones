@@ -56,7 +56,7 @@ TABLES = (
     "template_versions", "templates", "layouts",
     "suppression_list", "import_rows", "imports", "duplicate_candidates",
     "assignment_history", "reservations", "activities", "lead_items", "leads",
-    "contacts", "companies", "rubros",
+    "idempotency_keys", "contacts", "companies", "rubros",
     "stand_events", "packages", "stands", "zones",
     "audit_log", "organization_settings", "sender_accounts", "events",
     "executive_profiles", "refresh_tokens", "users",
@@ -109,7 +109,6 @@ async def seed_user(
     full_name: str = "Usuario de prueba",
     whatsapp: str | None = None,
     accepts_assignments: bool = True,
-    must_change_password: bool = False,
 ) -> int:
     user = User(
         email=email,
@@ -117,7 +116,6 @@ async def seed_user(
         full_name=full_name,
         role=role,
         status=STATUS_ACTIVO,
-        must_change_password=must_change_password,
     )
     db.add(user)
     await db.flush()
@@ -155,9 +153,8 @@ async def auth_headers(client: httpx.AsyncClient, email: str, password: str) -> 
     return {"Authorization": f"Bearer {token}"}
 
 
-@pytest_asyncio.fixture
-async def seed_catalog(db: AsyncSession) -> dict[str, int]:
-    """Catálogo mínimo: zona, dos stands y un paquete."""
+async def make_seed_catalog(db: AsyncSession) -> dict[str, int]:
+    """Crea catálogo mínimo para los tests que usan la sesión directamente."""
     zone = Zone(name="norte")
     db.add(zone)
     await db.flush()
@@ -180,6 +177,12 @@ async def seed_catalog(db: AsyncSession) -> dict[str, int]:
     db.add(package)
     await db.commit()
     return {"zone": zone.id, "stand_a": stand_a.id, "stand_b": stand_b.id, "package": package.id}
+
+
+@pytest_asyncio.fixture
+async def seed_catalog(db: AsyncSession) -> dict[str, int]:
+    """Fixture de catálogo para los tests de cliente HTTP."""
+    return await make_seed_catalog(db)
 
 
 async def seed_company(db: AsyncSession, legal_name: str, owner: int | None = None, **kw) -> int:

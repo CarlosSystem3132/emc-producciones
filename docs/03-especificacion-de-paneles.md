@@ -74,7 +74,7 @@ Burbuja que abre y minimiza; bienvenida (asistente virtual); caja de texto (máx
 
 ## 2. Acceso (todos los roles)
 
-Iniciar sesión (correo*, contraseña*, «Ingresar», «¿Olvidaste tu contraseña?»; 5 intentos fallidos bloquean 15 min) · Recuperar contraseña (mensaje neutro) · Restablecer contraseña · Cambio obligatorio en el primer ingreso.
+Iniciar sesión con correo y contraseña («Ingresar»; 5 intentos fallidos bloquean 15 min) · Recuperar contraseña (mensaje neutro) · Restablecer contraseña. El primer ingreso abre directamente el panel; no se exige un cambio de contraseña.
 
 Estructura común de paneles: barra superior (logo, búsqueda global por empresa, contacto o código, campana de notificaciones, menú de usuario), menú lateral colapsable.
 
@@ -114,16 +114,16 @@ Botones: «Nueva empresa», «Importar» (asistente flotante), «Invitar» (sele
 | Elemento | Función |
 |---|---|
 | Plano interactivo | Todos los estados de paneles; clic en un stand abre la **ventana flotante del stand** |
-| Ventana del stand | Código, zona, tipo, área, precio, beneficios básicos, estado y cuenta regresiva, empresa y ejecutivo, «Editar», «Cambiar estado» (estados permitidos de `04` §2; motivo*; confirma), «Inhabilitar/Habilitar», «Historial» |
+| Ventana del stand | Código, zona, ubicación visible del plano, tipo, área, precio, beneficios básicos, estado y cuenta regresiva, empresa y ejecutivo, «Editar», «Cambiar estado» (estados permitidos de `04` §2; motivo*; confirma), «Inhabilitar/Habilitar», «Historial» |
 | Lista de stands | Código, zona, tipo, precio, estado, empresa; filtros por zona, tipo y estado |
-| «Crear stand» | Código*, zona*, tipo*, área* (9), precio por m²*, referencia del plano (`map_ref`)*, notas |
+| «Crear stand» | Código*, zona*, ubicación visible, tipo*, área* (9), precio por m²*, referencia del plano (`map_ref`)*, notas |
 | «Ajustar precio masivo» | Sobre una selección, con vista previa (confirma) |
 
 Todo cambio se refleja en el sitio público.
 
 ### 3.4 Paquetes
 
-Lista (nombre, precio, aplica a, activo) y ventana flotante de edición: nombre*, precio* (reemplaza el del stand), beneficios* (viñetas ordenables), aplica a* (interior, exterior o ambos), activo*, orden. Botones «Crear», «Editar», «Activar/Desactivar», «Reordenar». Un paquete con ventas se desactiva, no se elimina. Los cambios se reflejan en el sitio.
+Lista (nombre, precio, descripción, aplica a, activo) y ventana flotante de edición: nombre*, descripción, precio* (reemplaza el del stand), beneficios* (viñetas ordenables), aplica a* (interior, exterior o ambos), activo*, orden. Botones «Crear», «Editar», «Activar/Desactivar», «Reordenar». Un paquete con ventas se desactiva, no se elimina. Los cambios se reflejan en el sitio.
 
 ### 3.5 Reservas y ventas
 
@@ -189,8 +189,8 @@ Una sola ventana flotante. El ejecutivo ve solo empresas de su cartera. Se abre 
 
 ### 3.9 Ejecutivos
 
-Lista: nombre, correo, WhatsApp, estado, oportunidades abiertas, ventas, última conexión. Ventana flotante con formulario y acciones: «Crear», «Editar», «Bloquear/Desbloquear» (marca sus oportunidades para reasignar; confirma), «Desactivar» (confirma), «Restablecer contraseña» (temporal, visible una vez), «Reasignar cartera» (equitativo o elegido), «Ver desempeño».
-Formulario: nombre*, correo de acceso*, contraseña temporal* (se cambia al ingresar), cargo, WhatsApp* (E.164; a él se redirige al cliente), correo público (Reply-To y firma), experiencia, recibe asignaciones*, meta de ventas, estado*.
+Lista: nombre, correo, WhatsApp, estado, oportunidades abiertas, ventas, última conexión. Ventana flotante con formulario y acciones: «Crear», «Editar», «Bloquear/Desbloquear» (marca sus oportunidades para reasignar; confirma), «Desactivar» (confirma), «Restablecer contraseña» (nueva contraseña, visible una vez y utilizable inmediatamente), «Reasignar cartera» (equitativo o elegido), «Ver desempeño».
+Formulario: nombre*, correo de acceso*, contraseña inicial* (se puede usar inmediatamente), cargo, WhatsApp* (E.164; a él se redirige al cliente), correo público (Reply-To y firma), experiencia, recibe asignaciones*, meta de ventas, estado*.
 
 ### 3.10 Chat y FAQ
 
@@ -251,6 +251,21 @@ Lista (código, tipo, empresa, estado, fecha) y «Nuevo documento» (asistente d
 Reportes: ocupación general (lectura), mis oportunidades por etapa, mis ventas y mi progreso; «Exportar CSV». Perfil: nombre, foto, cargo, experiencia, WhatsApp (el cambio lo confirma el administrador), correo público; «Cambiar contraseña».
 
 Notificaciones en la campana: nuevo lead asignado, stand bloqueado, bloqueo por expirar o expirado, reasignación, alerta de seguimiento.
+
+### 4.6 Alcance funcional local del panel implementado
+
+La versión local permite iniciar/cerrar sesión con correo y contraseña y entrar
+directamente al panel; consultar la cartera de empresas y editar sus datos principales; registrar una
+empresa con contacto principal; ver oportunidades y actualizar su etapa;
+registrar actividades con próxima acción; reservar un stand disponible para una
+oportunidad propia; y consultar, vender o liberar las reservas de la cartera.
+El panel de administrador añade edición del inventario y paquetes, transición
+manual de estado con motivo y consulta del inventario completo. Las operaciones
+siguen las validaciones y permisos de la API.
+
+La implementación local no incluye aún la carga de comprobantes ni contrato
+firmado en el formulario de venta; esos archivos requieren configurar el
+almacenamiento definido en `docs/08` antes de exponer la acción.
 
 ---
 

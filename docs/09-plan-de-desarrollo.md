@@ -43,7 +43,7 @@ Una fase a la vez; no se adelanta alcance de otra.
 |---|---|---|
 | 0. Fundamentos | FastAPI, `render.yaml`, Neon, n8n en Northflank, esquema inicial, autenticación y roles | Login por rol; migraciones; `/v1/internal/*` rechaza sin clave |
 | 1. Núcleo comercial | Migración de ajuste (`04`); usuarios y ejecutivos, ajustes, zonas, **administración de stands y paquetes**, regla de precio, máquina de estados con bloqueo atómico y servicio de liberación, venta directa, empresas y contactos, seguimiento por etapas, importación con duplicados, asignación equitativa, auditoría | 10 intentos simultáneos sobre un stand dan 1 éxito; permisos entre ejecutivos; 5 empresas importadas |
-| 2. Sitio y panel del ejecutivo | Sitio conectado a la API (plano de 3 estados, paquetes, formulario flotante corto), constancia PDF, WhatsApp; panel del ejecutivo y del administrador con plano interactivo y ventanas flotantes; workflows `dispatch_outbound`, `tick`, `error_notify` | **Salida a producción**; un cliente de prueba completa el flujo y recibe el correo enviado por n8n; bloqueo liberado sin n8n |
+| 2. Sitio y panel del ejecutivo | Sitio y paneles conectados a la API; empresas, oportunidades, actividades, inventario, paquetes, ejecutivos y reservas; tres workflows activos | 🟡 Implementación local ejecutable; correo probado en Mailpit. Falta probar con stand y ejecutivo asignado; falta SMTP real y despliegue |
 | 3. Documentos e invitaciones | Plantillas EXPOINCO (publicar = aprobar), asistente «Nuevo documento» (precio, descuento, PDF, envío automático por correo), invitaciones automáticas o manuales, lista de exclusión, N1, panel Envíos | Invitación a las 5 empresas sin incidentes; un ejecutivo envía un documento de una plantilla publicada |
 | 4. Chat | Preguntas frecuentes, agente de IA (router de 3 proveedores), panel Chat y FAQ | Evaluación revisada por el administrador; degradación sin IA verificada |
 | 5. Reportes y endurecimiento | Dashboards, reportes CSV, workflow `daily`, seguridad, carga, restauración de respaldo, paso a LLM de pago | Lista de seguridad cerrada; carga objetivo sostenida |
@@ -60,12 +60,15 @@ Una fase a la vez; no se adelanta alcance de otra.
 
 | Fase | Estado | Verificación |
 |---|---|---|
-| 0. Fundamentos | ✅ Terminada | `tests/test_auth.py`, `tests/test_health.py`, `tests/test_internal.py` |
-| 1. Núcleo comercial | ✅ Terminada | `tests/test_fase1_*.py` (5 archivos) |
-| 2. Sitio y panel del ejecutivo | ⏳ Pendiente | — |
+| 0. Fundamentos | ⚠️ Implementación local; despliegue no verificado | `tests/test_auth.py`, `tests/test_health.py`, `tests/test_internal.py`; faltan evidencias de Neon, Render y n8n desplegados |
+| 1. Núcleo comercial | ✅ Implementada local; aceptación de negocio pendiente | Suite completa PostgreSQL: 77 pruebas aprobadas el 6 de diciembre de 2026; carga de prueba no equivale a aceptación del dueño |
+| 2. Sitio y panel del ejecutivo | 🟡 Implementación local; aceptación pendiente | Sitio conectado (stands, paquetes, rubros y solicitud), constancia PDF firmada, `/panel/` con login por rol mediante correo y contraseña, sin cambio obligatorio al primer ingreso; paneles y tres workflows locales. |
 
-**Verificación del 5 de diciembre de 2026:** suite completa en verde sobre
-PostgreSQL 16 (70 pruebas, migraciones de Alembic aplicadas al arrancar).
+**Última ejecución registrada (5 de diciembre de 2026, antes de las pruebas
+nuevas de Fase 2):** suite completa en verde sobre PostgreSQL 16 (70 pruebas,
+migraciones de Alembic aplicadas al arrancar).
+No se repitió en esta revisión: `python -m pytest` terminó con
+`No module named pytest`. El build Astro sí terminó correctamente con `npm run build`.
 
 Criterios de salida de Fase 1 cubiertos por pruebas:
 
@@ -108,3 +111,76 @@ Dos notas de diseño, ambas ya reflejadas en `docs/02` §1.4:
    módulo: `docs/04` §5 pide **una única capa de repositorio** para ese filtro.
 2. `repository.py` aparece en los módulos que tienen acceso a datos propio además
    de ese filtro (hoy `companies`); el resto de módulos son `router → service`.
+
+## 5. Auditoría documental y funcional (6 de diciembre de 2026)
+
+Se corrigió el estado inflado de Fase 0: que existan configuración y código de
+despliegue no demuestra que Neon, Render y n8n estén desplegados ni operativos.
+La prueba autenticada de `daily` se mantiene como 501 porque ese workflow es de
+Fase 5; el comentario de `test_internal.py` ya no lo atribuye a una fase
+incorrecta.
+
+Avance de Fase 2 (6 de diciembre de 2026): el sitio consume stands y paquetes de
+la API; el plano refresca disponibilidad y el formulario envía solicitudes con
+idempotencia, honeypot, límite de tasa y Turnstile. La API genera la constancia
+EXPOINCO bajo demanda y deja el correo en `outbound_messages`. Se añadió `/panel/`
+con inicio de sesión, control de rol, cambio de contraseña y ventanas de detalle.
+Los JSON `dispatch_outbound`, `tick` y `error_notify` ya están versionados sin
+credenciales. Se eliminó `frontend/src/lib/plano.ts`, que duplicaba datos sin
+consumidores.
+
+La fase no se cierra todavía: falta importar y ejecutar los workflows en n8n,
+verificar el envío SMTP real y completar pruebas funcionales. El panel comparte
+el SVG del plano y abre detalles, pero aún no ofrece todas las operaciones de
+gestión definidas en `docs/03`.
+
+La ejecución de esta revisión fue `npm run build` (correcta),
+`python -m compileall -q app tests` (correcta) y validación sintáctica de los
+JSON de n8n (correcta). `python -m pytest` no se pudo ejecutar: falta pytest y el
+Docker Engine requerido por la base PostgreSQL no está activo. No se afirma que
+las 70 pruebas registradas anteriormente se hayan repetido.
+
+## 6. Catálogo y prueba local (6 de diciembre de 2026)
+
+Se levantó Docker Compose local con `db`, `api`, `n8n`, `mailpit` y `test-db`.
+Las migraciones `0001`–`0005` se aplicaron al iniciar la API. La semilla local
+creó las 52 posiciones oficiales del plano y los tres paquetes, además de un
+administrador y cuatro ejecutivos de prueba. Es idempotente y no reemplaza
+cambios existentes; las cuentas locales requieren cambiar su contraseña al
+primer acceso. El catálogo se puede editar desde el panel: stands (incluida su
+ubicación del plano) y paquetes. Cada paquete se aplica a un stand individual
+de 9 m², según la decisión del dueño.
+
+Verificación local: `GET /health`, `GET /ready`, `/`, y `/panel/` respondieron
+HTTP 200; la API devolvió 52 stands, 3 paquetes y 52 etiquetas de ubicación.
+`npm run build`, `python -m compileall -q app tests scripts alembic`,
+`docker compose --profile testing config --quiet` y `git diff --check`
+terminaron correctamente. Suite PostgreSQL aislada: **77 aprobadas**.
+
+La sección registra la línea base previa a completar el panel y activar los
+workflows; el estado actualizado de Fase 2 está en §7. La fase 0 sigue pendiente
+de despliegues externos y Fase 1 de aceptación comercial del dueño. SMTP real,
+Neon, Render, Northflank, R2 y Hostinger no se han verificado.
+
+## 7. Avance de Fase 2 y credencial local (6 de diciembre de 2026)
+
+El panel ahora incluye cartera de empresas (crear/editar), oportunidades
+(cambio de etapa y actividad), plano/inventario con edición administrativa,
+paquetes, gestión del WhatsApp y perfil de los cuatro ejecutivos, y reservas
+(reservar, registrar venta o liberar). La edición del WhatsApp valida formato
+E.164; los ejecutivos de semilla quedan sin teléfono hasta que el administrador
+complete los datos reales en la pestaña «Ejecutivos».
+
+Se configuraron el propietario local de n8n, las credenciales locales para API,
+webhook y Mailpit, y se importaron/activaron `dispatch_outbound`, `tick` y
+`error_notify`. Se envió una solicitud pública local de prueba sin stands; su
+correo llegó a Mailpit. Esto verifica el formulario, cola y despacho n8n a SMTP
+local. Aún falta repetir el caso con stand seleccionado y ejecutivo asignado;
+el usuario confirmó que agregará los WhatsApp reales desde el panel. La
+credencial de correo real y la aceptación de producción siguen pendientes por
+la preferencia de validar primero en local.
+
+Acceso del panel local: `admin123@emc.com`. La contraseña inicial solicitada se
+guardó fuera de Git en `.local-seed.env`; funciona como contraseña de acceso y no
+se fuerza un cambio al primer ingreso.
+No se registra el valor de la contraseña en este documento.

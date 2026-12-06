@@ -30,6 +30,7 @@ from app.modules.imports.router import exec_router as imports_exec
 from app.modules.internal.router import router as internal_routes
 from app.modules.leads.router import admin_router as leads_admin
 from app.modules.leads.router import exec_router as leads_exec
+from app.modules.leads.router import public_router as leads_public
 from app.modules.packages.router import admin_router as packages_admin
 from app.modules.packages.router import public_router as packages_public
 from app.modules.reservations.router import admin_router as reservations_admin
@@ -46,6 +47,7 @@ PUBLIC_ROUTERS = (
     stands_public,
     packages_public,
     settings_public,
+    leads_public,
 )
 
 ADMIN_ROUTERS = (
@@ -86,7 +88,7 @@ def create_app() -> FastAPI:
             allow_origins=list(settings.allowed_origins),
             allow_credentials=True,
             allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-            allow_headers=["Authorization", "Content-Type", "X-Internal-Key"],
+            allow_headers=["Authorization", "Content-Type", "X-Internal-Key", "Idempotency-Key"],
         )
 
     application.add_exception_handler(ProblemError, http_exception_handler)

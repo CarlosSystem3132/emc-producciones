@@ -119,7 +119,7 @@ Revisar Inicio y alertas · filtrar Empresas por seguimiento y reasignar si hace
 
 ### 3.4 Gestionar un ejecutivo
 
-Crear (contraseña temporal; entra al reparto) · Bloquear (no ingresa; oportunidades abiertas marcadas para reasignar) · Desactivar · Reasignar cartera · Restablecer contraseña.
+Crear (el administrador define la contraseña inicial; se puede usar inmediatamente) · Bloquear (no ingresa; oportunidades abiertas marcadas para reasignar) · Desactivar · Reasignar cartera · Restablecer contraseña (la nueva contraseña funciona inmediatamente).
 
 ### 3.5 Duplicados
 

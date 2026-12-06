@@ -1,0 +1,126 @@
+{
+  "name": "EMC · enviar mensajes de salida",
+  "nodes": [
+    {
+      "parameters": {"rule": {"interval": [{"field": "cronExpression", "expression": "* 8-19 * * 1-6"}]}},
+      "id": "54f695aa-cfb6-4cb1-ad38-8fc54c898960",
+      "name": "Revisar cola cada minuto",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [220, 240]
+    },
+    {
+      "parameters": {"httpMethod": "POST", "path": "outbound-ready", "authentication": "headerAuth", "responseMode": "onReceived", "options": {}},
+      "id": "322a73c2-b068-48df-964c-a89d735c7836",
+      "name": "Webhook outbound-ready",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 440],
+      "webhookId": "emc-outbound-ready",
+      "credentials": {"httpHeaderAuth": {"id": "emc-webhook-secret", "name": "EMC Webhook Secret"}}
+    },
+    {
+      "parameters": {
+        "method": "POST", "url": "={{ $env.API_BASE_URL }}/v1/internal/outbound/claim",
+        "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
+        "sendBody": true, "specifyBody": "json", "jsonBody": "={ \"limit\": 10 }",
+        "options": {"timeout": 90000}
+      },
+      "id": "bf5ee8e9-5b0d-46de-a277-94b98c2d848c",
+      "name": "Reclamar mensajes en la API",
+      "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2,
+      "position": [500, 340],
+      "credentials": {"httpHeaderAuth": {"id": "emc-internal-api", "name": "EMC Internal API"}},
+      "retryOnFail": true, "maxTries": 3, "waitBetweenTries": 30000
+    },
+    {
+      "parameters": {"mode": "combine", "combineBy": "combineByPosition", "options": {}},
+      "id": "fb7850f8-2c09-487f-8508-6ef76eaac4e7",
+      "name": "Combinar mensaje y PDF",
+      "type": "n8n-nodes-base.merge", "typeVersion": 3.2,
+      "position": [1240, 40]
+    },
+    {
+      "parameters": {"conditions": {"options": {"caseSensitive": true, "typeValidation": "strict", "version": 2}, "conditions": [{"leftValue": "={{ $json.document_id }}", "operator": {"type": "number", "operation": "exists"}}], "combinator": "and"}, "options": {}},
+      "id": "84ecdc55-6316-4fd2-af6e-0b536bb197d4",
+      "name": "¿Tiene constancia adjunta?",
+      "type": "n8n-nodes-base.if", "typeVersion": 2.2,
+      "position": [760, 340]
+    },
+    {
+      "parameters": {
+        "url": "={{ $env.API_BASE_URL }}/v1/internal/documents/{{ $json.document_id }}/pdf",
+        "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true, "queryParameters": {"parameters": [{"name": "claim_token", "value": "={{ $json.claim_token }}"}]},
+        "options": {"response": {"response": {"responseFormat": "file", "outputPropertyName": "data"}}, "timeout": 90000}
+      },
+      "id": "7b17e62f-3eb0-42a6-b94d-84e87a43e77a",
+      "name": "Descargar PDF de constancia",
+      "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2,
+      "position": [1000, 220],
+      "credentials": {"httpHeaderAuth": {"id": "emc-internal-api", "name": "EMC Internal API"}},
+      "retryOnFail": true, "maxTries": 3, "waitBetweenTries": 30000, "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {"operation": "send", "fromEmail": "={{ $json.sender.email }}", "toEmail": "={{ $json.to }}", "subject": "={{ $json.subject }}", "emailFormat": "text", "text": "={{ $json.body }}", "options": {"attachments": "data", "replyTo": "={{ $json.reply_to || '' }}"}},
+      "id": "aa2ad55a-d40e-43d0-8d55-67e54e83abfe",
+      "name": "Enviar correo con PDF",
+      "type": "n8n-nodes-base.emailSend", "typeVersion": 2.1,
+      "position": [1260, 220],
+      "credentials": {"smtp": {"id": "emc-smtp", "name": "EMC SMTP"}},
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {"operation": "send", "fromEmail": "={{ $json.sender.email }}", "toEmail": "={{ $json.to }}", "subject": "={{ $json.subject }}", "emailFormat": "text", "text": "={{ $json.body }}", "options": {"replyTo": "={{ $json.reply_to || '' }}"}},
+      "id": "94a462dc-5c89-4e69-82f0-950929a1d152",
+      "name": "Enviar correo de texto",
+      "type": "n8n-nodes-base.emailSend", "typeVersion": 2.1,
+      "position": [1000, 460],
+      "credentials": {"smtp": {"id": "emc-smtp", "name": "EMC SMTP"}},
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST", "url": "={{ $env.API_BASE_URL }}/v1/internal/outbound/{{ $('Reclamar mensajes en la API').item.json.id }}/result",
+        "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
+        "sendBody": true, "specifyBody": "json", "jsonBody": "={{ { claim_token: $('Reclamar mensajes en la API').item.json.claim_token, status: 'enviado' } }}",
+        "options": {"timeout": 90000}
+      },
+      "id": "a24dce35-e168-4c40-b53c-253823980bd7",
+      "name": "Confirmar envío en la API",
+      "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2,
+      "position": [1510, 300],
+      "credentials": {"httpHeaderAuth": {"id": "emc-internal-api", "name": "EMC Internal API"}},
+      "retryOnFail": true, "maxTries": 3, "waitBetweenTries": 30000
+    },
+    {
+      "parameters": {
+        "method": "POST", "url": "={{ $env.API_BASE_URL }}/v1/internal/outbound/{{ $('Reclamar mensajes en la API').item.json.id }}/result",
+        "authentication": "genericCredentialType", "genericAuthType": "httpHeaderAuth",
+        "sendBody": true, "specifyBody": "json", "jsonBody": "={{ { claim_token: $('Reclamar mensajes en la API').item.json.claim_token, status: 'fallido', error: $json.error?.message || 'No se pudo enviar' } }}",
+        "options": {"timeout": 90000}
+      },
+      "id": "a3921e06-9de6-45ac-8d5c-d8cfc51867c8",
+      "name": "Registrar fallo en la API",
+      "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2,
+      "position": [1510, 500],
+      "credentials": {"httpHeaderAuth": {"id": "emc-internal-api", "name": "EMC Internal API"}},
+      "retryOnFail": true, "maxTries": 3, "waitBetweenTries": 30000
+    }
+  ],
+  "connections": {
+    "Revisar cola cada minuto": {"main": [[{"node": "Reclamar mensajes en la API", "type": "main", "index": 0}]]},
+    "Webhook outbound-ready": {"main": [[{"node": "Reclamar mensajes en la API", "type": "main", "index": 0}]]},
+    "Reclamar mensajes en la API": {"main": [[{"node": "¿Tiene constancia adjunta?", "type": "main", "index": 0}]]},
+    "¿Tiene constancia adjunta?": {"main": [[{"node": "Descargar PDF de constancia", "type": "main", "index": 0}, {"node": "Combinar mensaje y PDF", "type": "main", "index": 0}], [{"node": "Enviar correo de texto", "type": "main", "index": 0}]]},
+    "Descargar PDF de constancia": {"main": [[{"node": "Combinar mensaje y PDF", "type": "main", "index": 1}], [{"node": "Registrar fallo en la API", "type": "main", "index": 0}]]},
+    "Combinar mensaje y PDF": {"main": [[{"node": "Enviar correo con PDF", "type": "main", "index": 0}]]},
+    "Enviar correo con PDF": {"main": [[{"node": "Confirmar envío en la API", "type": "main", "index": 0}], [{"node": "Registrar fallo en la API", "type": "main", "index": 0}]]},
+    "Enviar correo de texto": {"main": [[{"node": "Confirmar envío en la API", "type": "main", "index": 0}], [{"node": "Registrar fallo en la API", "type": "main", "index": 0}]]}
+  },
+  "active": false,
+  "settings": {"executionOrder": "v1", "timezone": "America/La_Paz"},
+  "versionId": "53892a0e-6807-4eac-b92f-3bc8b5bdf37a",
+  "meta": {"templateCredsSetupCompleted": false},
+  "tags": []
+}

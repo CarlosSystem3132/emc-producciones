@@ -20,6 +20,39 @@ services:
       timeout: 3s
       retries: 10
 
+  test-db:
+    image: postgres:16.16
+    profiles: ["testing"]
+    environment:
+      POSTGRES_USER: emc
+      POSTGRES_PASSWORD: emc
+      POSTGRES_DB: emc_test
+    ports:
+      - "55432:5432"
+    volumes:
+      - test_db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U emc -d emc_test"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  test-runner:
+    build: ./backend
+    profiles: ["testing"]
+    depends_on:
+      test-db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://emc:emc@test-db:5432/emc_test
+      JWT_SECRET: solo-desarrollo-cambiar
+      INTERNAL_API_KEY: clave-interna-de-pruebas
+      REFRESH_COOKIE_SECURE: "false"
+      TZ: America/La_Paz
+    volumes:
+      - ./backend/tests:/srv/api/tests:ro
+    command: ["python", "-m", "pytest", "-p", "no:cacheprovider", "/srv/api/tests"]
+
   mailpit:
     image: axllent/mailpit:v1.34.1
     ports:
@@ -35,6 +68,9 @@ services:
       TZ: America/La_Paz
       WEBHOOK_URL: http://localhost:5678/
       N8N_SECURE_COOKIE: "false"
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      API_BASE_URL: http://api:8000
+      INTERNAL_API_KEY: solo-desarrollo-cambiar
     ports:
       - "5678:5678"
     volumes:
@@ -49,6 +85,8 @@ services:
       DATABASE_URL: postgresql+asyncpg://emc:emc@db:5432/emc_local
       JWT_SECRET: solo-desarrollo-cambiar
       INTERNAL_API_KEY: solo-desarrollo-cambiar
+      LOCAL_SEED_PASSWORD: ${LOCAL_SEED_PASSWORD:-}
+      LOCAL_ADMIN_PASSWORD: ${LOCAL_ADMIN_PASSWORD:-}
       JWT_ACCESS_MINUTES: "15"
       REFRESH_DAYS: "14"
       REFRESH_COOKIE_SECURE: "false"
@@ -61,4 +99,5 @@ services:
 
 volumes:
   db_data:
+  test_db_data:
   n8n_data:

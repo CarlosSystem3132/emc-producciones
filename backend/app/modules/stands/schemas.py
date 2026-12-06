@@ -23,6 +23,7 @@ class StandBase(BaseModel):
     price_per_m2: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
     currency: str | None = Field(default=None, max_length=8)
     map_ref: str | None = Field(default=None, max_length=60)
+    location_label: str | None = Field(default=None, max_length=120)
     notes: str | None = None
     enabled: bool | None = None
 
@@ -69,6 +70,7 @@ def stand_out(stand: Stand) -> dict[str, Any]:
         "hold_expires_at": stand.hold_expires_at,
         "held_by_lead_id": stand.held_by_lead_id,
         "map_ref": stand.map_ref,
+        "location_label": stand.location_label,
         "notes": stand.notes,
         "updated_at": stand.updated_at,
     }

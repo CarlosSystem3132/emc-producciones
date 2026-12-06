@@ -46,7 +46,7 @@ async def admin_list_users(
 
 @admin_router.post("/users", status_code=201)
 async def admin_create_user(payload: UserCreate, db: DbSession, user: User = AdminUser) -> dict[str, Any]:
-    created, temp_password = await users_admin.create_user(
+    created = await users_admin.create_user(
         db,
         email=payload.email,
         full_name=payload.full_name,
@@ -59,7 +59,7 @@ async def admin_create_user(payload: UserCreate, db: DbSession, user: User = Adm
         public_email=str(payload.public_email) if payload.public_email else None,
         accepts_assignments=payload.accepts_assignments,
     )
-    return {**user_out(created), "temp_password": temp_password}
+    return user_out(created)
 
 
 @admin_router.patch("/users/{user_id}")
@@ -101,8 +101,8 @@ async def admin_deactivate_user(user_id: int, db: DbSession, user: User = AdminU
 @admin_router.post("/users/{user_id}/reset-password")
 async def admin_reset_password(user_id: int, db: DbSession, user: User = AdminUser) -> dict[str, Any]:
     target = await _get_user(db, user_id)
-    temp_password = await users_admin.reset_password(db, target, actor_user_id=user.id)
-    return {**user_out(target), "temp_password": temp_password}
+    new_password = await users_admin.reset_password(db, target, actor_user_id=user.id)
+    return {**user_out(target), "new_password": new_password}
 
 
 @admin_router.get("/executives")

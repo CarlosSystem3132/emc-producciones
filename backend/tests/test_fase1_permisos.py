@@ -18,7 +18,7 @@ from app.modules.stands.models import Stand
 from tests.conftest import (
     ADMIN_EMAIL,
     auth_headers,
-    seed_catalog,
+    make_seed_catalog,
     seed_company,
     seed_user,
 )
@@ -36,7 +36,7 @@ async def _escenario(db: AsyncSession) -> dict[str, int]:
         db, email="ejecutivo-b@emcproducciones.com.bo", password=PASSWORD,
         role="ejecutivo", whatsapp="+59170000012",
     )
-    catalog = await seed_catalog(db)
+    catalog = await make_seed_catalog(db)
 
     company_a = await seed_company(db, "Cartera Uno", owner=exec_a)
     company_b = await seed_company(db, "Cartera Dos", owner=exec_b)

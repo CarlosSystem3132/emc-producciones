@@ -1,7 +1,7 @@
 """Servicio de cuentas: autenticación, bloqueo y rotación de refresco.
 
 Reglas de `docs/04` §8: Argon2id, bloqueo de 15 minutos tras 5 intentos
-fallidos, refresco rotativo y cambio de contraseña en el primer ingreso.
+fallidos y refresco rotativo.
 """
 
 from __future__ import annotations
@@ -145,8 +145,6 @@ async def change_password(
     if not verify_password(user.password_hash, current_password):
         raise LoginDeniedError(401, "invalid_credentials")
     user.password_hash = hash_password(new_password)
-    user.must_change_password = False
-
     # Se revocan todas las sesiones salvo la que realiza el cambio.
     keep_hash = hash_refresh_token(keep_refresh_raw) if keep_refresh_raw else None
     result = await session.execute(select(RefreshToken).where(RefreshToken.user_id == user.id))

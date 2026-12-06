@@ -92,7 +92,7 @@ Facturación electrónica, pasarela de pagos, firma digital, integración contab
 | Inventario | 52 stands: 36 interiores y 16 exteriores; 9 m² (3×3 m)|
 | Precio | Cada stand tiene su precio; base $us 98/m² → $us 882; moneda y precios editables por el administrador |
 | Beneficios básicos | Lista estándar que incluye todo stand (editable en Configuración) |
-| Paquetes | Oro, Platino, Diamante: **individuales**, uno por stand, sin fusionar stands; cada uno con precio y beneficios propios; interior, exterior o ambos. El paquete incluye el stand y **reemplaza su precio** (nunca se suman) |
+| Paquetes oficiales | Oro ($us 1.850), Platino ($us 2.500), Diamante ($us 3.800); los precios y textos iniciales se toman de la página existente. Cada paquete se aplica a un stand de 9 m² y **reemplaza su precio** (nunca se suman). Las áreas de 18/36 m² del texto anterior se normalizan a un stand de 9 m² conforme a esta regla. |
 | Opciones del cliente | Stand con su paquete básico, o stand con un paquete (Oro, Platino o Diamante) |
 | Estados en el sitio | Disponible, Reservado, Vendido |
 | Estados en paneles | Disponible, Bloqueado temporal, Reservado, Vendido (+ Inhabilitado) |
@@ -104,6 +104,28 @@ Facturación electrónica, pasarela de pagos, firma digital, integración contab
 | Cartera | Cada ejecutivo ve solo la suya; administrador ve todo |
 | Plantillas | El administrador las edita y publica; publicada = aprobada y todos los ejecutivos la usan sin aprobación |
 | Descuentos | El ejecutivo aplica hasta el tope configurado; sobre el tope, solo el administrador |
+
+### Catálogo oficial inicial de la página
+
+La semilla de desarrollo usa los 52 puestos del plano público, con códigos
+`01`–`52` (`map_ref=slot-N`), área 9 m² y tarifa base $us 98/m². Los primeros
+16 puestos del plano son exteriores y los 36 puestos centrales interiores. La
+disponibilidad inicial conserva los seis puestos marcados como reservados en
+el plano fuente: 03, 09, 25, 33, 41 y 50. El administrador puede editar esos
+estados desde Inventario. Cada registro conserva también el rótulo de ubicación
+original (accesos, laterales y filas) para mostrarlo en el sitio y editarlo en
+el panel.
+
+| Paquete | Precio oficial | Descripción oficial | Beneficios |
+|---|---:|---|---|
+| Oro | $us 1.850 | Presencia destacada en pabellón | Stand de 9 m² en ubicación preferencial; logo en material gráfico y redes oficiales; menciones durante el evento; 3 credenciales para expositores |
+| Platino | $us 2.500 | Máxima visibilidad y ubicación estratégica en accesos principales | Stand individual de 9 m² en esquina o acceso norte; logo destacado en pórtico principal; entrevista y cobertura en medios aliados; 6 credenciales y pases VIP para clientes; espacio en el ciclo de conferencias |
+| Diamante | $us 3.800 | Copatrocinio oficial con presencia en todas las plataformas y sedes | Stand individual de 9 m² en ubicación central; participación en la Rueda de Negocios VIP; 10 credenciales y pases ilimitados; presencia en las ediciones de Santa Cruz y Miami |
+
+Los textos de áreas de 18 m² y 36 m² de la página previa se adaptaron a la regla
+confirmada por el dueño: cada paquete es individual y se aplica a un solo stand
+de 9 m². La semilla no reemplaza registros existentes ni cambios hechos desde
+el panel.
 | Correo | Todo envío sale del correo de EMC (SMTP de Hostinger) por n8n; nunca se abre el correo del ejecutivo |
 | Invitaciones | Texto plano, sin adjuntos; automáticas o manuales según Configuración |
 | Datos legales | NIT y datos legales los registra el administrador |

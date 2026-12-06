@@ -33,6 +33,7 @@ from app.modules.stands.models import (
     STAND_VENDIDO,
     Stand,
     StandEvent,
+    Zone,
 )
 from app.modules.templates.models import Template
 
@@ -81,19 +82,28 @@ async def public_stands_data(db: AsyncSession) -> list[dict[str, Any]]:
     stand: reemplaza su precio (`docs/04` §1.8), de modo que aquí solo se publica el
     precio del stand.
     """
-    stands = (await db.execute(select(Stand).where(Stand.enabled.is_(True)).order_by(Stand.id))).scalars()
+    stands = (
+        await db.execute(
+            select(Stand, Zone.name)
+            .join(Zone, Zone.id == Stand.zone_id)
+            .where(Stand.enabled.is_(True))
+            .order_by(Stand.id)
+        )
+    ).all()
     benefits = await get_setting(db, "stand.basic_benefits") or []
     rows: list[dict[str, Any]] = []
-    for stand in stands:
+    for stand, zone_name in stands:
         rows.append(
             {
                 "id": stand.id,
                 "code": stand.code,
-                "zone": stand.zone_id,
+                "zone": zone_name,
+                "location_label": stand.location_label,
                 "type": stand.type,
                 "area_m2": str(stand.area_m2),
                 "price": str(stand.area_m2 * stand.price_per_m2),
                 "currency": stand.currency,
+                "map_ref": stand.map_ref,
                 "benefits": benefits,
                 "status": (
                     STAND_RESERVADO if public_status(stand) == STAND_BLOQUEADO_TEMPORAL

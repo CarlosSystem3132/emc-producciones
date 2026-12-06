@@ -125,3 +125,14 @@ async def public_event(db: DbSession) -> dict[str, Any]:
         "venue": event.venue,
         "goals": event.goals or {},
     }
+
+
+@public_router.get("/rubros")
+async def public_rubros(db: DbSession) -> dict[str, Any]:
+    """Rubros activos para el formulario público; no expone ajustes internos."""
+    rows = (
+        await db.execute(
+            select(Rubro).where(Rubro.active.is_(True)).order_by(Rubro.priority, Rubro.name)
+        )
+    ).scalars().all()
+    return {"items": [{"id": row.id, "name": row.name} for row in rows]}

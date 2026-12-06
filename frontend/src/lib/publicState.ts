@@ -16,6 +16,7 @@ export interface SelectionItem {
   /** `null` = «Stand con paquete básico». */
   packageId: number | null;
   packageName: string;
+  currency: string;
   /** Precio referencial: el paquete reemplaza el precio del stand, nunca se suma. */
   price: number;
 }
@@ -52,12 +53,18 @@ export function packagesForStand(
 }
 
 /** Añade un stand a la bandeja (sin duplicar y respetando el máximo). */
-export function addStand(stand: PublicStand): boolean {
+export function addStand(stand: PublicStand, pack: PublicPackage | null = null): boolean {
   if (selection.some((item) => item.stand.id === stand.id)) return true;
   if (selection.length >= MAX_SELECTION) return false;
   selection = [
     ...selection,
-    { stand, packageId: null, packageName: BASIC_PACKAGE_LABEL, price: priceOf(stand, null) },
+    {
+      stand,
+      packageId: pack?.id ?? null,
+      packageName: pack?.name ?? BASIC_PACKAGE_LABEL,
+      currency: pack?.currency ?? stand.currency,
+      price: priceOf(stand, pack),
+    },
   ];
   emit();
   return true;
@@ -84,6 +91,7 @@ export function setPurchaseOption(
           ...item,
           packageId: pack ? pack.id : null,
           packageName: pack ? pack.name : BASIC_PACKAGE_LABEL,
+          currency: pack ? pack.currency : item.stand.currency,
           price: priceOf(item.stand, pack),
         }
       : item,
@@ -92,8 +100,11 @@ export function setPurchaseOption(
 }
 
 /** Total referencial de la bandeja (el paquete reemplaza el precio del stand). */
-export function selectionTotal(): number {
-  return selection.reduce((total, item) => total + item.price, 0);
+export function selectionTotalsByCurrency(): Record<string, number> {
+  return selection.reduce<Record<string, number>>((totals, item) => {
+    totals[item.currency] = (totals[item.currency] ?? 0) + item.price;
+    return totals;
+  }, {});
 }
 
 /** Si un stand deja de estar disponible se avisa y se quita de la bandeja. */

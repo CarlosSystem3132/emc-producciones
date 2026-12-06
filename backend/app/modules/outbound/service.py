@@ -125,13 +125,10 @@ async def suppression_reason(db: AsyncSession, message: OutboundMessage) -> str 
     return None
 
 
-async def _sender_is_available(db: AsyncSession) -> bool:
-    """`False` si la única cuenta de envío está pausada, en error o sobre su tope diario."""
-    account = (
-        await db.execute(select(SenderAccount).order_by(SenderAccount.id).limit(1))
-    ).scalar_one_or_none()
+async def _sender_is_available(db: AsyncSession, account: SenderAccount | None) -> bool:
+    """Solo reclama mensajes si hay una cuenta activa bajo su tope diario."""
     if account is None:
-        return True
+        return False
     if account.status != "activa":
         return False
     if account.daily_cap is None:
@@ -154,7 +151,10 @@ async def claim(db: AsyncSession, *, limit: int = 10) -> list[dict[str, Any]]:
     quedan `omitido` o `cancelado` y **no** salen del servidor.
     """
     now = _now()
-    if not await _sender_is_available(db):
+    sender = (
+        await db.execute(select(SenderAccount).order_by(SenderAccount.id).limit(1))
+    ).scalar_one_or_none()
+    if not await _sender_is_available(db, sender):
         return []
 
     rows = (
@@ -181,6 +181,7 @@ async def claim(db: AsyncSession, *, limit: int = 10) -> list[dict[str, Any]]:
         message.status = STATUS_ENVIANDO
         message.claimed_at = now
         message.claim_token = secrets.token_urlsafe(24)
+        message.sender_account_id = sender.id if sender is not None else None
         message.attempts += 1
         delivered.append(
             {
@@ -190,6 +191,10 @@ async def claim(db: AsyncSession, *, limit: int = 10) -> list[dict[str, Any]]:
                 "subject": message.subject,
                 "body": message.body,
                 "reply_to": message.reply_to,
+                "sender": (
+                    {"email": sender.email, "n8n_credential": sender.n8n_credential}
+                    if sender is not None else None
+                ),
                 "document_id": message.document_id,
             }
         )
@@ -214,6 +219,13 @@ async def report_result(
         message.status = STATUS_ENVIADO
         message.sent_at = _now()
         message.error = None
+        if message.document_id is not None:
+            from app.modules.documents.models import Document
+
+            document = await db.get(Document, message.document_id)
+            if document is not None and document.status == "generado":
+                document.status = "enviado"
+                document.sent_at = message.sent_at
         await db.commit()
         return {"status": STATUS_ENVIADO, "next_attempt_at": None}
 

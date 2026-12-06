@@ -15,7 +15,7 @@ from app.modules.notifications.models import Notification
 from tests.conftest import (
     ADMIN_EMAIL,
     auth_headers,
-    seed_catalog,
+    make_seed_catalog,
     seed_company,
     seed_user,
 )
@@ -136,7 +136,7 @@ async def test_descartar_pide_motivo_y_libera_bloqueos(
         db, email="descarte-a@emcproducciones.com.bo", password=PASSWORD,
         role="ejecutivo", whatsapp="+59170000026",
     )
-    catalog = await seed_catalog(db)
+    catalog = await make_seed_catalog(db)
     company_id = await seed_company(db, "Empresa Descarte", owner=exec_a)
     lead = await _lead(db, company_id, exec_a)
     stand = await hold_stand(db, catalog["stand_a"], lead.id, minutes=30)
@@ -216,7 +216,7 @@ async def test_venta_directa_completa(
     client: httpx.AsyncClient, db: AsyncSession
 ) -> None:
     """`docs/05` §3.7: lead en Vendido, stands a Vendido y todo auditado."""
-    catalog = await seed_catalog(db)
+    catalog = await make_seed_catalog(db)
     await seed_user(db, email=ADMIN_EMAIL, password=PASSWORD, role="admin")
     headers = await auth_headers(client, ADMIN_EMAIL, PASSWORD)
 
@@ -256,7 +256,7 @@ async def test_venta_directa_falla_si_un_stand_no_esta_disponible(
     client: httpx.AsyncClient, db: AsyncSession
 ) -> None:
     """Si un stand dejó de estar disponible, no se registra nada (`docs/05` §3.7)."""
-    catalog = await seed_catalog(db)
+    catalog = await make_seed_catalog(db)
     await seed_user(db, email=ADMIN_EMAIL, password=PASSWORD, role="admin")
     headers = await auth_headers(client, ADMIN_EMAIL, PASSWORD)
 

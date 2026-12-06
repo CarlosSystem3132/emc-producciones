@@ -96,6 +96,7 @@ async def admin_create_stand(
         price_per_m2=payload.price_per_m2,
         currency=payload.currency or "$us",
         map_ref=payload.map_ref,
+        location_label=payload.location_label,
         notes=payload.notes,
         enabled=payload.enabled if payload.enabled is not None else True,
         updated_at=datetime.now(UTC),

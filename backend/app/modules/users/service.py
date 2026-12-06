@@ -18,7 +18,7 @@ from app.modules.users.models import ROLES, STATUSES, ExecutiveProfile, User
 PASSWORD_LENGTH = 12
 
 
-def generate_temp_password() -> str:
+def generate_password() -> str:
     return secrets.token_urlsafe(PASSWORD_LENGTH)[:PASSWORD_LENGTH]
 
 
@@ -29,24 +29,22 @@ async def create_user(
     full_name: str,
     role: str,
     actor_user_id: int | None,
-    password: str | None = None,
+    password: str,
     display_name: str | None = None,
     job_title: str | None = None,
     whatsapp_e164: str | None = None,
     public_email: str | None = None,
     accepts_assignments: bool = True,
-) -> tuple[User, str]:
-    """Crea la cuenta con contraseña temporal (`docs/05` §3.4). Devuelve (usuario, contraseña)."""
+) -> User:
+    """Crea la cuenta con la contraseña elegida por el administrador (`docs/05` §3.4)."""
     if role not in ROLES:
         raise ProblemError(422, "validation_error", reason="unknown_role")
-    temp_password = password or generate_temp_password()
     user = User(
         email=email,
-        password_hash=hash_password(temp_password),
+        password_hash=hash_password(password),
         full_name=full_name,
         role=role,
         status="activo",
-        must_change_password=True,
     )
     db.add(user)
     await db.flush()
@@ -68,7 +66,7 @@ async def create_user(
     )
     await db.commit()
     await db.refresh(user)
-    return user, temp_password
+    return user
 
 
 async def set_user_status(
@@ -96,10 +94,9 @@ async def set_user_status(
 
 
 async def reset_password(db: AsyncSession, user: User, *, actor_user_id: int | None) -> str:
-    """Restablece con contraseña temporal y revoca las sesiones abiertas."""
-    temp_password = generate_temp_password()
-    user.password_hash = hash_password(temp_password)
-    user.must_change_password = True
+    """Genera una contraseña nueva y revoca las sesiones abiertas."""
+    new_password = generate_password()
+    user.password_hash = hash_password(new_password)
     user.failed_logins = 0
     user.locked_until = None
 
@@ -113,4 +110,4 @@ async def reset_password(db: AsyncSession, user: User, *, actor_user_id: int | N
         actor_user_id=actor_user_id,
     )
     await db.commit()
-    return temp_password
+    return new_password

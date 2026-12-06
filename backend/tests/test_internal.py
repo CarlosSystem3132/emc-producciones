@@ -1,7 +1,7 @@
 """API interna de n8n (`docs/04` §6.5 y §8).
 
 Criterio de salida de Fase 0: `/v1/internal/*` rechaza sin `X-Internal-Key`.
-Los endpoints llegan con su fase (`docs/09` §1): hoy solo `daily` sigue pendiente.
+`daily` pertenece a la Fase 5 y permanece autenticado, pero sin implementar.
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ async def test_rechaza_con_clave_incorrecta(
 async def test_autenticada_pero_pendiente_de_su_fase(
     client: httpx.AsyncClient, method: str, path: str, body: dict | None
 ) -> None:
-    """`daily` es de Fase 3: hasta entonces responde 501 con la clave válida."""
+    """`daily` es de Fase 5: hasta entonces responde 501 con la clave válida."""
     response = await _call(client, method, path, body, {"X-Internal-Key": CLAVE_OK})
     assert response.status_code == 501
     assert response.json()["detail"] == "not_implemented"

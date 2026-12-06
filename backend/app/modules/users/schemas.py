@@ -13,10 +13,12 @@ class UserCreate(BaseModel):
     email: EmailStr
     full_name: str = Field(min_length=1, max_length=120)
     role: str = Field(pattern="^(admin|ejecutivo)$")
-    password: str | None = Field(default=None, min_length=8, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
     display_name: str | None = Field(default=None, max_length=120)
     job_title: str | None = Field(default=None, max_length=120)
-    whatsapp_e164: str | None = Field(default=None, max_length=20)
+    whatsapp_e164: str | None = Field(
+        default=None, pattern=r"^\+[1-9]\d{7,14}$", max_length=16
+    )
     public_email: EmailStr | None = None
     accepts_assignments: bool = True
 
@@ -59,7 +61,6 @@ class UserOut(BaseModel):
     full_name: str
     role: str
     status: str
-    must_change_password: bool
 
 
 def user_out(user: User) -> dict[str, Any]:
@@ -69,7 +70,6 @@ def user_out(user: User) -> dict[str, Any]:
         "full_name": user.full_name,
         "role": user.role,
         "status": user.status,
-        "must_change_password": user.must_change_password,
         "last_login_at": user.last_login_at,
     }
 

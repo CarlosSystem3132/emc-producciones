@@ -63,6 +63,7 @@ export interface RequestOptions {
 }
 
 let accessToken: string | null = null;
+let refreshInFlight: Promise<string | null> | null = null;
 
 /** Guarda/limpia el token de acceso en memoria del módulo. */
 export function setAccessToken(token: string | null): void {
@@ -71,6 +72,29 @@ export function setAccessToken(token: string | null): void {
 
 export function getAccessToken(): string | null {
   return accessToken;
+}
+
+async function refreshAccessToken(): Promise<string | null> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    try {
+      const response = await fetch(apiUrl('/v1/auth/refresh'), {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        credentials: 'include',
+      });
+      if (!response.ok) return null;
+      const payload = (await response.json()) as { access_token?: string };
+      if (typeof payload.access_token !== 'string') return null;
+      setAccessToken(payload.access_token);
+      return payload.access_token;
+    } catch {
+      return null;
+    } finally {
+      refreshInFlight = null;
+    }
+  })();
+  return refreshInFlight;
 }
 
 /** Realiza una llamada a la API y normaliza errores y respuestas. */
@@ -96,6 +120,24 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     });
   } catch {
     throw new ApiError(0, 'network_error');
+  }
+
+  if (response.status === 401 && auth && !path.startsWith('/v1/auth/')) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed) {
+      headers.Authorization = `Bearer ${refreshed}`;
+      try {
+        response = await fetch(apiUrl(path), {
+          method,
+          headers,
+          body: body === undefined ? undefined : JSON.stringify(body),
+          credentials: 'include',
+          signal,
+        });
+      } catch {
+        throw new ApiError(0, 'network_error');
+      }
+    }
   }
 
   if (response.status === 204) return undefined as T;

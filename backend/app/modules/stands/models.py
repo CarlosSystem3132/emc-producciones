@@ -48,6 +48,7 @@ class Stand(Base):
         String(20), nullable=False, server_default=STAND_DISPONIBLE
     )
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    location_label: Mapped[str | None] = mapped_column(String(120))
     hold_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     held_by_lead_id: Mapped[int | None] = mapped_column(
         ForeignKey("leads.id", ondelete="SET NULL")

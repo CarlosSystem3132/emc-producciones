@@ -1,2 +1,2 @@
-# Los JSON de los workflows se guardan aquí, sin credenciales (ver ../README.md).
-# Vacío a propósito hasta la fase en que se implemente cada workflow (`docs/09` §1).
+# Workflows versionados de Fase 2, sin secretos. `daily` corresponde a Fase 5.
+# Importación, credenciales requeridas y activación: ../README.md.

@@ -1,7 +1,7 @@
 """Autenticación y roles (`docs/04` §6.2 y §8).
 
 Criterio de salida de Fase 0: login por rol, refresco rotativo, bloqueo tras
-5 intentos fallidos y cambio de contraseña en el primer ingreso.
+5 intentos fallidos; el acceso usa solo correo y contraseña.
 """
 
 from __future__ import annotations
@@ -130,38 +130,14 @@ async def test_logout_revoca_el_refresh(
     assert reuso.status_code == 401
 
 
-async def test_cambio_de_password_en_primer_ingreso(
-    client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
+async def test_primer_login_accede_al_panel_sin_pantalla_intermedia(
+    client: httpx.AsyncClient, seed_users: dict[str, int]
 ) -> None:
-    user = await db.get(User, seed_users["ejecutivo"])
-    assert user is not None
-    user.must_change_password = True
-    await db.commit()
-
     login_response = await login(client, EXEC_EMAIL, EXEC_PASSWORD)
-    assert login_response.json()["user"]["must_change_password"] is True
+    assert login_response.status_code == 200
     token = login_response.json()["access_token"]
-    raw_refresh = _cookie_value(login_response, "emc_refresh")
-
-    nueva = "NuevaPassword123"
-    change = await client.post(
-        "/v1/auth/password/change",
-        json={"current_password": EXEC_PASSWORD, "new_password": nueva},
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    assert change.status_code == 200
-    assert change.json()["must_change_password"] is False
-
-    assert (await login(client, EXEC_EMAIL, EXEC_PASSWORD)).status_code == 401
-    relogin = await login(client, EXEC_EMAIL, nueva)
-    assert relogin.status_code == 200
-    assert relogin.json()["user"]["must_change_password"] is False
-
-    # La sesión que hizo el cambio sigue viva; las demás quedan revocadas.
-    if raw_refresh is not None:
-        client.cookies.set("emc_refresh", raw_refresh, path="/v1/auth")
-        sigue = await client.post("/v1/auth/refresh")
-        assert sigue.status_code == 200
+    protected = await client.get("/v1/exec/stands", headers={"Authorization": f"Bearer {token}"})
+    assert protected.status_code == 200
 
 
 async def test_password_corta_rechazada(
@@ -193,7 +169,6 @@ async def test_token_de_un_rol_no_da_privilegios_de_otro(
         full_name="Administradora EMC",
         role="admin",
         status="activo",
-        must_change_password=False,
         failed_logins=0,
     )
     checker = require_roles("admin")

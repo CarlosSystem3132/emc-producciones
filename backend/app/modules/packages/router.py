@@ -93,6 +93,7 @@ async def public_packages(db: DbSession) -> dict[str, Any]:
             {
                 "id": p.id,
                 "name": p.name,
+                "description": p.description,
                 "price": str(p.price),
                 "currency": p.currency,
                 "benefits": p.benefits or [],

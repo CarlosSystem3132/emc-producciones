@@ -12,8 +12,8 @@ accede a la base de datos**: solo llama a `/v1/internal/*`.
 |---|---|---|---|
 | `dispatch_outbound` | Cada minuto en la ventana operativa + webhook `outbound-ready` | `POST /v1/internal/outbound/claim` → envía → `POST /v1/internal/outbound/{id}/result` | 2 |
 | `tick` | Cada 5 min en la ventana operativa | `POST /v1/internal/tick` | 2 |
-| `daily` | Diario 08:00 | `POST /v1/internal/daily` | 3 |
-| `error_notify` | Error Trigger | `POST /v1/internal/alerts/system` | 5 |
+| `daily` | Diario 08:00 | `POST /v1/internal/daily` | 5 (aún no exportado) |
+| `error_notify` | Error Trigger | `POST /v1/internal/alerts/system` | 2 |
 
 El contrato completo de cada endpoint está en `docs/04` §6.5 y los flujos en
 `docs/06` §3. Autenticación:
@@ -34,24 +34,34 @@ repositorio.
 workflows/
   dispatch_outbound.json
   tick.json
-  daily.json
   error_notify.json
 ```
 
-Los JSON se entregan al implementar su fase (`docs/09` §1); hasta entonces este
-directorio queda vacío a propósito.
+Estos tres archivos corresponden a Fase 2. `daily.json` corresponde a Fase 5 y
+se agregará cuando se implemente ese flujo.
 
 ## Importación en n8n
 
 1. n8n Community (versión fijada en `docs/10`) desplegado en Northflank.
 2. **Workflows → Import from File** y cargar cada JSON de `workflows/`.
-3. Crear la credencial SMTP por cuenta de envío, con **el mismo nombre** que
-   `sender_accounts.n8n_credential` de la base (`docs/04` §1.1). n8n la referencia
-   por nombre; la API nunca guarda la contraseña SMTP.
-4. Verificar `API_BASE_URL`, `INTERNAL_API_KEY` y `N8N_WEBHOOK_SECRET` (§5 de
-   `docs/08`).
-5. Activar los workflows y comprobar en `GET /health/automation` que la API ve el
-   latido.
+3. Crear `EMC Internal API` como credencial **Header Auth** con cabecera
+   `X-Internal-Key` y el secreto de `INTERNAL_API_KEY`.
+4. Crear `EMC Webhook Secret` como credencial **Header Auth** con cabecera
+   `X-Webhook-Secret` y el secreto compartido con la API.
+5. Crear la credencial SMTP `EMC SMTP` en n8n. La fila activa de
+   `sender_accounts` debe referenciar ese nombre en `n8n_credential`; el remitente
+   configurado allí debe corresponder al correo EMC. Las claves SMTP no salen de
+   n8n.
+6. Definir `API_BASE_URL` en el entorno n8n y permitir acceso a esa variable en
+   expresiones (`N8N_BLOCK_ENV_ACCESS_IN_NODE=false`). Dar edición de workflows
+   solo a administradores de confianza, porque n8n puede leer variables de su
+   propio entorno. El valor debe ser la URL base HTTPS sin `/` final.
+7. Importar y probar primero con Mailpit; después activar en producción y
+   comprobar `GET /health/automation` y la recepción real de un correo.
+
+`dispatch_outbound` reintenta errores HTTP transitorios. El SMTP debe informar el
+resultado a la API: esta aplica el retroceso de 5, 15 y 45 minutos y el máximo de
+intentos de `docs/06` AF-03.
 
 ## Zona horaria y purga
 

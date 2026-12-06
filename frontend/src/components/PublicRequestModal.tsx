@@ -1,0 +1,164 @@
+import { useEffect, useState } from 'react';
+import { useRef } from 'react';
+import type { FormEvent } from 'react';
+import { apiPost, ApiError } from '../lib/api';
+import {
+  clearSelection,
+  getSelection,
+  OPEN_REQUEST_FORM_EVENT,
+  selectionTotalsByCurrency,
+  subscribeSelection,
+} from '../lib/publicState';
+import type { PublicRequestIn, PublicRequestOut } from '../lib/types';
+
+const text = {
+  title: 'Solicitar información',
+  company: 'Nombre de la empresa',
+  email: 'Correo electrónico',
+  sector: 'Rubro',
+  country: 'País',
+  whatsapp: 'WhatsApp con prefijo internacional',
+  privacy: 'Información sobre el tratamiento de datos',
+  submit: 'Enviar solicitud',
+  close: 'Cerrar',
+  loading: 'Enviando…',
+  success: 'Solicitud registrada',
+  warning: 'Esta solicitud está sujeta a validación y no constituye una venta confirmada.',
+};
+
+export default function PublicRequestModal() {
+  const [open, setOpen] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [message, setMessage] = useState('');
+  const [result, setResult] = useState<PublicRequestOut | null>(null);
+  const [rubros, setRubros] = useState<string[]>([]);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const turnstileId = useRef<string | null>(null);
+  const [, setSelectionVersion] = useState(0);
+
+  useEffect(() => {
+    const show = () => {
+      setMessage('');
+      setResult(null);
+      setOpen(true);
+    };
+    window.addEventListener(OPEN_REQUEST_FORM_EVENT, show);
+    return () => window.removeEventListener(OPEN_REQUEST_FORM_EVENT, show);
+  }, []);
+
+  useEffect(() => subscribeSelection(() => setSelectionVersion((v) => v + 1)), []);
+
+  useEffect(() => {
+    let active = true;
+    apiGet<{ items: { id: number; name: string }[] }>('/v1/public/rubros')
+      .then((response) => { if (active) setRubros(response.items.map((item) => item.name)); })
+      .catch(() => { if (active) setRubros([]); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    const siteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY as string | undefined;
+    if (!open || !siteKey) return;
+    type TurnstileApi = { render: (container: string, options: { sitekey: string; callback: (token: string) => void; 'expired-callback': () => void }) => string; remove: (id: string) => void };
+    const win = window as Window & { turnstile?: TurnstileApi };
+    let timer = 0;
+    const render = () => {
+      if (win.turnstile && !turnstileId.current) {
+        turnstileId.current = win.turnstile.render('#turnstile-widget', {
+          sitekey: siteKey,
+          callback: setTurnstileToken,
+          'expired-callback': () => setTurnstileToken(''),
+        });
+      }
+    };
+    if (!win.turnstile && !document.querySelector('script[data-turnstile]')) {
+      const script = document.createElement('script');
+      script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      script.async = true;
+      script.defer = true;
+      script.dataset.turnstile = 'true';
+      script.onload = render;
+      document.head.append(script);
+    }
+    timer = window.setInterval(render, 150);
+    return () => {
+      window.clearInterval(timer);
+      if (turnstileId.current && win.turnstile) win.turnstile.remove(turnstileId.current);
+      turnstileId.current = null;
+      setTurnstileToken('');
+    };
+  }, [open]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    setMessage('');
+    const form = new FormData(event.currentTarget);
+    const payload: PublicRequestIn = {
+      empresa: String(form.get('empresa') ?? '').trim(),
+      correo: String(form.get('correo') ?? '').trim().toLowerCase(),
+      rubro: String(form.get('rubro') ?? ''),
+      pais: String(form.get('pais') ?? ''),
+      whatsapp: String(form.get('whatsapp') ?? '').trim(),
+      web: String(form.get('web') ?? ''),
+      turnstile_token: turnstileToken || undefined,
+      stands: getSelection().map(({ stand, packageId }) => ({ stand_id: stand.id, package_id: packageId })),
+    };
+    try {
+      const response = await apiPost<PublicRequestOut>('/v1/public/requests', payload, {
+        idempotencyKey: crypto.randomUUID(),
+      });
+      setResult(response);
+      clearSelection();
+    } catch (error) {
+      setMessage(error instanceof ApiError ? error.translation.message : 'No se pudo enviar. Intente nuevamente.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (!open) return null;
+
+  return (
+    <div className="public-request-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget && !pending) setOpen(false);
+    }}>
+      <section className="public-request-modal" role="dialog" aria-modal="true" aria-labelledby="request-title">
+        <button className="public-request-close" type="button" onClick={() => setOpen(false)} aria-label={text.close}>×</button>
+        {result ? (
+          <div className="public-request-success">
+            <h2>{text.success}</h2>
+            <p>Referencia: <strong>{result.code}</strong></p>
+            {result.expires_at && <p>El bloqueo vence: {new Date(result.expires_at).toLocaleString('es-BO')}</p>}
+            {result.constancia_url && <a className="btn btn-primary" href={result.constancia_url}>Descargar constancia PDF</a>}
+            {result.executive?.full_name && <p>Su ejecutivo: {result.executive.full_name}</p>}
+            {result.whatsapp_url && <a className="btn btn-outline" href={result.whatsapp_url} target="_blank" rel="noreferrer">Escribir por WhatsApp</a>}
+            <p>{text.warning}</p>
+            <button className="btn btn-outline" type="button" onClick={() => setOpen(false)}>Cerrar</button>
+          </div>
+        ) : (
+          <>
+            <h2 id="request-title">{text.title}</h2>
+            {getSelection().length > 0 && <div className="request-selection">
+              <strong>Detalle de su solicitud</strong>
+              <ul>{getSelection().map((item) => <li key={item.stand.id}>{item.stand.code} · {item.packageName} · {item.currency} {item.price.toLocaleString('es-BO')}</li>)}</ul>
+              {Object.entries(selectionTotalsByCurrency()).map(([currency, total]) => <p key={currency}>Total referencial: {currency} {total.toLocaleString('es-BO')}</p>)}
+            </div>}
+            <form onSubmit={submit} className="public-request-form">
+              <label>{text.company}<input name="empresa" minLength={2} maxLength={150} required /></label>
+              <label>{text.email}<input name="correo" type="email" required /></label>
+              <label>{text.sector}<select name="rubro" required defaultValue=""><option value="" disabled>Seleccione un rubro</option>{rubros.map((rubro) => <option key={rubro}>{rubro}</option>)}<option>Otro</option></select></label>
+              <label>{text.country}<select name="pais" required defaultValue="Bolivia"><option>Bolivia</option><option>Perú</option><option>Brasil</option><option>Argentina</option><option>Otro</option></select></label>
+              <label>{text.whatsapp}<input name="whatsapp" type="tel" placeholder="+591…" required /></label>
+              <label className="request-honeypot" aria-hidden="true">Sitio web<input name="web" tabIndex={-1} autoComplete="off" /></label>
+              {import.meta.env.PUBLIC_PRIVACY_URL && <p><a href={import.meta.env.PUBLIC_PRIVACY_URL}>{text.privacy}</a></p>}
+              {import.meta.env.PUBLIC_TURNSTILE_SITE_KEY && <div id="turnstile-widget" />}
+              {message && <p role="alert" className="request-error">{message}</p>}
+              <button className="btn btn-primary" type="submit" disabled={pending}>{pending ? text.loading : text.submit}</button>
+            </form>
+          </>
+        )}
+      </section>
+    </div>
+  );
+}

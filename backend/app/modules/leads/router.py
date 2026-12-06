@@ -7,11 +7,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy import select
 
 from app.core import scope
-from app.core.deps import DbSession, require_roles
+from app.core.deps import DbSession, client_ip, require_roles
 from app.core.errors import ProblemError
 from app.core.pagination import page_dict, paginate
 from app.modules.assignment.service import assign_lead
@@ -20,6 +20,7 @@ from app.modules.leads.schemas import (
     ActivityCreate,
     Discard,
     LeadPatch,
+    PublicRequest,
     Reassign,
     StageChange,
     activity_out,
@@ -32,15 +33,49 @@ from app.modules.leads.service import (
     first_contact,
     get_lead_or_404,
     patch_lead,
+    create_web_request,
+    constancia_pdf_by_code,
+    validate_constancia_token,
 )
+from app.core.public_guard import check_honeypot, check_rate_limit, verify_turnstile
 from app.modules.users.models import User
 
 admin_router = APIRouter(prefix="/v1/admin", tags=["admin-oportunidades"])
 
 exec_router = APIRouter(prefix="/v1/exec", tags=["exec-oportunidades"])
+public_router = APIRouter(prefix="/v1/public", tags=["publico-solicitudes"])
 
 
 AdminUser = Depends(require_roles("admin"))
+
+
+@public_router.post("/requests", status_code=201)
+async def public_create_request(
+    payload: PublicRequest, request: Request, db: DbSession
+) -> dict[str, Any]:
+    """Registra una solicitud pública; la API valida y decide el bloqueo."""
+    check_honeypot(payload.web)
+    check_rate_limit(ip=client_ip(request), email=str(payload.correo))
+    await verify_turnstile(payload.turnstile_token, client_ip(request))
+    return await create_web_request(
+        db,
+        payload=payload.model_dump(exclude={"web", "turnstile_token"}),
+        idempotency_key=request.headers.get("Idempotency-Key"),
+    )
+
+
+@public_router.get("/requests/{code}/constancia")
+async def public_constancia(code: str, token: str, db: DbSession) -> Response:
+    if not validate_constancia_token(code, token):
+        raise ProblemError(404, "not_found", entity="document")
+    pdf = await constancia_pdf_by_code(db, code)
+    if pdf is None:
+        raise ProblemError(404, "not_found", entity="document")
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="constancia-{code}.pdf"'},
+    )
 
 
 @admin_router.get("/leads")

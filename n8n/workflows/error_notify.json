@@ -1,0 +1,42 @@
+{
+  "name": "EMC · notificar errores de automatización",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "b6e74f1b-17da-4fb3-946d-395fcfc51a38",
+      "name": "Error de workflow",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [240, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.API_BASE_URL }}/v1/internal/alerts/system",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {"parameters": [{"name": "Accept", "value": "application/json"}]},
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ { workflow: $json.workflow?.name || 'desconocido', message: $json.execution?.error?.message || $json.error?.message || 'Error de ejecución n8n' } }}",
+        "options": {"timeout": 90000}
+      },
+      "id": "8cfcb408-18cb-46c1-ad2e-39e31f9204ab",
+      "name": "Registrar alerta en la API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 300],
+      "credentials": {"httpHeaderAuth": {"id": "emc-internal-api", "name": "EMC Internal API"}},
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 30000
+    }
+  ],
+  "connections": {"Error de workflow": {"main": [[{"node": "Registrar alerta en la API", "type": "main", "index": 0}]]}},
+  "active": false,
+  "settings": {"executionOrder": "v1", "timezone": "America/La_Paz"},
+  "versionId": "09225ef2-432a-4837-9108-dd7e9f369dfd",
+  "meta": {"templateCredsSetupCompleted": false},
+  "tags": []
+}

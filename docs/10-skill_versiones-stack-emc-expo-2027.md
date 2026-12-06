@@ -49,7 +49,8 @@ Versión del documento: 2 · 4 de diciembre de 2026 · Fuentes verificadas: `reg
 | FastAPI | 0.165.1 | `fastapi` |
 | Pydantic | 2.14.4 | `pydantic` |
 | Uvicorn [standard] | 0.55.0 | `uvicorn[standard]` |
-| SQLAlchemy | 2.1.9 | `sqlalchemy` (modo async) |
+| SQLAlchemy | 2.1.9 | `sqlalchemy[asyncio]` |
+| greenlet | 3.5.6 | Requerido por SQLAlchemy asyncio |
 | asyncpg | 0.32.0 | `asyncpg` |
 | Alembic | 1.20.1 | `alembic` |
 
@@ -97,7 +98,8 @@ Versión del documento: 2 · 4 de diciembre de 2026 · Fuentes verificadas: `reg
 fastapi==0.165.1
 pydantic==2.14.4
 uvicorn[standard]==0.55.0
-sqlalchemy==2.1.9
+sqlalchemy[asyncio]==2.1.9
+greenlet==3.5.6
 asyncpg==0.32.0
 alembic==1.20.1
 pyjwt==2.15.1

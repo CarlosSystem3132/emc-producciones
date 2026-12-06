@@ -25,7 +25,6 @@ class UserOut(BaseModel):
     full_name: str
     role: str
     status: str
-    must_change_password: bool
     last_login_at: datetime | None = None
 
 

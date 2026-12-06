@@ -6,8 +6,8 @@ Criterios de aceptación que se comprueban aquí (`docs/06` §5):
   mensaje dos veces.
 - AF-03 (recuperación): un webhook perdido no pierde el mensaje.
 - AF-03 (seguridad): `/v1/internal/*` responde 401 sin la clave; la API nunca abre SMTP.
-- AF-02: un bloqueo se lee como Disponible al vencer aunque n8n esté detenido; al
-  reiniciar, `tick` lo persiste y N1 sale una sola vez.
+  - AF-02: un bloqueo se lee como Disponible al vencer aunque n8n esté detenido; al
+  reiniciar, `tick` lo persiste. N1 requiere una plantilla publicada (Fase 3).
 - AF-02 (alertas): cada alerta se crea una sola vez por condición.
 """
 
@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.internal.models import AutomationRun
 from app.modules.outbound import service as outbound_service
 from app.modules.outbound.models import OutboundMessage, SuppressionList
+from app.modules.settings.models import SenderAccount
 from app.modules.stands.models import STAND_BLOQUEADO_TEMPORAL, STAND_DISPONIBLE, Stand
 from tests.conftest import make_engine, seed_company
 
@@ -31,6 +32,10 @@ INTERNAL = {"X-Internal-Key": CLAVE_OK}
 
 
 async def _enqueue(db: AsyncSession, **kwargs: object) -> int:
+    account = (await db.execute(select(SenderAccount).limit(1))).scalar_one_or_none()
+    if account is None:
+        db.add(SenderAccount(email="comercial@emc.test", n8n_credential="EMC SMTP"))
+        await db.flush()
     defaults: dict[str, object] = {
         "kind": "interno",
         "to_address": "cliente@ejemplo.com",
@@ -57,6 +62,10 @@ async def test_claim_entrega_y_marca_enviando(client: httpx.AsyncClient, db: Asy
     assert delivered[0]["id"] == message_id
     assert delivered[0]["claim_token"]
     assert delivered[0]["to"] == "cliente@ejemplo.com"
+    assert delivered[0]["sender"] == {
+        "email": "comercial@emc.test",
+        "n8n_credential": "EMC SMTP",
+    }
 
     stored = await db.get(OutboundMessage, message_id)
     assert stored is not None
@@ -161,10 +170,10 @@ async def test_omitido_si_esta_en_lista_de_exclusion(
 # ------------------------------- AF-02: tareas programadas -------------------------------
 
 
-async def test_tick_libera_bloqueo_vencido_y_envia_n1_una_vez(
+async def test_tick_libera_bloqueo_vencido_sin_plantilla_n1(
     client: httpx.AsyncClient, db: AsyncSession, seed_catalog: dict[str, int], seed_users: dict[str, int]
 ) -> None:
-    """AF-02: al reiniciar, `tick` persiste la liberación y N1 sale una sola vez."""
+    """AF-02: persiste la liberación; sin plantilla publicada aún no encola N1."""
     from app.modules.companies.models import Company
     from app.modules.leads.service import create_lead
 
@@ -203,7 +212,7 @@ async def test_tick_libera_bloqueo_vencido_y_envia_n1_una_vez(
             select(OutboundMessage).where(OutboundMessage.idempotency_key.like(f"N1:{lead.id}:%"))
         )
     ).scalars().all()
-    assert len(n1) == 1, "N1 debe salir una sola vez"
+    assert len(n1) == 0, "N1 requiere una plantilla publicada de Fase 3"
 
 
 async def test_tick_no_duplica_alerta_de_bloqueo_por_expirar(

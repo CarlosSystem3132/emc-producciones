@@ -56,7 +56,7 @@ n8n solo llama a la API; la API ejecuta, deduplica y registra.
 
 | Tarea | Regla |
 |---|---|
-| Liberar bloqueos | Stands `bloqueado_temporal` con `hold_expires_at <= now()` (`FOR UPDATE SKIP LOCKED`): estado → Disponible, limpia `hold_expires_at` y `held_by_lead_id`, escribe `stand_events` (motivo `expiracion`), encola N1 al contacto del lead (si no está en exclusión y no existe `N1:{lead}:{stand}`) y notifica al ejecutivo. Si el stand ya pasó a Reservado, no hace nada |
+| Liberar bloqueos | Stands `bloqueado_temporal` con `hold_expires_at <= now()` (`FOR UPDATE SKIP LOCKED`): estado → Disponible, limpia `hold_expires_at` y `held_by_lead_id`, escribe `stand_events` (motivo `expiracion`), encola N1 solo cuando exista una plantilla publicada de Fase 3, el contacto tenga correo y no esté en exclusión; notifica al ejecutivo. Si el stand ya pasó a Reservado, no hace nada |
 | Alerta «Stand por expirar» | Bloqueo con 20 minutos o más transcurridos; una sola vez por bloqueo |
 | Alerta «Lead sin primer contacto» | Lead Nuevo sin `first_contact_at` tras `alerts.new_lead_hours` horas laborales (4) → ejecutivo y administrador |
 | Invitaciones automáticas | Solo con `invitations.mode = automatico` (AF-04) |
@@ -73,7 +73,7 @@ n8n solo llama a la API; la API ejecuta, deduplica y registra.
 
 Las alertas se deduplican con `notifications.dedup_key` (por ejemplo `sin_actividad:{lead}:{fecha}`), incluso con ejecuciones concurrentes.
 
-**Fallos:** con n8n detenido las lecturas ya muestran los stands como Disponibles; al reiniciar, `tick` persiste lo pendiente y N1 sale una sola vez.
+**Fallos:** con n8n detenido las lecturas ya muestran los stands como Disponibles; al reiniciar, `tick` persiste lo pendiente. N1 se encola una sola vez cuando su plantilla de Fase 3 está publicada y existe destinatario.
 
 ### AF-03 Envío de correo (`dispatch_outbound`)
 
@@ -209,7 +209,7 @@ Cada uno es un JSON versionado en `n8n/workflows/`, con zona horaria `America/La
 | AF-01 (vencido) | Si un cliente toma un stand con bloqueo vencido antes de `tick`, el titular anterior recibe N1 una sola vez |
 | AF-01 (orden) | Dos solicitudes cruzadas sobre los mismos 3 stands no se interbloquean |
 | AF-01 (formulario) | Con solo empresa, correo, rubro, país y WhatsApp se crea el lead |
-| AF-02 | Un bloqueo se lee como Disponible al vencer aunque n8n esté detenido; al reiniciar, `tick` lo persiste y N1 sale una vez |
+| AF-02 | Un bloqueo se lee como Disponible al vencer aunque n8n esté detenido; al reiniciar, `tick` lo persiste. Con plantilla N1 publicada y correo válido, N1 se encola una sola vez (plantilla: Fase 3) |
 | AF-02 (alertas) | Cada alerta se crea una sola vez por condición, incluso con ejecuciones concurrentes |
 | AF-03 | Dos ejecuciones simultáneas de `dispatch_outbound` no envían el mismo mensaje dos veces |
 | AF-03 (recuperación) | Con n8n detenido 10 minutos, al volver se envían los pendientes sin duplicar; un webhook perdido no pierde el mensaje |

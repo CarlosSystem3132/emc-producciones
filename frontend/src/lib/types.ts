@@ -13,7 +13,6 @@ export interface UserOut {
   full_name: string;
   role: UserRole;
   status: string;
-  must_change_password: boolean;
   last_login_at?: string | null;
 }
 
@@ -48,11 +47,13 @@ export type PublicStatus = 'disponible' | 'reservado' | 'vendido';
 export interface PublicStand {
   id: number;
   code: string;
-  zone: number;
+  zone: string;
+  location_label?: string | null;
   type: 'interior' | 'exterior';
   area_m2: string;
   price: string;
   currency: string;
+  map_ref?: string | null;
   benefits: string[];
   status: PublicStatus;
 }
@@ -61,6 +62,7 @@ export interface PublicStand {
 export interface PublicPackage {
   id: number;
   name: string;
+  description: string | null;
   price: string;
   currency: string;
   benefits: string[];
@@ -141,6 +143,7 @@ export interface Stand {
   hold_expires_at: string | null;
   held_by_lead_id: number | null;
   map_ref: string | null;
+  location_label: string | null;
   notes: string | null;
   updated_at: string;
 }
@@ -160,6 +163,7 @@ export interface StandEvent {
 export interface Package {
   id: number;
   name: string;
+  description: string | null;
   price: string;
   currency: string;
   benefits: string[];

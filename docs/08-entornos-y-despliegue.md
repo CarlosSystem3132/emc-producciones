@@ -41,7 +41,7 @@ Migraciones Alembic antes de levantar la API; compatibles hacia atrás.
 - Servicio con la imagen oficial `n8nio/n8n` (versión fija, Community Edition) y su base PostgreSQL del plan Sandbox.
 - URL pública HTTPS para los webhooks (`WEBHOOK_URL`); la API los llama con `X-Webhook-Secret`.
 - **Credenciales:** una credencial SMTP por cuenta de envío (Hostinger: `smtp.hostinger.com`, puerto 465, buzón del dominio), creada en n8n con el mismo nombre que `sender_accounts.n8n_credential`. Las contraseñas SMTP no existen en la API.
-- **Workflows:** los 4 de `06` §3 se importan desde `n8n/workflows/` (JSON sin credenciales); `n8n/README.md` documenta la importación y la creación de credenciales.
+- **Workflows:** Fase 2 entrega `dispatch_outbound`, `tick` y `error_notify` como JSON sin secretos; `daily` se agrega en Fase 5. Credenciales y activación: `n8n/README.md`.
 - **Zona horaria:** `America/La_Paz`. **Purga:** ejecuciones a los 7 días.
 - Verificación de salida a producción: un correo de prueba enviado por n8n con la credencial SMTP de Hostinger debe llegar (confirma que Northflank permite el puerto 465).
 
@@ -69,11 +69,75 @@ N8N_HOST, N8N_PROTOCOL=https, WEBHOOK_URL
 GENERIC_TIMEZONE=America/La_Paz, TZ=America/La_Paz
 EXECUTIONS_DATA_PRUNE=true, EXECUTIONS_DATA_MAX_AGE=168
 API_BASE_URL, INTERNAL_API_KEY, N8N_WEBHOOK_SECRET
+N8N_BLOCK_ENV_ACCESS_IN_NODE=false (solo con acceso restringido a editores confiables)
 ```
 
 **GitHub Actions (secretos):** URL de la base para `pg_dump`, frase de cifrado del respaldo y credenciales de R2.
 
-**Local:** las mismas variables en `.env`, con `DATABASE_URL` hacia el contenedor `db` y SMTP de n8n hacia `mailpit`.
+**Local:** Compose define secretos ficticios solo de desarrollo. La plantilla
+`frontend/.env.example` apunta a `http://localhost:8000` para evitar que las
+pruebas locales llamen a producción. El contenedor `n8n` usa `API_BASE_URL=http://api:8000`
+y `INTERNAL_API_KEY` compartida con la API. Para el correo, crear en n8n una
+credencial SMTP local dirigida al host `mailpit`, puerto `1025`, sin TLS ni
+autenticación. Importar los workflows y asociar esa credencial antes de activarlos.
+
+En el entorno local iniciado el 6 de diciembre de 2026, n8n tiene las tres
+automatizaciones de Fase 2 activas (`dispatch_outbound`, `tick` y `error_notify`)
+y las credenciales locales ya asociadas. El propietario local es
+`n8n@local.test`; su contraseña generada se conserva en `.local-n8n.env` (ignorado
+por Git). `sender_accounts` contiene el remitente ficticio `emc@local.test` y
+solo entrega correo a Mailpit; no debe reutilizarse para producción.
+
+**Arranque local** (requiere Docker Desktop activo):
+
+```powershell
+docker compose up -d --build db mailpit api n8n
+Copy-Item frontend/.env.example frontend/.env
+Set-Location frontend
+npm run dev
+```
+
+Abrir el sitio en `http://localhost:4321`, el panel en
+`http://localhost:4321/panel/`, Mailpit en `http://localhost:8025` y n8n en
+`http://localhost:5678`. Después de que la API aplique las migraciones, sembrar
+el catálogo oficial y las cinco cuentas locales (admin y cuatro ejecutivos):
+
+```powershell
+docker compose exec -it -e EMC_ALLOW_LOCAL_SEED=1 api python -m scripts.seed_local
+```
+
+La semilla solicita una contraseña inicial sin mostrarla para
+`ejecutivo1@local.test`–`ejecutivo4@local.test`; el administrador local es
+`admin123@emc.com` y recibe la contraseña de `LOCAL_ADMIN_PASSWORD` (si no se
+define, usa la contraseña común). Las cinco cuentas pueden usar sus contraseñas
+desde el primer ingreso; el panel no solicita un cambio obligatorio. La semilla
+registra únicamente cuentas faltantes y catálogo faltante; no sobrescribe
+cambios del administrador. Si existe la cuenta legada `admin@local.test`, la
+semilla la migra una sola vez al nuevo correo y contraseña. El catálogo parte
+de las 52 posiciones de la página, $us 98/m², 9 m² por stand y los tres paquetes
+oficiales. Los primeros 16 stands del plano se clasifican como exteriores y los
+36 centrales como interiores. Para sembrar solo catálogo sin cuentas, agregar
+`--catalog-only`.
+
+Para ejecutar sin prompt interactivo, crear `.local-seed.env` (archivo ignorado
+por Git) con `LOCAL_SEED_PASSWORD` y `LOCAL_ADMIN_PASSWORD`, y ejecutar:
+
+```powershell
+docker compose --env-file .local-seed.env run --rm --no-deps -e EMC_ALLOW_LOCAL_SEED=1 api python -m scripts.seed_local
+```
+
+Conservar ese archivo solo mientras necesites recuperar las contraseñas iniciales;
+después eliminarlo.
+
+Los rubros locales iniciales corresponden a los tipos de expositores enumerados
+en `docs/01` y a la opción «Otro». La semilla también crea, solo en local, el
+remitente de prueba que conecta la cola de salida con Mailpit.
+
+**Build Astro:** copiar `frontend/.env.example` a `frontend/.env` y configurar
+`PUBLIC_API_URL`. `PUBLIC_TURNSTILE_SITE_KEY` es la clave pública de Turnstile;
+`PUBLIC_PRIVACY_URL` apunta al aviso legal aprobado por EMC. Sin URL legal
+configurada no se muestra un enlace inventado. Estas variables `PUBLIC_*` se
+incluyen en el JavaScript entregado al navegador y nunca deben contener secretos.
 
 ## 6. Mismo origen en local
 
@@ -133,9 +197,21 @@ python -m pytest                                     # toda la suite
 python -m pytest tests/test_fase1_estados_stand.py   # un archivo
 ```
 
+En el entorno Compose, iniciar la base de pruebas aislada con
+`docker compose --profile testing up -d test-db` antes de ejecutar la suite.
+La base de desarrollo `db` (puerto 5432) no debe usarse para pruebas: los
+fixtures truncan las tablas. La base de pruebas `test-db` usa el puerto 55432.
+
+Para ejecutar la suite desde PowerShell con esa base:
+
+```powershell
+docker compose --profile testing up -d test-db
+docker compose --profile testing run --rm test-runner
+```
+
 Los casos de Argon2id se ejecutan con coste reducido (`conftest.py`) para que la
 suite sea tolerable: la lógica es la misma, solo cambian los parámetros de hashing.
-La suite completa tarda alrededor de 6 minutos.
+En la ejecución local del 6 de diciembre de 2026, la suite completa tardó 52,07 s (77 pruebas aprobadas); el tiempo puede variar según el equipo.
 
 La base de pruebas **no** es el contenedor `db` de Docker Compose de §1: ese es el
 entorno de desarrollo con datos ficticios. Conviene una base aparte para poder

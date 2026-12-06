@@ -5,9 +5,25 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 
 from app.modules.leads.models import Activity, Lead, LeadItem
+
+
+class PublicRequestStand(BaseModel):
+    stand_id: int = Field(gt=0)
+    package_id: int | None = Field(default=None, gt=0)
+
+
+class PublicRequest(BaseModel):
+    empresa: str = Field(min_length=2, max_length=150)
+    correo: EmailStr
+    rubro: str = Field(min_length=1, max_length=80)
+    pais: str = Field(pattern="^(Bolivia|Perú|Brasil|Argentina|Otro)$")
+    whatsapp: str = Field(min_length=8, max_length=30)
+    stands: list[PublicRequestStand] = Field(default_factory=list, max_length=3)
+    web: str | None = None
+    turnstile_token: str | None = None
 
 
 class LeadPatch(BaseModel):

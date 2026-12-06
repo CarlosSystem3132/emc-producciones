@@ -28,7 +28,7 @@ from tests.conftest import (
     EXEC_PASSWORD,
     auth_headers,
     make_engine,
-    seed_catalog,
+    make_seed_catalog,
     seed_company,
     seed_user,
 )
@@ -53,7 +53,7 @@ async def _new_lead(
 
 async def test_diez_intentos_simultaneos_dan_un_exito(db: AsyncSession) -> None:
     """10 bloqueos concurrentes sobre el mismo stand → exactamente 1 éxito."""
-    catalog = await seed_catalog(db)
+    catalog = await make_seed_catalog(db)
     company_id = await seed_company(db, "Empresa Concurrencia")
     lead = await _new_lead(db, company_id, None, [])
 
@@ -90,7 +90,7 @@ async def test_diez_intentos_simultaneos_dan_un_exito(db: AsyncSession) -> None:
 
 
 async def test_bloqueo_vencido_se_expone_como_disponible(db: AsyncSession) -> None:
-    catalog = await seed_catalog(db)
+    catalog = await make_seed_catalog(db)
     company_id = await seed_company(db, "Empresa Expira")
     lead = await _new_lead(db, company_id, None, [])
 
@@ -108,7 +108,7 @@ async def test_liberacion_de_bloqueos_vencidos(db: AsyncSession) -> None:
         db, email="ejec@emcproducciones.com.bo", password=EXEC_PASSWORD,
         role="ejecutivo", whatsapp="+59170000002",
     )
-    catalog = await seed_catalog(db)
+    catalog = await make_seed_catalog(db)
     company_id = await seed_company(db, "Empresa Liberacion")
     lead = await _new_lead(db, company_id, executive_id, [])
 
@@ -140,7 +140,7 @@ async def test_toma_de_bloqueo_vencido_registra_expiracion(
     db: AsyncSession,
 ) -> None:
     """Antes del UPDATE se persiste la expiración del titular anterior (`docs/02` §3)."""
-    catalog = await seed_catalog(db)
+    catalog = await make_seed_catalog(db)
     company_a = await seed_company(db, "Titular Anterior")
     company_b = await seed_company(db, "Titular Nuevo")
     lead_a = await _new_lead(db, company_a, None, [])
@@ -164,7 +164,7 @@ async def test_toma_de_bloqueo_vencido_registra_expiracion(
 
 
 async def test_transicion_invalida_rechazada(db: AsyncSession) -> None:
-    catalog = await seed_catalog(db)
+    catalog = await make_seed_catalog(db)
     stand = await db.get(Stand, catalog["stand_a"])
     with pytest.raises(ProblemError) as exc:
         await stands_service.manual_transition(
@@ -176,7 +176,7 @@ async def test_transicion_invalida_rechazada(db: AsyncSession) -> None:
 async def test_venta_exige_monto_y_comprobante_si_hay_anticipo(
     client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
 ) -> None:
-    catalog = await seed_catalog(db)
+    catalog = await make_seed_catalog(db)
     company_id = await seed_company(db, "Empresa Venta", owner=seed_users["ejecutivo"])
     lead = await _new_lead(db, company_id, seed_users["ejecutivo"], [])
     reservation = await stands_service.reserve_stand(
@@ -214,7 +214,7 @@ async def test_venta_exige_monto_y_comprobante_si_hay_anticipo(
 async def test_liberar_reserva_devuelve_stand_y_etapa(
     client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
 ) -> None:
-    catalog = await seed_catalog(db)
+    catalog = await make_seed_catalog(db)
     company_id = await seed_company(db, "Empresa Liberar", owner=seed_users["ejecutivo"])
     lead = await _new_lead(db, company_id, seed_users["ejecutivo"], [])
     reservation = await stands_service.reserve_stand(
@@ -241,7 +241,7 @@ async def test_liberar_reserva_devuelve_stand_y_etapa(
 async def test_cancelar_venta_es_solo_admin_y_con_motivo(
     client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
 ) -> None:
-    catalog = await seed_catalog(db)
+    catalog = await make_seed_catalog(db)
     company_id = await seed_company(db, "Empresa Cancela", owner=seed_users["ejecutivo"])
     lead = await _new_lead(db, company_id, seed_users["ejecutivo"], [])
     stand = await db.get(Stand, catalog["stand_a"])
@@ -287,7 +287,7 @@ async def test_cancelar_venta_es_solo_admin_y_con_motivo(
 async def test_inhabilitar_stand_con_reserva_activa(
     client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
 ) -> None:
-    catalog = await seed_catalog(db)
+    catalog = await make_seed_catalog(db)
     company_id = await seed_company(db, "Empresa Disable", owner=seed_users["ejecutivo"])
     lead = await _new_lead(db, company_id, seed_users["ejecutivo"], [])
     stand = await db.get(Stand, catalog["stand_a"])
@@ -308,7 +308,7 @@ async def test_inhabilitar_stand_con_reserva_activa(
 async def test_toda_transicion_escribe_evento_y_auditoria(db: AsyncSession) -> None:
     from app.modules.audit.models import AuditLog
 
-    catalog = await seed_catalog(db)
+    catalog = await make_seed_catalog(db)
     company_id = await seed_company(db, "Empresa Auditoria")
     lead = await _new_lead(db, company_id, None, [])
     await stands_service.hold_stand(db, catalog["stand_a"], lead.id, minutes=30)

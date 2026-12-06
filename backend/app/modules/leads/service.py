@@ -8,15 +8,13 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
-
 import hashlib
 import hmac
 from urllib.parse import quote
 
 import phonenumbers
-from sqlalchemy import select as select_query
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import scope
 from app.core.config import get_settings
@@ -58,9 +56,6 @@ def set_stage(lead: Lead, stage: str, *, reason: str | None = None) -> None:
         raise ProblemError(422, "invalid_stage", stage=stage)
     if stage == "descartado" and not reason:
         raise ProblemError(422, "validation_error", reason="discard_reason_required")
-    if lead.stage == "descartado" and stage != "descartado":
-        # Reabrir una oportunidad descartada es una etapa anterior válida.
-        pass
     if stage != "descartado" and lead.stage != "descartado":
         current = STAGE_ORDER.index(lead.stage) if lead.stage in STAGE_ORDER else 0
         target = STAGE_ORDER.index(stage)
@@ -404,9 +399,11 @@ async def create_web_request(
         rubro_id = None
         if rubro_name and rubro_name.lower() != "otro":
             rubro = (
-                await db.execute(select_query(Rubro).where(Rubro.name.ilike(rubro_name)))
+                await db.execute(select(Rubro).where(Rubro.name.ilike(rubro_name)))
             ).scalar_one_or_none()
-            rubro_id = rubro.id if rubro is not None else None
+            if rubro is None or not rubro.active:
+                raise ProblemError(422, "validation_error", field="rubro")
+            rubro_id = rubro.id
         company = await companies_repo.create_company(
             db,
             legal_name=legal_name,
@@ -426,7 +423,7 @@ async def create_web_request(
     # 2) Contacto (sin nombre; el ejecutivo completa los datos) y lead.
     contact = (
         await db.execute(
-            select_query(Contact).where(
+            select(Contact).where(
                 Contact.company_id == company.id, Contact.email == email
             )
         )
@@ -610,12 +607,12 @@ async def constancia_pdf_by_code(db: AsyncSession, code: str) -> bytes | None:
     from app.modules.documents import service as documents_service
     from app.modules.documents.models import Document
 
-    lead = (await db.execute(select_query(Lead).where(Lead.code == code))).scalar_one_or_none()
+    lead = (await db.execute(select(Lead).where(Lead.code == code))).scalar_one_or_none()
     if lead is None:
         return None
     document = (
         await db.execute(
-            select_query(Document).where(
+            select(Document).where(
                 Document.lead_id == lead.id, Document.kind == "constancia"
             )
         )
