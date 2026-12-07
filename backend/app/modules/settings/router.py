@@ -18,7 +18,7 @@ from app.modules.companies.models import Rubro
 from app.modules.companies.schemas import rubro_out
 from app.modules.settings import service as settings_service
 from app.modules.settings.models import Event
-from app.modules.settings.schemas import EventPut, RubroCreate, SettingsPut
+from app.modules.settings.schemas import EventPut, RubroCreate, RubroPatch, SettingsPut
 from app.modules.users.models import User
 
 admin_router = APIRouter(prefix="/v1/admin", tags=["admin-ajustes"])
@@ -102,6 +102,39 @@ async def admin_create_rubro(
         raise ProblemError(409, "conflict", reason="rubro_exists")
     rubro = Rubro(**payload.model_dump())
     db.add(rubro)
+    await db.commit()
+    return rubro_out(rubro)
+
+
+@admin_router.patch("/rubros/{rubro_id}")
+async def admin_update_rubro(
+    rubro_id: int,
+    payload: RubroPatch,
+    db: DbSession,
+    user: User = AdminUser,
+) -> dict[str, Any]:
+    """Edita, reordena o desactiva un rubro (`docs/03` §3.12)."""
+    rubro = await db.get(Rubro, rubro_id)
+    if rubro is None:
+        raise ProblemError(404, "not_found", entity="rubro")
+    data = payload.model_dump(exclude_unset=True)
+    new_name = data.get("name")
+    if new_name and new_name != rubro.name:
+        existing = (
+            await db.execute(select(Rubro).where(Rubro.name == new_name))
+        ).scalar_one_or_none()
+        if existing is not None:
+            raise ProblemError(409, "conflict", reason="rubro_exists")
+    for field, value in data.items():
+        setattr(rubro, field, value)
+    audit_service.record(
+        db,
+        action="rubro_actualizado",
+        entity="rubro",
+        entity_id=rubro.id,
+        actor_user_id=user.id,
+        diff=data,
+    )
     await db.commit()
     return rubro_out(rubro)
 

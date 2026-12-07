@@ -17,14 +17,17 @@ from fastapi import APIRouter, Depends, Response, status
 from pydantic import BaseModel
 from sqlalchemy import select, update
 
+from app.core import business_hours
 from app.core.deps import DbSession, require_internal_key
 from app.modules.documents import service as documents_service
 from app.modules.internal.models import AutomationRun
+from app.modules.internal import service as internal_service
 from app.modules.leads.models import Lead
 from app.modules.notifications.service import notify_admins, notify_user
 from app.modules.outbound import invitations as invitations_service
 from app.modules.outbound import service as outbound_service
 from app.modules.outbound.models import OutboundMessage
+from app.modules.settings.service import get_numeric_setting, get_setting
 from app.modules.stands import service as stands_service
 
 router = APIRouter(
@@ -130,6 +133,7 @@ async def tick(db: DbSession) -> dict[str, Any]:
     pending_contact = await _alert_leads_without_first_contact(db)
     invitations = await invitations_service.schedule_automatic(db)
     requeued = await _requeue_stale_claims(db)
+    health_problems = await _check_automation_health(db)
     await _record(
         db,
         "tick",
@@ -140,6 +144,7 @@ async def tick(db: DbSession) -> dict[str, Any]:
             "leads_without_contact": pending_contact,
             "invitations_scheduled": invitations,
             "requeued": requeued,
+            "health": health_problems,
         },
     )
     return {
@@ -147,8 +152,22 @@ async def tick(db: DbSession) -> dict[str, Any]:
         "alerts": expiring + pending_contact,
         "invitations_scheduled": invitations,
         "requeued": requeued,
-        "health": "ok",
+        "health": "error" if health_problems else "ok",
     }
+
+
+async def _check_automation_health(db: DbSession) -> list[dict[str, Any]]:
+    """Tarea «Salud» de `tick` (`docs/06` AF-02): alerta de sistema si algo falla."""
+    report = await internal_service.automation_health(db)
+    problems = report["problems"]
+    for problem in problems:
+        await notify_admins(
+            db,
+            kind="alerta_sistema",
+            payload={"workflow": "tick", "check": problem["check"], "detail": problem["detail"]},
+            dedup_key=f"salud:{problem['check']}:{_now().date().isoformat()}",
+        )
+    return problems
 
 
 @router.post("/alerts/system")
@@ -170,39 +189,61 @@ async def daily() -> dict[str, Any]:
 
 
 async def _alert_expiring_holds(db: DbSession) -> int:
-    """«Stand por expirar»: bloqueo con 20 minutos o más, una sola vez por bloqueo."""
+    """«Stand por expirar»: bloqueo con 20 minutos o más, una sola vez por bloqueo.
+
+    Llega al ejecutivo del lead y al administrador (`docs/03` §3.1 y §4.5).
+    """
     rows = await stands_service.holds_expiring(db, minutes=EXPIRING_ALERT_MINUTES)
     created = 0
     for stand, lead in rows:
         if lead is None or lead.executive_id is None:
             continue
+        payload = {"stand": stand.code, "lead": lead.code}
         created += await notify_user(
             db,
             user_id=lead.executive_id,
             kind="bloqueo_por_expirar",
-            payload={"stand": stand.code, "lead": lead.code},
+            payload=payload,
+            dedup_key=f"bloqueo_por_expirar:{lead.id}:{stand.id}",
+        )
+        created += await notify_admins(
+            db,
+            kind="bloqueo_por_expirar",
+            payload=payload,
             dedup_key=f"bloqueo_por_expirar:{lead.id}:{stand.id}",
         )
     return created
 
 
 async def _alert_leads_without_first_contact(db: DbSession) -> int:
-    """«Lead sin primer contacto» tras `alerts.new_lead_hours` horas (`docs/06` AF-02)."""
-    from app.modules.settings.service import get_numeric_setting
+    """«Lead sin primer contacto» tras `alerts.new_lead_hours` **laborales** (`docs/06` AF-02).
 
+    El calendario es `business.hours` (`docs/03` §3.12); el aviso va al ejecutivo
+    y al administrador.
+    """
     hours = int(await get_numeric_setting(db, "alerts.new_lead_hours", 4))
-    limit = _now().timestamp() - hours * 3600
-    leads = (
+    schedule = business_hours.parse_schedule(await get_setting(db, "business.hours"))
+    tz = business_hours.timezone_or_utc(await get_setting(db, "business.timezone"))
+    now = _now()
+
+    # Superconjunto seguro: las horas laborales nunca superan a las de reloj.
+    candidates = (
         await db.execute(
             select(Lead).where(
                 Lead.stage == "nuevo",
                 Lead.first_contact_at.is_(None),
-                Lead.last_activity_at <= datetime.fromtimestamp(limit, tz=UTC),
+                Lead.last_activity_at <= now - timedelta(hours=hours),
             )
         )
     ).scalars().all()
+
     created = 0
-    for lead in leads:
+    for lead in candidates:
+        limit = business_hours.add_business_hours(
+            lead.last_activity_at, hours, schedule=schedule, tz=tz
+        )
+        if now < limit:
+            continue
         if lead.executive_id is not None:
             created += await notify_user(
                 db,
@@ -211,6 +252,12 @@ async def _alert_leads_without_first_contact(db: DbSession) -> int:
                 payload={"lead": lead.code},
                 dedup_key=f"lead_sin_primer_contacto:{lead.id}",
             )
+        created += await notify_admins(
+            db,
+            kind="lead_sin_primer_contacto",
+            payload={"lead": lead.code},
+            dedup_key=f"lead_sin_primer_contacto:{lead.id}",
+        )
     return created
 
 

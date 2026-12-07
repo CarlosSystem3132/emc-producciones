@@ -16,12 +16,12 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import httpx
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.errors import ProblemError
-from app.modules.companies.models import Company
+from app.modules.companies.models import Company, Contact
 from app.modules.internal.models import AutomationRun
 from app.modules.outbound.models import OutboundMessage, SuppressionList
 from app.modules.settings.models import SenderAccount
@@ -48,6 +48,8 @@ KINDS = (KIND_INVITACION, KIND_CONSTANCIA, KIND_DOCUMENTO, KIND_NUTRICION, KIND_
 RETRY_BACKOFF_MINUTES = (5, 15, 45)
 # Máximo de entregas reclamadas antes de declarar el envío fallido.
 MAX_ATTEMPTS = len(RETRY_BACKOFF_MINUTES) + 1
+# Freno de la cuenta: fallos duros seguidos que la pausan (`docs/06` AF-03 paso 5).
+HARD_FAILURE_LIMIT = 5
 
 
 def _now() -> datetime:
@@ -99,6 +101,22 @@ async def enqueue(
     return message
 
 
+def _phone_digits(value: str | None) -> str:
+    """Solo dígitos: la lista guarda teléfonos normalizados (`companies.normalize_phone`)."""
+    return "".join(ch for ch in (value or "") if ch.isdigit())
+
+
+async def _contact_phones(db: AsyncSession, contact_id: int | None) -> set[str]:
+    if contact_id is None:
+        return set()
+    contact = await db.get(Contact, contact_id)
+    if contact is None:
+        return set()
+    digits = {_phone_digits(contact.whatsapp_e164), _phone_digits(contact.phone)}
+    digits.discard("")
+    return digits
+
+
 async def suppression_reason_for(
     db: AsyncSession,
     *,
@@ -106,21 +124,27 @@ async def suppression_reason_for(
     contact_id: int | None = None,
     company_id: int | None = None,
 ) -> str | None:
-    """Motivo por el que no debe salir un correo: `suppression` o `do_not_contact`."""
+    """Motivo por el que no debe salir un correo: `suppression` o `do_not_contact`.
+
+    La lista de exclusión (`docs/06` AF-09) tiene tres clases: `email`, `dominio` y
+    `telefono`. Cada una se consulta contra su propio valor: un teléfono no puede
+    coincidir con un correo ni con un dominio (`docs/06` AF-03 paso 2).
+    """
     address = (to_address or "").strip().lower()
     domain = address.split("@")[-1] if "@" in address else None
-    clauses = [SuppressionList.value == address]
+    value_clauses = [SuppressionList.value == address]
     if domain:
-        clauses.append(SuppressionList.value == domain)
-    if contact_id is not None:
-        clauses.append(SuppressionList.kind == "telefono")
+        value_clauses.append(SuppressionList.value == domain)
+
+    classes: list[object] = [
+        and_(SuppressionList.kind.in_(("email", "dominio")), or_(*value_clauses))
+    ]
+    phones = await _contact_phones(db, contact_id)
+    if phones:
+        classes.append(and_(SuppressionList.kind == "telefono", SuppressionList.value.in_(phones)))
 
     blocked = (
-        await db.execute(
-            select(SuppressionList.id)
-            .where(SuppressionList.kind.in_(("email", "dominio")), or_(*clauses))
-            .limit(1)
-        )
+        await db.execute(select(SuppressionList.id).where(or_(*classes)).limit(1))
     ).scalar_one_or_none()
     if blocked is not None:
         return "suppression"
@@ -142,6 +166,18 @@ async def suppression_reason(db: AsyncSession, message: OutboundMessage) -> str 
     )
 
 
+async def _sent_today(db: AsyncSession, account_id: int | None) -> int:
+    """Envíos de hoy de **una cuenta** (el tope diario es por cuenta, `docs/03` §3.8)."""
+    day_start = _now().replace(hour=0, minute=0, second=0, microsecond=0)
+    stmt = select(func.count(OutboundMessage.id)).where(
+        OutboundMessage.status == STATUS_ENVIADO,
+        OutboundMessage.sent_at >= day_start,
+    )
+    if account_id is not None:
+        stmt = stmt.where(OutboundMessage.sender_account_id == account_id)
+    return int((await db.execute(stmt)).scalar_one())
+
+
 async def _sender_is_available(db: AsyncSession, account: SenderAccount | None) -> bool:
     """Solo reclama mensajes si hay una cuenta activa bajo su tope diario."""
     if account is None:
@@ -150,15 +186,79 @@ async def _sender_is_available(db: AsyncSession, account: SenderAccount | None) 
         return False
     if account.daily_cap is None:
         return True
-    sent_today = (
+    return await _sent_today(db, account.id) < account.daily_cap
+
+
+async def _brake_account(db: AsyncSession, account: SenderAccount, *, reason: str) -> None:
+    """Freno de la cuenta (`docs/06` AF-03 paso 5): pasa a `pausada` y alerta al admin.
+
+    `reason` es `daily_cap` (superó su tope) o `hard_failures` (5 fallos seguidos).
+    El estado vuelve a `activa` cuando el administrador lo decide desde «Envíos».
+    """
+    if account.status != "activa":
+        return
+    account.status = "pausada"
+    from app.modules.audit import service as audit_service
+    from app.modules.notifications.service import notify_admins
+
+    audit_service.record_system(
+        db,
+        action="sender_account_paused",
+        entity="sender_account",
+        entity_id=account.id,
+        diff={"reason": reason},
+    )
+    await notify_admins(
+        db,
+        kind="cuenta_envio_pausada",
+        payload={"account_id": account.id, "email": account.email, "reason": reason},
+        dedup_key=f"cuenta_envio_pausada:{account.id}:{reason}:{_now().date().isoformat()}",
+    )
+    await db.commit()
+
+
+async def _consecutive_failures(db: AsyncSession, account_id: int | None) -> int:
+    """Fallos seguidos de la cuenta desde su último envío correcto."""
+    if account_id is None:
+        return 0
+    last_ok = (
         await db.execute(
-            select(func.count(OutboundMessage.id)).where(
+            select(func.max(OutboundMessage.id)).where(
+                OutboundMessage.sender_account_id == account_id,
                 OutboundMessage.status == STATUS_ENVIADO,
-                OutboundMessage.sent_at >= _now().replace(hour=0, minute=0, second=0, microsecond=0),
             )
         )
     ).scalar_one()
-    return sent_today < account.daily_cap
+    stmt = select(func.count(OutboundMessage.id)).where(
+        OutboundMessage.sender_account_id == account_id,
+        OutboundMessage.status == STATUS_FALLIDO,
+    )
+    if last_ok is not None:
+        stmt = stmt.where(OutboundMessage.id > last_ok)
+    return int((await db.execute(stmt)).scalar_one())
+
+
+async def _notify_send_failed(db: AsyncSession, message: OutboundMessage) -> None:
+    """Aviso al ejecutivo cuando un envío se declara fallido (`docs/06` AF-03 paso 4)."""
+    from app.modules.leads.models import Lead
+    from app.modules.notifications.service import notify_user
+
+    executive_id: int | None = None
+    if message.lead_id is not None:
+        lead = await db.get(Lead, message.lead_id)
+        executive_id = lead.executive_id if lead is not None else None
+    if executive_id is None and message.company_id is not None:
+        company = await db.get(Company, message.company_id)
+        executive_id = company.owner_executive_id if company is not None else None
+    if executive_id is None:
+        return
+    await notify_user(
+        db,
+        executive_id,
+        "envio_fallido",
+        {"outbound_id": message.id, "to": message.to_address, "error": message.error},
+        dedup_key=f"envio_fallido:{message.id}",
+    )
 
 
 async def claim(db: AsyncSession, *, limit: int = 10) -> list[dict[str, Any]]:
@@ -172,6 +272,9 @@ async def claim(db: AsyncSession, *, limit: int = 10) -> list[dict[str, Any]]:
         await db.execute(select(SenderAccount).order_by(SenderAccount.id).limit(1))
     ).scalar_one_or_none()
     if not await _sender_is_available(db, sender):
+        if sender is not None and sender.status == "activa":
+            # Superó su tope diario: frena la cuenta y avisa (`docs/06` AF-03 paso 5).
+            await _brake_account(db, sender, reason="daily_cap")
         return []
 
     rows = (
@@ -252,6 +355,19 @@ async def report_result(
         next_attempt = _now() + timedelta(minutes=delay)
         message.scheduled_at = next_attempt
     await db.commit()
+
+    if message.status == STATUS_FALLIDO:
+        # Fallo definitivo: aviso al ejecutivo y, si se acumulan, frena la cuenta.
+        await _notify_send_failed(db, message)
+        account = (
+            await db.get(SenderAccount, message.sender_account_id)
+            if message.sender_account_id is not None
+            else None
+        )
+        if account is not None and await _consecutive_failures(db, account.id) >= HARD_FAILURE_LIMIT:
+            await _brake_account(db, account, reason="hard_failures")
+        else:
+            await db.commit()
     return {"status": message.status, "next_attempt_at": next_attempt}
 
 

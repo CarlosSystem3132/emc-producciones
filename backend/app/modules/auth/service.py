@@ -20,11 +20,13 @@ from app.core.security import (
     hash_refresh_token,
     verify_password,
 )
-from app.modules.auth.models import RefreshToken
+from app.modules.auth.models import PasswordResetToken, RefreshToken
 from app.modules.users.models import STATUS_ACTIVO, STATUS_BLOQUEADO, STATUS_INACTIVO, User
 
 MAX_FAILED_LOGINS = 5
 LOCK_MINUTES = 15
+# Vigencia del enlace de restablecimiento (`docs/03` §2).
+RESET_TOKEN_MINUTES = 30
 
 # Hash de referencia para igualar el coste cuando el correo no existe.
 _DUMMY_HASH = hash_password("emc-dummy-password-timing")
@@ -153,3 +155,81 @@ async def change_password(
             continue
         refresh.revoked_at = _now()
     await session.commit()
+
+
+# ---------------------------------------------------------------------------
+# Recuperación de contraseña (`docs/03` §2)
+# ---------------------------------------------------------------------------
+
+
+async def request_password_reset(session: AsyncSession, email: str) -> None:
+    """Solicita la recuperación de contraseña.
+
+    Responde igual exista o no el correo (mensaje neutro, `docs/03` §2). La
+    petición válida deja un token de un solo uso y encola el correo con el
+    enlace de restablecimiento.
+    """
+    user = await get_user_by_email(session, email.strip().lower())
+    if user is None or user.status != STATUS_ACTIVO:
+        return
+
+    now = _now()
+    raw, token_hash = generate_refresh_token()
+    session.add(
+        PasswordResetToken(
+            user_id=user.id,
+            token_hash=token_hash,
+            expires_at=now + timedelta(minutes=RESET_TOKEN_MINUTES),
+            created_at=now,
+        )
+    )
+    await session.flush()
+
+    from app.modules.outbound import service as outbound_service
+
+    base = (get_settings().panel_url or "").rstrip("/")
+    link = f"{base}/?reset_token={raw}" if base else f"/?reset_token={raw}"
+    await outbound_service.enqueue(
+        session,
+        kind="interno",
+        to_address=user.email,
+        subject="Restablecimiento de contraseña",
+        body=(
+            "Recibimos una solicitud para restablecer su contraseña.\n"
+            f"Use este enlace dentro de {RESET_TOKEN_MINUTES} minutos: {link}\n"
+            "Si usted no lo pidió, ignore este mensaje."
+        ),
+        idempotency_key=f"password-reset:{token_hash[:16]}",
+    )
+    await session.commit()
+
+
+async def reset_password(session: AsyncSession, token: str, new_password: str) -> User:
+    """Aplica el restablecimiento: consume el token y revoca las sesiones abiertas."""
+    now = _now()
+    result = await session.execute(
+        select(PasswordResetToken).where(
+            PasswordResetToken.token_hash == hash_refresh_token(token)
+        )
+    )
+    record = result.scalar_one_or_none()
+    if record is None or record.used_at is not None or record.expires_at <= now:
+        raise LoginDeniedError(400, "invalid_reset_token")
+
+    user = await session.get(User, record.user_id)
+    if user is None or user.status != STATUS_ACTIVO:
+        raise LoginDeniedError(400, "invalid_reset_token")
+
+    user.password_hash = hash_password(new_password)
+    user.failed_logins = 0
+    user.locked_until = None
+    record.used_at = now
+
+    refreshes = await session.execute(
+        select(RefreshToken).where(RefreshToken.user_id == user.id)
+    )
+    for refresh in refreshes.scalars():
+        if refresh.revoked_at is None:
+            refresh.revoked_at = now
+    await session.commit()
+    return user

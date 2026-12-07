@@ -17,6 +17,47 @@ from app.modules.users.models import User
 CRITICAL_KINDS = ("asignacion_sin_candidatos",)
 
 
+def notification_out(row: Notification) -> dict[str, Any]:
+    """Fila de la campana de notificaciones (`docs/03` §2)."""
+    return {
+        "id": row.id,
+        "kind": row.kind,
+        "payload": row.payload,
+        "channel": row.channel,
+        "read_at": row.read_at.isoformat() if row.read_at else None,
+        "sent_at": row.sent_at.isoformat() if row.sent_at else None,
+    }
+
+
+async def unread_count(db: AsyncSession, user_id: int) -> int:
+    from sqlalchemy import func
+
+    return int(
+        (
+            await db.execute(
+                select(func.count(Notification.id)).where(
+                    Notification.user_id == user_id, Notification.read_at.is_(None)
+                )
+            )
+        ).scalar_one()
+    )
+
+
+async def mark_read(
+    db: AsyncSession, user_id: int, notification_id: int
+) -> Notification | None:
+    """Marca una notificación propia como leída; `None` si no existe o es ajena."""
+    row = await db.get(Notification, notification_id)
+    if row is None or row.user_id != user_id:
+        return None
+    if row.read_at is None:
+        from datetime import UTC, datetime
+
+        row.read_at = datetime.now(UTC)
+        await db.commit()
+    return row
+
+
 async def notify_user(
     db: AsyncSession,
     user_id: int,

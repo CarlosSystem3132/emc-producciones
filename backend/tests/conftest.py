@@ -59,7 +59,7 @@ TABLES = (
     "idempotency_keys", "contacts", "companies", "rubros",
     "stand_events", "packages", "stands", "zones",
     "audit_log", "organization_settings", "sender_accounts", "events",
-    "executive_profiles", "refresh_tokens", "users",
+    "executive_profiles", "password_reset_tokens", "refresh_tokens", "users",
 )
 
 

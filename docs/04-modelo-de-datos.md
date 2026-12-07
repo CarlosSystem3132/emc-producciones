@@ -20,6 +20,8 @@ users   id PK, email citext UNIQUE, password_hash, full_name,
 executive_profiles   user_id PK FK, display_name, job_title, experience, whatsapp_e164,
                      public_email, avatar_key, accepts_assignments bool, sales_goal NULL
 refresh_tokens       id PK, user_id FK, token_hash, expires_at, revoked_at, user_agent, ip
+password_reset_tokens (sin updated_at)   id PK, user_id FK, token_hash, expires_at, used_at, created_at
+                       -- recuperación de contraseña (docs/03 §2): HMAC de un solo uso, 30 min
 events               id PK, name, event_date, venue, goals jsonb
 sender_accounts      id PK, email, status CHECK (activa|pausada|error), daily_cap NULL,
                      warmup_started_at, n8n_credential   -- la API no guarda contraseñas SMTP
@@ -256,12 +258,17 @@ Prefijo `/v1`. Errores `application/problem+json` con `code` estable. Paginació
 
 `POST /login`, `/refresh`, `/logout`, `GET /me`, `POST /password/change`, `/password/forgot`, `/password/reset`.
 
+`/password/forgot` responde siempre igual (202) exista o no el correo; encola el
+enlace en `outbound_messages` con clave `password-reset:{hash}`. `/password/reset`
+consume el token (un solo uso, 30 minutos), aplica la política de contraseña y
+revoca los refrescos del usuario.
+
 ### 6.3 Administrador (`/v1/admin`)
 
 | Grupo | Rutas |
 |---|---|
 | Usuarios y ejecutivos | `GET/POST /users`, `PATCH /users/{id}`, `POST /users/{id}/block`, `/unblock`, `/deactivate`, `/reset-password`; `GET /executives` (carga y métricas), `PATCH /executives/{id}/profile`; `POST /assignment/redistribute` |
-| Ajustes | `GET/PUT /settings/{key}`, `GET/POST /rubros`, `GET/PUT /event`, `GET/POST /sender-accounts`, `POST /sender-accounts/{id}/test` |
+| Ajustes | `GET/PUT /settings/{key}`, `GET/POST /rubros`, `PATCH /rubros/{id}`, `GET/PUT /event`, `GET /sender-accounts`, `PUT /sender-accounts/{id}`, `POST /sender-accounts/{id}/test` |
 | Inventario | CRUD `/stands`, `POST /stands/{id}/transition`, `GET /stands/{id}/events`, `POST /stands/bulk-price`, CRUD `/packages`, `/zones` |
 | Empresas | `GET/POST /companies` (filtro `seguimiento`), `PATCH /companies/{id}`, `POST /companies/{id}/do-not-contact`, `POST /companies/bulk-reassign`, `POST /companies/invite` |
 | Importación | `POST /imports`, `GET /imports/{id}`, `POST /imports/{id}/confirm`, `GET /imports/template` |
@@ -272,7 +279,8 @@ Prefijo `/v1`. Errores `application/problem+json` con `code` estable. Paginació
 | Documentos | `GET /documents`, `POST /documents`, `POST /documents/{id}/send`, `/void`, `GET /documents/{id}/download` |
 | Envíos | `GET /outbound`, `POST /outbound/{id}/cancel`, `GET/POST/DELETE /suppression` |
 | Chat | CRUD `/faq`, `GET/PUT /chat/config`, `GET/PUT /llm/providers`, `POST /llm/providers/{id}/test`, `GET /conversations`, `GET /conversations/{id}`, `POST /conversations/{id}/to-lead` |
-| Otros | `GET /reports/{tipo}`, `/reports/{tipo}/export`, `GET /alerts`, `GET /audit`, `GET /dashboard` |
+| Notificaciones | `GET /notifications` (filtro `unread`), `POST /notifications/{id}/read` — las suyas, para la campana |
+| Otros | `GET /dashboard`, `GET /alerts`, `GET /reports/{tipo}`, `/reports/{tipo}/export`, `GET /audit`, `GET /alerts` |
 
 `POST /users` exige que el administrador envíe la contraseña inicial de la
 cuenta. El usuario puede iniciar sesión con ella inmediatamente; la API no
@@ -284,6 +292,10 @@ devuelve `new_password`, que también funciona de inmediato.
 | Grupo | Rutas |
 |---|---|
 | Inicio | `GET /home`, `GET /notifications`, `POST /notifications/{id}/read` |
+
+`GET /home` entrega las tarjetas, la meta, «Hoy» y las alertas (`docs/03` §4.1);
+`GET /notifications` y `POST /notifications/{id}/read` son las mismas rutas que
+las del administrador: cada usuario solo ve y marca las suyas.
 | Empresas | `GET/POST /companies` (filtro `seguimiento`), `PATCH /companies/{id}`, `POST /companies/{id}/do-not-contact`, `POST /companies/invite`, `POST /imports`, `POST /imports/{id}/confirm` |
 | Oportunidades | `GET /leads`, `GET /leads/{id}`, `PATCH /leads/{id}`, `POST /leads/{id}/activities`, `/first-contact`, `/stage`, `/discard` |
 | Plano y reservas | `GET /stands`, `POST /stands/{id}/reserve`, `POST /reservations/{id}/sell`, `/release` |
@@ -304,7 +316,7 @@ Todas exigen `X-Internal-Key` (401 sin ella), son idempotentes y registran una f
 | POST | `/daily` | — | `{alerts, backup_age_hours, cleaned}` |
 | POST | `/alerts/system` | `{workflow, message}` | `{created}` |
 
-Rutas públicas de salud: `GET /health` (sin base), `GET /ready` (con base) y `GET /health/automation` (solo `ok` o `error` según el latido de n8n).
+Rutas públicas de salud: `GET /health` (sin base), `GET /ready` (con base) y `GET /health/automation` (solo `ok` o `error` según el latido de n8n; responde 503 cuando hay un problema, para que cron-job.org avise).
 
 **Webhook API → n8n** (`X-Webhook-Secret`): `outbound-ready` `{count}`.
 

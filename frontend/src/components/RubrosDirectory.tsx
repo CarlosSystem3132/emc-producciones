@@ -430,8 +430,8 @@ export default function RubrosDirectory() {
         </motion.div>
 
         <div className="rubros-controls-wrap">
-          <div className="rubros-search-container relative flex items-center">
-            <Search className="rubros-search-icon absolute left-4 text-gray-400" size={18} aria-hidden="true" />
+          <div className="rubros-search-container">
+            <Search className="rubros-search-icon" size={18} aria-hidden="true" />
             <input
               type="search"
               className="rubros-search-input"
@@ -443,7 +443,7 @@ export default function RubrosDirectory() {
             {query && (
               <button
                 type="button"
-                className="rubros-clear-btn absolute right-4 text-gray-400 hover:text-black"
+                className="rubros-clear-btn"
                 onClick={() => setQuery('')}
                 aria-label="Borrar búsqueda"
               >

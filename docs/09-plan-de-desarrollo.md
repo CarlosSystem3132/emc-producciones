@@ -62,7 +62,7 @@ Una fase a la vez; no se adelanta alcance de otra.
 |---|---|---|
 | 0. Fundamentos | ⚠️ Implementación local; despliegue no verificado | `tests/test_auth.py`, `tests/test_health.py`, `tests/test_internal.py`; faltan evidencias de Neon, Render y n8n desplegados |
 | 1. Núcleo comercial | ✅ Implementada local; aceptación de negocio pendiente | Suite completa PostgreSQL: 77 pruebas aprobadas el 6 de diciembre de 2026; carga de prueba no equivale a aceptación del dueño |
-| 2. Sitio y panel del ejecutivo | 🟡 Implementación local; aceptación pendiente | Sitio conectado (stands, paquetes, rubros y solicitud), constancia PDF firmada, `/panel/` con login por rol mediante correo y contraseña, sin cambio obligatorio al primer ingreso; paneles y tres workflows locales. |
+| 2. Sitio y panel del ejecutivo | 🟡 Implementación local; aceptación pendiente | Sitio conectado (stands, paquetes, rubros y solicitud), constancia PDF firmada, `/panel/` con login por rol mediante correo y contraseña, sin cambio obligatorio al primer ingreso; paneles y tres workflows locales. Cierre de brechas en §11 (Configuración, Auditoría, campana, recuperación de contraseña, tablero/alertas, filtros y cuenta regresiva del sitio) |
 | 3. Documentos e invitaciones | 🟡 Implementación local; aceptación pendiente | `tests/test_fase3_documentos.py` y `tests/test_fase3_invitaciones.py` (criterios AF-05 y AF-04, N1 con plantilla publicada y vista previa PDF); suite completa de 117 pruebas en verde. Falta la prueba con las 5 empresas del dueño, SMTP real y despliegue |
 
 **Última ejecución registrada (5 de diciembre de 2026, antes de las pruebas
@@ -317,3 +317,76 @@ implementado y montado en la página, pero no tenía un acceso directo en el
 encabezado: se añadió «Solicitar información» para escritorio y móvil, además
 de validación E.164 visible para WhatsApp. El plano y el botón flotante conservan
 sus accesos al mismo formulario.
+
+## 11. Cierre de brechas de Fase 2 (7 de diciembre de 2026)
+
+Revisión lógica y de código de Fase 2 contra `docs/02`, `03`, `04`, `05` y `06`.
+Se corrigieron los defectos encontrados y se cerraron las brechas acordadas con
+el dueño (defectos, rutas faltantes, Configuración y Auditoría, sitio y pruebas).
+
+**Defectos corregidos**
+
+1. La lista de exclusión por **teléfono** nunca coincidía: la cláusula quedaba
+   constreñida por `kind IN ('email','dominio')`. Ahora cada clase se compara
+   contra su propio valor (`outbound.suppression_reason_for`).
+2. **Freno de la cuenta de envío** (AF-03 paso 5): 5 fallos duros seguidos o
+   tope diario de la cuenta → `pausada`, auditoría `sender_account_paused` y
+   alerta `cuenta_envio_pausada` al administrador. El tope diario se cuenta por
+   cuenta, no por toda la tabla.
+3. **Aviso al ejecutivo** en el fallo definitivo de un envío (`envio_fallido`).
+4. Tarea «**Salud**» de `tick` (AF-02): latido de n8n, atraso de la cola, cuentas
+   de envío y proveedores de IA; alerta de sistema por cada falla y `health` real.
+5. **Alertas al administrador** en «lead sin primer contacto» y «stand por
+   expirar», además del ejecutivo (`docs/03` §3.1).
+6. «Lead sin primer contacto» se mide en **horas laborales** (`business.hours` y
+   `business.timezone`), no en horas de reloj (`core/business_hours.py`).
+7. La carrera de **`Idempotency-Key`** devuelve la respuesta almacenada en vez
+   de fallar con error de clave duplicada.
+8. `_correo_confirmacion` usaba claves inexistentes de `org.profile`; ahora usa
+   `legal_name` y los datos del evento, y respeta la leyenda de `legal.texts`.
+
+**Rutas nuevas** (135 en total)
+
+`GET/POST /v1/{admin,exec}/notifications[...]` (campana), `GET /v1/admin/dashboard`,
+`GET /v1/admin/alerts`, `GET /v1/exec/home`, `GET /health/automation`,
+`POST /v1/auth/password/forgot`, `POST /v1/auth/password/reset` y
+`PATCH /v1/admin/rubros/{id}`. Migración `0008` (`password_reset_tokens`) y
+`password_reset_tokens` añadido al truncado de pruebas.
+
+**Interfaz**: secciones «Configuración» y «Auditoría», campana de notificaciones,
+«Avance de meta» y «Alertas del sistema» en Inicio, recuperación de contraseña
+en el acceso, filtros de zona y tipo en el plano público, cuenta regresiva del
+bloqueo, datos completos del ejecutivo en la confirmación y aviso cuando un stand
+elegido deja de estar disponible.
+
+**Pruebas añadidas** en `backend/tests/test_fase2_cierre_brechas.py`: exclusión
+por teléfono y por correo, freno de la cuenta con cinco fallos, aviso al
+ejecutivo, salud del `tick`, alerta de lead sin primer contacto al administrador,
+propiedad de las notificaciones, tablero/alertas/inicio, `/health/automation`,
+recuperación y restablecimiento de contraseña, edición de rubros y solicitud
+idempotente.
+
+**Verificación de esta entrega**: `python -m compileall` sobre `app`, `tests`,
+`scripts` y `alembic` correcto; inventario de rutas contrastado con `docs/04` §6
+(135 rutas); JSON de n8n válidos. La suite **no se ejecutó**: el entorno de esta
+revisión no tiene Docker Engine ni las dependencias de Python instaladas y se
+pidió no instalar nada innecesario. Queda pendiente correr la suite sobre la base
+de pruebas (`docs/08` §10) y `npm run build` del frontend.
+
+**Decisiones de esta entrega (por confirmar con el dueño si cambian el criterio)**
+
+1. **Freno por tope diario**: al superar `daily_cap`, la cuenta queda `pausada`
+   hasta que el administrador la reactive (texto literal de `docs/06` AF-03
+   paso 5). Si se prefiere reanudar sola al día siguiente, es un cambio menor.
+2. **Calendario** `business.hours` con la misma forma que `automation.window`:
+   `{"days": "lun-vie", "from": "08:00", "to": "18:00"}`. Vacío = sin restricción.
+3. `GET /health/automation` consulta la base (el latido vive en
+   `automation_runs`); la regla «fuera de la ventana no se consulta la base» se
+   aplica a los workflows de n8n, no a este punto de vigilancia.
+4. Se añadió «Mi perfil» al menú del administrador, que la lista de `docs/03` §3
+   no incluía, para que pueda cambiar su propia contraseña.
+5. El «calentamiento» de la cuenta de envío (`warmup_started_at`) sigue sin regla
+   de negocio definida: se muestra en el panel, pero no cambia el tope de forma
+   automática. Conviene definir la rampa antes de la Fase 5.
+6. La sección «Respaldos» de Configuración es informativa: el estado del
+   respaldo se publica con el workflow `daily` (Fase 5).

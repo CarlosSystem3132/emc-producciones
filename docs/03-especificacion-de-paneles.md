@@ -28,6 +28,8 @@ Versión 1.4 · 3 de diciembre de 2026 · Flujos: `05`. Datos y API: `04`. Plant
 | Vendido | Vendido (rojo) | Vendido (rojo) |
 | Inhabilitado | No se muestra | Gris, solo administrador |
 
+El plano público también filtra por **zona** y **tipo** además de por estado.
+
 ---
 
 ## 1. Sitio público
@@ -74,7 +76,9 @@ Burbuja que abre y minimiza; bienvenida (asistente virtual); caja de texto (máx
 
 ## 2. Acceso (todos los roles)
 
-Un único formulario solicita correo y contraseña; la API determina el rol y abre el panel correspondiente, sin selector ni segunda pantalla de acceso. El administrador entrega las credenciales del ejecutivo. La sesión se restaura al recargar mediante cookie httpOnly de refresco; el token de acceso de la pestaña permite recuperar el panel durante su vigencia si el navegador no reenvía la cookie. Cinco intentos fallidos bloquean 15 min · Recuperar contraseña (mensaje neutro) · Restablecer contraseña. El primer ingreso abre directamente el panel; no se exige un cambio de contraseña.
+Un único formulario solicita correo y contraseña; la API determina el rol y abre el panel correspondiente, sin selector ni segunda pantalla de acceso. El administrador entrega las credenciales del ejecutivo. La sesión se restaura al recargar mediante cookie httpOnly de refresco; el token de acceso de la pestaña permite recuperar el panel durante su vigencia si el navegador no reenvía la cookie. Cinco intentos fallidos bloquean 15 min · Recuperar contraseña (mensaje neutro,
+`POST /password/forgot`) · Restablecer contraseña con enlace de un solo uso de
+30 minutos (`POST /password/reset`), que además revoca las sesiones abiertas. El primer ingreso abre directamente el panel; no se exige un cambio de contraseña.
 
 Estructura común de paneles: barra superior (logo, búsqueda global por empresa, contacto o código, campana de notificaciones, menú de usuario), menú lateral colapsable con botón hamburguesa en móvil. El contenido principal conserva su ancho y los formularios largos se desplazan dentro de su ventana modal.
 
@@ -262,19 +266,39 @@ registrar actividades con próxima acción; reservar un stand disponible para un
 oportunidad propia; y consultar, vender o liberar las reservas de la cartera.
 El panel de administrador añade edición del inventario y paquetes, transición
 manual de estado con motivo, consulta del inventario completo, exportación de
-reservas/ventas y registro de venta directa para una empresa existente. La carga
+reservas/ventas y registro de venta directa para una empresa existente.
+
 La carga `.xlsx`, la vista tablero y filtros avanzados de cartera, la acción
-masiva «No contactar», crear empresa dentro de venta directa, reportes y
-notificaciones aún no están disponibles en la interfaz local. La cartera sí tiene
-filtro por etapa, selección para invitar/reasignar y pestaña de duplicados con
-vincular, mantener distintos, fusionar o dejar en revisión; sigue faltando vista
-tablero, los demás filtros y acción masiva «No contactar». Inicio muestra
-resumen y alertas derivadas de los datos cargados, pero no metas, filtros por
-fecha ni alertas de sistema. El perfil propio permite editar nombre visible,
-cargo, experiencia, correo público y cambiar contraseña; la foto aún no tiene
-carga binaria. La venta directa no permite adjuntar comprobante o contrato hasta
-configurar R2. Las operaciones existentes siguen las validaciones y permisos de
-la API.
+masiva «No contactar», crear empresa dentro de venta directa y reportes aún no
+están disponibles en la interfaz local. La cartera sí tiene filtro por etapa,
+selección para invitar/reasignar y pestaña de duplicados con vincular, mantener
+distintos, fusionar o dejar en revisión; sigue faltando vista tablero, los demás
+filtros y acción masiva «No contactar». El perfil propio permite editar nombre
+visible, cargo, experiencia, correo público y cambiar contraseña; la foto aún no
+tiene carga binaria. La venta directa no permite adjuntar comprobante o contrato
+hasta configurar R2. Las operaciones existentes siguen las validaciones y
+permisos de la API.
+
+**Cierre de brechas de Fase 2 (7 de diciembre de 2026).** El panel añade las
+secciones «Configuración» (§3.12: Empresa, Reservas, Precios, Horario, Evento,
+Documentos, Textos legales, Rubros con crear/editar/ordenar/desactivar, Usuarios
+y Respaldos) y «Auditoría» (§3.13: filtros por entidad y acción, exportación
+CSV), más la campana de notificaciones de la barra superior (§2) con contador de
+sin leer y marcado de leídas. El Inicio muestra la tarjeta «Avance de meta» y la
+lista «Alertas del sistema» desde `/v1/admin/dashboard` y `/v1/exec/home`.
+
+En el acceso se añadió «¿Olvidó su contraseña?» con el flujo neutro de §2. El
+sitio público añadió los filtros de **zona** y **tipo** del plano (§1.1), la
+**cuenta regresiva** del bloqueo y los datos completos del ejecutivo (nombre,
+cargo, WhatsApp y correo) en la confirmación (§1.3), y el aviso «Este stand ya
+no está disponible y se quitó de su solicitud» cuando el refresco del plano
+detecta que un stand elegido cambió de estado.
+
+Siguen fuera de la interfaz local: la carga de comprobante o contrato en la venta
+(requiere R2), la vista tablero, los filtros avanzados de cartera, la acción
+masiva «No contactar», crear empresa dentro de venta directa, la foto de perfil
+y los reportes (Fase 5). La sección «Respaldos» de Configuración es informativa
+hasta que el workflow `daily` publique el estado del respaldo (Fase 5).
 
 La implementación local no incluye aún la carga de comprobantes ni contrato
 firmado en el formulario de venta; esos archivos requieren configurar el

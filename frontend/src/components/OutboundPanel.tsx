@@ -163,29 +163,52 @@ export default function OutboundPanel() {
       </nav>
 
       {tab === 'cola' && (
-        <div className="panel-list">
-          {messages.map((message) => (
-            <div key={message.id} className="panel-list-row">
-              <strong>{message.subject}</strong>
-              <span>
-                {message.to_address} · {STATUS_LABELS[message.status] ?? message.status} ·{' '}
-                {message.kind} · intentos {message.attempts}
-              </span>
-              <small>
-                {message.sent_at
-                  ? `Enviado ${new Date(message.sent_at).toLocaleString('es-BO')}`
-                  : message.scheduled_at
-                    ? `Programado ${new Date(message.scheduled_at).toLocaleString('es-BO')}`
-                    : 'Sin fecha'}
-                {message.error ? ` · ${message.error}` : ''}
-              </small>
-              {message.status === 'en_cola' && (
-                <button className="btn btn-secondary" disabled={busy} onClick={() => cancelMessage(message.id)}>
-                  Cancelar envío
-                </button>
-              )}
-            </div>
-          ))}
+        <div className="panel-list panel-outbound-list">
+          {messages.map((message) => {
+            const statusLabel = STATUS_LABELS[message.status] ?? message.status;
+            const when = message.sent_at
+              ? `Enviado ${new Date(message.sent_at).toLocaleString('es-BO')}`
+              : message.scheduled_at
+                ? `Programado ${new Date(message.scheduled_at).toLocaleString('es-BO')}`
+                : 'Sin fecha';
+            return (
+              <article key={message.id} className={`panel-outbound-card status-${message.status}`}>
+                <header className="panel-outbound-card-head">
+                  <strong className="panel-outbound-subject">{message.subject}</strong>
+                  <span className={`panel-outbound-badge status-${message.status}`}>{statusLabel}</span>
+                </header>
+                <div className="panel-outbound-card-body">
+                  <p className="panel-outbound-meta">
+                    <span className="panel-outbound-label">Para</span>
+                    <span className="panel-outbound-value">{message.to_address}</span>
+                  </p>
+                  <p className="panel-outbound-meta">
+                    <span className="panel-outbound-label">Tipo</span>
+                    <span className="panel-outbound-value">{message.kind} · intentos {message.attempts}</span>
+                  </p>
+                  <p className="panel-outbound-meta">
+                    <span className="panel-outbound-label">Fecha</span>
+                    <span className="panel-outbound-value">{when}</span>
+                  </p>
+                  {message.error && (
+                    <p className="panel-outbound-error" role="status">{message.error}</p>
+                  )}
+                </div>
+                {message.status === 'en_cola' && (
+                  <footer className="panel-outbound-card-actions">
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={busy}
+                      onClick={() => cancelMessage(message.id)}
+                    >
+                      Cancelar envío
+                    </button>
+                  </footer>
+                )}
+              </article>
+            );
+          })}
           {messages.length === 0 && <p>No hay mensajes en la cola.</p>}
         </div>
       )}
@@ -212,15 +235,34 @@ export default function OutboundPanel() {
             </label>
             <button className="btn btn-primary" disabled={busy}>Agregar</button>
           </form>
-          <div className="panel-list">
+                    <div className="panel-list panel-outbound-list">
             {suppression.map((item) => (
-              <div key={item.id} className="panel-list-row">
-                <strong>{item.value}</strong>
-                <span>{item.kind}{item.reason ? ` · ${item.reason}` : ''}</span>
-                <button className="btn btn-secondary" disabled={busy} onClick={() => removeSuppression(item)}>
-                  Quitar
-                </button>
-              </div>
+              <article key={item.id} className="panel-outbound-card">
+                <header className="panel-outbound-card-head">
+                  <strong className="panel-outbound-subject">{item.value}</strong>
+                  <span className="panel-outbound-badge">{item.kind}</span>
+                </header>
+                <div className="panel-outbound-card-body">
+                  {(item.reason || item.source) && (
+                    <p className="panel-outbound-meta">
+                      <span className="panel-outbound-label">Detalle</span>
+                      <span className="panel-outbound-value">
+                        {[item.reason, item.source].filter(Boolean).join(' · ')}
+                      </span>
+                    </p>
+                  )}
+                </div>
+                <footer className="panel-outbound-card-actions">
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    disabled={busy}
+                    onClick={() => removeSuppression(item)}
+                  >
+                    Quitar
+                  </button>
+                </footer>
+              </article>
             ))}
             {suppression.length === 0 && <p>La lista de exclusión está vacía.</p>}
           </div>
@@ -228,22 +270,33 @@ export default function OutboundPanel() {
       )}
 
       {tab === 'cuentas' && (
-        <div className="panel-list">
+        <div className="panel-list panel-outbound-list">
           {accounts.map((account) => (
-            <div key={account.id} className="panel-list-row">
-              <strong>{account.email}</strong>
-              <span>Estado: {account.status}</span>
-              <form className="panel-inline-form" onSubmit={(event) => saveCap(account, event)}>
-                <label>
-                  Tope diario
-                  <input name="daily_cap" type="number" min={0} defaultValue={account.daily_cap ?? ''} />
-                </label>
-                <button className="btn btn-secondary" disabled={busy}>Guardar</button>
-              </form>
-              <button className="btn btn-primary" disabled={busy} onClick={() => testAccount(account)}>
-                Enviar correo de prueba
-              </button>
-            </div>
+            <article key={account.id} className="panel-outbound-card">
+              <header className="panel-outbound-card-head">
+                <strong className="panel-outbound-subject">{account.email}</strong>
+                <span className="panel-outbound-badge">{account.status}</span>
+              </header>
+              <div className="panel-outbound-card-body">
+                <form className="panel-inline-form" onSubmit={(event) => saveCap(account, event)}>
+                  <label>
+                    Tope diario
+                    <input name="daily_cap" type="number" min={0} defaultValue={account.daily_cap ?? ''} />
+                  </label>
+                  <button type="submit" className="btn btn-secondary" disabled={busy}>Guardar</button>
+                </form>
+              </div>
+              <footer className="panel-outbound-card-actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  disabled={busy}
+                  onClick={() => testAccount(account)}
+                >
+                  Enviar correo de prueba
+                </button>
+              </footer>
+            </article>
           ))}
           {accounts.length === 0 && <p>No hay cuentas de envío configuradas.</p>}
         </div>

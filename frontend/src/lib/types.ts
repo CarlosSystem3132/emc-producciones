@@ -349,38 +349,60 @@ export interface AuditEntry {
 }
 
 // ---------------------------------------------------------------- Inicio, alertas y avisos
-// Contrato de los endpoints nuevos de Fase 2 (ver reporte): la interfaz degrada
-// con elegancia si un campo aún no llega del backend.
+// Contrato de `docs/03` §3.1, §4.1 y §2 (campana). Las alertas son filas de
+// `notifications`; el texto visible lo resuelve la interfaz a partir de `kind`.
 
-export interface HomeData {
-  stands?: Partial<Record<StandStatus | 'total', number>>;
-  meta?: { objetivo?: number; reservado_vendido?: number; pct?: number };
-  ventas?: { count?: number; total_amount?: string | number; advance_amount?: string | number; currency?: string };
-  leads?: { total?: number; sin_primer_contacto?: number; por_etapa?: Record<string, number> };
-  reservas?: { activas?: number; por_expirar?: number };
-  por_ejecutivo?: { executive_id?: number; full_name?: string; oportunidades?: number; ventas?: number }[];
-  alertas_count?: number;
-  [key: string]: unknown;
-}
-
-export interface AlertItem {
-  id: string | number;
+export interface NotificationItem {
+  id: number;
   kind: string;
-  message: string;
-  entity?: string | null;
-  entity_id?: string | number | null;
-  severity?: 'info' | 'warning' | 'critical' | string;
-  created_at?: string | null;
-  [key: string]: unknown;
-}
-
-export interface NotificationItem extends AlertItem {
-  read_at?: string | null;
+  payload: Record<string, unknown> | null;
+  channel: string;
+  read_at: string | null;
+  sent_at: string | null;
 }
 
 export interface AlertsResponse {
-  items: AlertItem[];
+  count: number;
+  items: NotificationItem[];
   next_cursor?: number | null;
+}
+
+export interface DashboardOccupancy {
+  total: number;
+  by_status: Record<string, number>;
+  by_zone: Record<string, Record<string, number>>;
+  by_type: Record<string, Record<string, number>>;
+  occupied: number;
+  goal: number | null;
+}
+
+export interface DashboardData {
+  occupancy: DashboardOccupancy;
+  sales: { sales: number; amount: number; advance: number };
+  funnel: Record<string, number>;
+  leads_without_first_contact: number;
+  load_by_executive: { user_id: number; full_name: string; open_leads: number; sales: number }[];
+  alerts: AlertsResponse;
+}
+
+export interface ExecutiveHome {
+  cards: {
+    active: number;
+    new_uncontacted: number;
+    proposals: number;
+    reservations: number;
+    sales: number;
+    amount: number;
+  };
+  sales_goal: number | null;
+  today: {
+    lead_id: number;
+    lead_code: string;
+    company: string;
+    next_action_at: string | null;
+    overdue: boolean;
+  }[];
+  alerts: AlertsResponse;
 }
 
 // ---------------------------------------------------------------- Fase 3: documentos y envíos

@@ -9,6 +9,7 @@ import {
   subscribeSelection,
 } from '../lib/publicState';
 import type { PublicRequestIn, PublicRequestOut } from '../lib/types';
+import { countdownTo } from '../lib/format';
 
 const text = {
   title: 'Solicitar información',
@@ -34,6 +35,15 @@ export default function PublicRequestModal() {
   const [turnstileToken, setTurnstileToken] = useState('');
   const turnstileId = useRef<string | null>(null);
   const [, setSelectionVersion] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+
+  // Cuenta regresiva del bloqueo (`docs/03` §1.3).
+  useEffect(() => {
+    if (!result?.expires_at) return undefined;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [result?.expires_at]);
 
   useEffect(() => {
     const show = () => {
@@ -128,9 +138,22 @@ export default function PublicRequestModal() {
           <div className="public-request-success">
             <h2>{text.success}</h2>
             <p>Referencia: <strong>{result.code}</strong></p>
-            {result.expires_at && <p>El bloqueo vence: {new Date(result.expires_at).toLocaleString('es-BO')}</p>}
+            {result.expires_at && (
+              <p>
+                El bloqueo vence en{' '}
+                <strong aria-live="polite">{countdownTo(result.expires_at, now).text}</strong>
+                {' '}({new Date(result.expires_at).toLocaleString('es-BO')})
+              </p>
+            )}
+            {result.executive?.full_name && (
+              <div className="request-executive">
+                <strong>Su ejecutivo de cuentas</strong>
+                <p>{result.executive.full_name}{result.executive.job_title ? ` · ${result.executive.job_title}` : ''}</p>
+                {result.executive.whatsapp_e164 && <p>WhatsApp: {result.executive.whatsapp_e164}</p>}
+                {result.executive.public_email && <p>Correo: {result.executive.public_email}</p>}
+              </div>
+            )}
             {result.constancia_url && <a className="btn btn-primary" href={result.constancia_url}>Descargar constancia PDF</a>}
-            {result.executive?.full_name && <p>Su ejecutivo: {result.executive.full_name}</p>}
             {result.whatsapp_url && <a className="btn btn-outline" href={result.whatsapp_url} target="_blank" rel="noreferrer">Escribir por WhatsApp</a>}
             <p>{text.warning}</p>
             <button className="btn btn-outline" type="button" onClick={() => setOpen(false)}>Cerrar</button>

@@ -124,7 +124,8 @@ que la superficie de `docs/04` §6.3 y §6.4 no depende de la distribución inte
 | `duplicates` | models · schemas · service · router | 1 |
 | `imports` | models · schemas · service · router | 1 |
 | `pricing` | service | 1 |
-| `notifications` | models · service | 1 |
+| `notifications` | models · service · router | 2 |
+| `dashboard` | service · router | 2 |
 | `internal` | models · router | 0 |
 | `templates` | models | 3 |
 | `documents` | models | 3 |

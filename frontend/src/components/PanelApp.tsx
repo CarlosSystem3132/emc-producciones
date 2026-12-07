@@ -1,15 +1,37 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { apiGet, apiPatch, apiPost, apiPut, ApiError, fetchAllPages, restoreSession, setAccessToken } from '../lib/api';
-import type { Company, ExecutiveOut, InviteResult, Lead, Package, Reservation, Rubro, Stand, TokenResponse, UserOut, Zone } from '../lib/types';
+import type { Company, DashboardData, ExecutiveHome, ExecutiveOut, InviteResult, Lead, Package, Reservation, Rubro, Stand, TokenResponse, UserOut, Zone } from '../lib/types';
 import DocumentsPanel from './DocumentsPanel';
 import DuplicatesPanel from './DuplicatesPanel';
 import ImportCompaniesPanel from './ImportCompaniesPanel';
+import NotificationsBell, { notificationLabel } from './NotificationsBell';
 import OutboundPanel from './OutboundPanel';
+import SettingsPanel from './SettingsPanel';
+import AuditPanel from './AuditPanel';
 import StandMap from './StandMap';
 import TemplatesPanel from './TemplatesPanel';
 
-type PanelTab = 'inicio' | 'empresas' | 'importar' | 'duplicados' | 'stands' | 'paquetes' | 'oportunidades' | 'reservas' | 'ejecutivos' | 'plantillas' | 'documentos' | 'envios' | 'perfil';
+type PanelTab = 'inicio' | 'empresas' | 'importar' | 'duplicados' | 'stands' | 'paquetes' | 'oportunidades' | 'reservas' | 'ejecutivos' | 'plantillas' | 'documentos' | 'envios' | 'configuracion' | 'auditoria' | 'perfil';
+
+/** Menú de paneles (`docs/03` §3 y §4). */
+const TAB_LABELS: Record<PanelTab, string> = {
+  inicio: 'Inicio',
+  empresas: 'Empresas',
+  importar: 'Importar',
+  duplicados: 'Duplicados',
+  stands: 'Plano e inventario',
+  paquetes: 'Paquetes',
+  oportunidades: 'Oportunidades',
+  reservas: 'Reservas y ventas',
+  ejecutivos: 'Ejecutivos',
+  plantillas: 'Plantillas',
+  documentos: 'Documentos',
+  envios: 'Envíos',
+  configuracion: 'Configuración',
+  auditoria: 'Auditoría',
+  perfil: 'Mi perfil',
+};
 
 export default function PanelApp() {
   const [user, setUser] = useState<UserOut | null>(null);
@@ -38,6 +60,12 @@ export default function PanelApp() {
   const [booting, setBooting] = useState(true);
   const [bootstrapError, setBootstrapError] = useState('');
   const [issuedExecutivePassword, setIssuedExecutivePassword] = useState('');
+  const [resetToken, setResetToken] = useState<string | null>(() =>
+    typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('reset_token'),
+  );
+  const [recovering, setRecovering] = useState(false);
+  const [summary, setSummary] = useState<DashboardData | null>(null);
+  const [homeSummary, setHomeSummary] = useState<ExecutiveHome | null>(null);
 
   async function loadPanel(current: UserOut) {
     const prefix = current.role === 'admin' ? '/v1/admin' : '/v1/exec';
@@ -69,6 +97,16 @@ export default function PanelApp() {
       ]);
       setPackages(publicPackages.map((item, index) => ({ ...item, active: true, sort_order: index })));
       setSelfProfile(profile);
+    }
+    // Inicio (`docs/03` §3.1 y §4.1): metas y alertas calculadas por la API.
+    try {
+      if (current.role === 'admin') {
+        setSummary(await apiGet<DashboardData>('/v1/admin/dashboard', { auth: true }));
+      } else {
+        setHomeSummary(await apiGet<ExecutiveHome>('/v1/exec/home', { auth: true }));
+      }
+    } catch {
+      // El panel sigue funcionando con los datos ya cargados.
     }
   }
 
@@ -550,6 +588,39 @@ export default function PanelApp() {
     finally { setBusy(false); }
   }
 
+  async function requestRecovery(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await apiPost('/v1/auth/password/forgot', { email: String(form.get('email') ?? '') });
+      setNotice('Si ese correo está registrado, recibirá un enlace para restablecer la contraseña.');
+      setRecovering(false);
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo enviar la solicitud.');
+    } finally { setBusy(false); }
+  }
+
+  async function applyResetToken(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const password = String(form.get('new_password') ?? '');
+    if (password !== String(form.get('confirm_password') ?? '')) {
+      setError('Las contraseñas no coinciden.');
+      return;
+    }
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await apiPost('/v1/auth/password/reset', { token: resetToken, new_password: password });
+      setNotice('Contraseña restablecida. Ya puede ingresar.');
+      setResetToken(null);
+      window.history.replaceState({}, '', window.location.pathname);
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo restablecer la contraseña.');
+    } finally { setBusy(false); }
+  }
+
   if (booting) return <main className="panel-login-wrap" role="status"><p>Comprobando acceso al panel…</p></main>;
 
   if (bootstrapError) return <main className="panel-login-wrap"><section className="panel-login" role="alert">
@@ -557,6 +628,20 @@ export default function PanelApp() {
     <button className="btn btn-primary" onClick={() => void restorePanelSession()}>Reintentar sesión</button>
     <button className="btn btn-secondary" onClick={() => { setBootstrapError(''); setAccessToken(null); }}>Ingresar con correo y contraseña</button>
   </section></main>;
+
+  if (!user && resetToken) return (
+    <main className="panel-login-wrap">
+      <form className="panel-login" onSubmit={applyResetToken}>
+        <p className="section-tag">EMC Producciones</p>
+        <h1>Nueva contraseña</h1>
+        <label>Nueva contraseña<input type="password" name="new_password" autoComplete="new-password" required /></label>
+        <label>Repítala<input type="password" name="confirm_password" autoComplete="new-password" required /></label>
+        {error && <p role="alert">{error}</p>}
+        {notice && <p role="status">{notice}</p>}
+        <button className="btn btn-primary" disabled={busy}>{busy ? 'Guardando…' : 'Restablecer contraseña'}</button>
+      </form>
+    </main>
+  );
 
   if (!user) return (
     <main className="panel-login-wrap">
@@ -566,8 +651,20 @@ export default function PanelApp() {
         <label>Correo<input type="email" name="email" autoComplete="username" required /></label>
         <label>Contraseña<input type="password" name="password" autoComplete="current-password" required /></label>
         {error && <p role="alert">{error}</p>}
+        {notice && <p role="status">{notice}</p>}
         <button className="btn btn-primary" disabled={busy}>{busy ? 'Ingresando…' : 'Ingresar'}</button>
+        <button type="button" className="btn btn-link" onClick={() => { setRecovering((value) => !value); setError(''); setNotice(''); }}>
+          ¿Olvidó su contraseña?
+        </button>
       </form>
+      {recovering && (
+        <form className="panel-login" onSubmit={requestRecovery}>
+          <h2>Recuperar contraseña</h2>
+          <label>Correo<input type="email" name="email" autoComplete="username" required /></label>
+          {error && <p role="alert">{error}</p>}
+          <button className="btn btn-secondary" disabled={busy}>{busy ? 'Enviando…' : 'Enviar enlace'}</button>
+        </form>
+      )}
     </main>
   );
 
@@ -611,13 +708,13 @@ export default function PanelApp() {
           ><span /><span /><span /></button>
           <a href="/" aria-label="EMC Producciones">EMC <span>· Panel comercial</span></a>
         </div>
-        <div className="panel-user-menu"><span>{user.full_name}</span><button type="button" onClick={logout}>Salir</button></div>
+        <div className="panel-user-menu"><NotificationsBell user={user} onOpenTab={(next) => setTab(next as PanelTab)} /><span>{user.full_name}</span><button type="button" onClick={logout}>Salir</button></div>
       </header>
       <div className="panel-content">
         <nav id="panel-navigation" className={`panel-nav${menuOpen ? ' is-open' : ''}`} aria-label="Navegación del panel">
-          {(['inicio', 'empresas', 'importar', ...(user.role === 'admin' ? ['duplicados' as const] : []), 'stands', ...(user.role === 'admin' ? ['paquetes' as const, 'ejecutivos' as const, 'plantillas' as const] : []), 'oportunidades', 'reservas', 'documentos', ...(user.role === 'admin' ? ['envios' as const] : ['perfil' as const])] as PanelTab[]).map((item) => (
+          {(['inicio', 'empresas', 'importar', ...(user.role === 'admin' ? ['duplicados' as const] : []), 'stands', ...(user.role === 'admin' ? ['paquetes' as const, 'ejecutivos' as const, 'plantillas' as const] : []), 'oportunidades', 'reservas', 'documentos', ...(user.role === 'admin' ? ['envios' as const, 'configuracion' as const, 'auditoria' as const] : []), 'perfil'] as PanelTab[]).map((item) => (
             <button key={item} className={tab === item ? 'active' : ''} aria-current={tab === item ? 'page' : undefined} onClick={() => { setTab(item); setMenuOpen(false); setError(''); setNotice(''); }}>
-              {item === 'inicio' ? 'Inicio' : item === 'empresas' ? 'Empresas' : item === 'importar' ? 'Importar' : item === 'duplicados' ? 'Duplicados' : item === 'stands' ? 'Plano e inventario' : item === 'paquetes' ? 'Paquetes' : item === 'ejecutivos' ? 'Ejecutivos' : item === 'plantillas' ? 'Plantillas' : item === 'oportunidades' ? 'Oportunidades' : item === 'reservas' ? 'Reservas y ventas' : item === 'documentos' ? 'Documentos' : item === 'perfil' ? 'Mi perfil' : 'Envíos'}
+              {TAB_LABELS[item]}
             </button>
           ))}
         </nav>
@@ -665,6 +762,8 @@ export default function PanelApp() {
         </section>}
         {tab === 'importar' && <ImportCompaniesPanel user={user} executives={executives} onDone={() => loadPanel(user)} />}
         {tab === 'duplicados' && user.role === 'admin' && <DuplicatesPanel companies={companies} onDone={() => loadPanel(user)} />}
+        {tab === 'configuracion' && user.role === 'admin' && <SettingsPanel />}
+        {tab === 'auditoria' && user.role === 'admin' && <AuditPanel />}
         {tab === 'ejecutivos' && user.role === 'admin' && <section>
           <h1>Ejecutivos</h1>
           <p>Completa el WhatsApp real de cada ejecutivo para habilitar la asignación automática.</p>
@@ -698,6 +797,7 @@ export default function PanelApp() {
               <article><span>Ventas</span><strong>{formatReservationTotals('total_amount')}</strong></article>
               <article><span>Anticipos</span><strong>{formatReservationTotals('advance_amount')}</strong></article>
               <article><span>Leads sin contactar</span><strong>{newLeads.length}</strong></article>
+              <article><span>Avance de meta</span><strong>{summary?.occupancy?.goal ? `${summary.occupancy.occupied}/${summary.occupancy.goal}` : 'Sin meta'}</strong></article>
             </> : <>
               <article><span>Oportunidades activas</span><strong>{activeLeads.length}</strong></article>
               <article><span>Nuevas sin contactar</span><strong>{newLeads.length}</strong></article>
@@ -705,6 +805,7 @@ export default function PanelApp() {
               <article><span>Reservas</span><strong>{reservations.filter((item) => item.status === 'reservado').length}</strong></article>
               <article><span>Ventas</span><strong>{soldReservations.length}</strong></article>
               <article><span>Monto vendido</span><strong>{formatReservationTotals('total_amount')}</strong></article>
+              <article><span>Avance de meta</span><strong>{homeSummary?.sales_goal ? `${homeSummary.cards.sales}/${homeSummary.sales_goal} ventas` : 'Sin meta'}</strong></article>
             </>}
           </div>
           <p>Inventario actualizado desde el sistema comercial. Bloqueos activos: {held}.</p>
@@ -715,6 +816,15 @@ export default function PanelApp() {
             {expiringStands.map((stand) => <button key={`hold-${stand.id}`} onClick={() => { setTab('stands'); setSelected(stand); }}><strong>Stand por expirar</strong><span>{stand.code} · {stand.hold_expires_at ? new Date(stand.hold_expires_at).toLocaleTimeString('es-BO') : ''}</span></button>)}
             {newLeads.length === 0 && dueLeads.length === 0 && expiringStands.length === 0 && <p>No hay alertas comerciales activas.</p>}
           </div>
+          {(summary || homeSummary) && <><h2>Alertas del sistema</h2><div className="panel-list">
+            {((user.role === 'admin' ? summary : homeSummary)?.alerts?.items ?? []).slice(0, 8).map((item) => (
+              <button key={item.id} onClick={() => setTab('configuracion')}>
+                <strong>{notificationLabel(item.kind)}</strong>
+                <span>{item.sent_at ? new Date(item.sent_at).toLocaleString('es-BO') : ''}</span>
+              </button>
+            ))}
+            {((user.role === 'admin' ? summary : homeSummary)?.alerts?.items ?? []).length === 0 && <p>Sin alertas del sistema.</p>}
+          </div></>}
           {user.role === 'admin' && <><h2>Embudo</h2><div className="panel-list">{['nuevo', 'contactado', 'interesado', 'propuesta_enviada', 'negociacion', 'reservado', 'vendido', 'descartado'].map((stage) => <article key={stage}><strong>{stage.replaceAll('_', ' ')}</strong><span>{leads.filter((lead) => lead.stage === stage).length}</span></article>)}</div></>}
         </section>}
         {tab === 'perfil' && user.role === 'ejecutivo' && <section>

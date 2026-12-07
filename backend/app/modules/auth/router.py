@@ -9,13 +9,23 @@ from fastapi import APIRouter, HTTPException, Request, Response, status
 
 from app.core.config import get_settings
 from app.core.deps import CurrentUser, DbSession, client_ip, client_user_agent
+from app.core.public_guard import check_rate_limit
 from app.core.security import AuthError, check_password_policy
-from app.modules.auth.schemas import ChangePasswordRequest, LoginRequest, TokenResponse, UserOut
+from app.modules.auth.schemas import (
+    ChangePasswordRequest,
+    ForgotPasswordRequest,
+    LoginRequest,
+    ResetPasswordRequest,
+    TokenResponse,
+    UserOut,
+)
 from app.modules.auth.service import (
     LoginDeniedError,
     authenticate,
     change_password,
     issue_tokens,
+    request_password_reset,
+    reset_password,
     revoke_refresh,
     rotate_refresh,
 )
@@ -123,6 +133,29 @@ async def password_change(
             payload.new_password,
             _raw_refresh_from_request(request),
         )
+    except LoginDeniedError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.code) from exc
+    return UserOut.model_validate(user)
+
+
+@router.post("/password/forgot", status_code=status.HTTP_202_ACCEPTED)
+async def password_forgot(
+    payload: ForgotPasswordRequest, request: Request, db: DbSession
+) -> dict[str, str]:
+    """Recuperar contraseña (`docs/03` §2): respuesta neutra, exista o no el correo."""
+    check_rate_limit(ip=client_ip(request), email=str(payload.email))
+    await request_password_reset(db, str(payload.email))
+    return {"status": "ok"}
+
+
+@router.post("/password/reset", response_model=UserOut)
+async def password_reset(payload: ResetPasswordRequest, db: DbSession) -> UserOut:
+    """Restablece la contraseña con el token de un solo uso enviado por correo."""
+    error = check_password_policy(payload.new_password)
+    if error is not None:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=error)
+    try:
+        user = await reset_password(db, payload.token, payload.new_password)
     except LoginDeniedError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.code) from exc
     return UserOut.model_validate(user)

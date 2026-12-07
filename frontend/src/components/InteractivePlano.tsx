@@ -24,6 +24,9 @@ export default function InteractivePlano() {
   const [selectionCount, setSelectionCount] = useState(0);
   const [loadError, setLoadError] = useState(false);
   const [filter, setFilter] = useState<'all' | 'disponibles' | 'reservados'>('all');
+  const [zoneFilter, setZoneFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
+  const [notice, setNotice] = useState('');
   const [tooltip, setTooltip] = useState({ show: false, x: 0, y: 0, text: '' });
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -51,7 +54,13 @@ export default function InteractivePlano() {
         setStands(mapped);
         setPackages(packageResult.items ?? []);
         setSelectedId((current) => current ?? mapped[0]?.id ?? null);
+        const chosen = new Set(getSelection().map((item) => item.stand.id));
+        const lost = mapped.filter((item) => chosen.has(item.id) && item.status !== 'disponible');
         for (const item of mapped) if (item.status !== 'disponible') dropIfUnavailable(item.id);
+        if (lost.length > 0) {
+          // `docs/03` §1.1: se avisa y se quita de la selección.
+          setNotice(`Este stand ya no está disponible y se quitó de su solicitud: ${lost.map((item) => item.code).join(', ')}.`);
+        }
         setLoadError(false);
       } catch {
         if (active) setLoadError(true);
@@ -65,6 +74,8 @@ export default function InteractivePlano() {
 
   const availableCount = stands.filter((stand) => stand.status === 'disponible').length;
   const unavailableCount = stands.length - availableCount;
+  const zones = [...new Set(stands.map((stand) => stand.zone))].sort();
+  const types = [...new Set(stands.map((stand) => stand.type))].sort();
   const currentStand = stands.find((stand) => stand.id === selectedId) ?? stands[0];
   const currentPackages = currentStand ? packagesForStand(currentStand, packages) : [];
   const selectedPackage = currentPackages.find((pack) => pack.id === selectedPackageId) ?? null;
@@ -135,6 +146,7 @@ export default function InteractivePlano() {
         </motion.div>
 
         <div className="plan-layout">
+          {notice && <p role="status" className="panel-notice">{notice} <button type="button" className="btn btn-link" onClick={() => setNotice('')}>Cerrar</button></p>}
           <div className="arena-frame">
             <div className="venue-tag">
               <div className="venue-info-left">
@@ -166,6 +178,18 @@ export default function InteractivePlano() {
                 >
                   No disponibles ({unavailableCount})
                 </button>
+                <label className="stand-filter-select">Zona
+                  <select value={zoneFilter} onChange={(event) => setZoneFilter(event.target.value)}>
+                    <option value="">Todas</option>
+                    {zones.map((zone) => <option key={zone} value={zone}>{zone}</option>)}
+                  </select>
+                </label>
+                <label className="stand-filter-select">Tipo
+                  <select value={typeFilter} onChange={(event) => setTypeFilter(event.target.value)}>
+                    <option value="">Todos</option>
+                    {types.map((type) => <option key={type} value={type}>{type}</option>)}
+                  </select>
+                </label>
               </div>
             </div>
 
@@ -192,7 +216,9 @@ export default function InteractivePlano() {
                   const isSelected = stand.id === selectedId;
                   const isDimmed =
                     (filter === 'disponibles' && stand.status !== 'disponible') ||
-                    (filter === 'reservados' && stand.status === 'disponible');
+                    (filter === 'reservados' && stand.status === 'disponible') ||
+                    (zoneFilter !== '' && stand.zone !== zoneFilter) ||
+                    (typeFilter !== '' && stand.type !== typeFilter);
 
                   return (
                     <g

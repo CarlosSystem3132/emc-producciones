@@ -60,11 +60,11 @@ export interface Countdown {
 }
 
 /** Cuenta regresiva tipo «29:58» o «01:12:45» para bloqueos temporales. */
-export function countdownTo(target: string | null | undefined): Countdown {
+export function countdownTo(target: string | null | undefined, nowMs: number = Date.now()): Countdown {
   if (!target) return { expired: true, text: '—' };
   const end = new Date(target).getTime();
   if (Number.isNaN(end)) return { expired: true, text: '—' };
-  const diff = end - Date.now();
+  const diff = end - nowMs;
   if (diff <= 0) return { expired: true, text: '00:00' };
   const totalSeconds = Math.floor(diff / 1000);
   const hours = Math.floor(totalSeconds / 3600);

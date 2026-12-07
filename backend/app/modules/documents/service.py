@@ -15,6 +15,7 @@ el entorno local); el `data_snapshot` conserva los datos usados (`docs/03` §3.7
 
 from __future__ import annotations
 
+import html
 import io
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -142,6 +143,7 @@ async def create_constancia(
 ) -> Document:
     """Crea la constancia de una solicitud web (`docs/06` AF-01 paso 9)."""
     code = await next_code(db, CODE_PREFIXES[KIND_CONSTANCIA])
+    legal = (await settings_service.get_setting(db, "legal.texts")) or {}
     document = Document(
         kind=KIND_CONSTANCIA,
         lead_id=lead.id,
@@ -162,6 +164,8 @@ async def create_constancia(
             ],
             "bloqueo": {"minutos": hold_minutes},
             "codigo": code,
+            # Leyenda legal aprobada por el administrador (`docs/03` §3.12).
+            "leyenda": str(legal.get("leyenda_constancia") or "").strip(),
         },
         status=STATUS_GENERADO,
         code=code,
@@ -176,6 +180,10 @@ async def create_constancia(
 def _constancia_body(snapshot: dict[str, Any]) -> str:
     codes = ", ".join(s["codigo"] for s in snapshot.get("stands", []))
     minutes = int(snapshot.get("bloqueo", {}).get("minutos", 30))
+    leyenda = str(snapshot.get("leyenda") or "").strip()
+    closing = "<p>Sin otro particular, le saludamos atentamente.</p>"
+    if leyenda:
+        closing = f"<p>{html.escape(leyenda)}</p>" + closing
     return (
         "<p>De nuestra mayor consideración:</p>"
         f"<p>Por la presente confirmamos que hemos registrado su solicitud de reserva "
@@ -183,7 +191,7 @@ def _constancia_body(snapshot: dict[str, Any]) -> str:
         f"<strong>bloqueado por {minutes} minutos</strong>; este documento "
         f"<strong>no constituye una venta</strong> y la reserva se confirma con el "
         f"ejecutivo asignado.</p>"
-        "<p>Sin otro particular, le saludamos atentamente.</p>"
+        f"{closing}"
     )
 
 

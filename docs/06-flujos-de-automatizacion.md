@@ -57,11 +57,11 @@ n8n solo llama a la API; la API ejecuta, deduplica y registra.
 | Tarea | Regla |
 |---|---|
 | Liberar bloqueos | Stands `bloqueado_temporal` con `hold_expires_at <= now()` (`FOR UPDATE SKIP LOCKED`): estado → Disponible, limpia `hold_expires_at` y `held_by_lead_id`, escribe `stand_events` (motivo `expiracion`), encola N1 solo cuando exista una plantilla publicada de Fase 3, el contacto tenga correo y no esté en exclusión; notifica al ejecutivo. Si el stand ya pasó a Reservado, no hace nada |
-| Alerta «Stand por expirar» | Bloqueo con 20 minutos o más transcurridos; una sola vez por bloqueo |
-| Alerta «Lead sin primer contacto» | Lead Nuevo sin `first_contact_at` tras `alerts.new_lead_hours` horas laborales (4) → ejecutivo y administrador |
+| Alerta «Stand por expirar» | Bloqueo con 20 minutos o más transcurridos; una sola vez por bloqueo. Llega al ejecutivo y al administrador |
+| Alerta «Lead sin primer contacto» | Lead Nuevo sin `first_contact_at` tras `alerts.new_lead_hours` (4) **horas laborales** de `business.hours` (`03` §3.12) → ejecutivo y administrador |
 | Invitaciones automáticas | Solo con `invitations.mode = automatico` (AF-04) |
 | Reposición | Mensajes `enviando` sin resultado tras 10 minutos vuelven a `en_cola` |
-| Salud | Compara latido de n8n, atraso de la cola, estado de cuentas de envío y proveedores de IA; crea alerta de sistema si falla |
+| Salud | Compara latido de n8n (`automation_runs`), atraso de la cola de envío, estado de las cuentas de envío y proveedores de IA; crea alerta de sistema por cada falla (dedup por día). Devuelve `health: ok\|error` |
 
 **`POST /v1/internal/daily`** (08:00, lunes a sábado):
 
@@ -82,8 +82,8 @@ Las alertas se deduplican con `notifications.dedup_key` (por ejemplo `sin_activi
 1. n8n llama a `POST /v1/internal/outbound/claim`. La API toma los mensajes `en_cola` con `scheduled_at <= now()` (`FOR UPDATE SKIP LOCKED`), los marca `enviando` con un `claim_token` y los entrega.
 2. Antes de entregar cada mensaje, la API comprueba exclusión, `do_not_contact` y tope diario; los que no pasan quedan `omitido` o `cancelado`.
 3. n8n envía con la credencial SMTP de la cuenta; con `document_id`, descarga el PDF de `GET /v1/internal/documents/{id}/pdf` y lo adjunta. `Reply-To` = correo público del ejecutivo. Invitaciones: texto plano, sin adjuntos ni píxel, con la frase de baja.
-4. n8n informa a `POST /v1/internal/outbound/{id}/result`. Éxito → `enviado` (el documento pasa a `enviado`; la empresa a «invitada» si era invitación; la propuesta lleva el lead a «Propuesta enviada»). Fallo → reintento con retroceso de 5, 15 y 45 minutos; luego `fallido` y aviso al ejecutivo.
-5. **Freno:** con 5 fallos duros seguidos o al superar el tope diario, la cuenta pasa a `pausada` y se alerta al administrador.
+4. n8n informa a `POST /v1/internal/outbound/{id}/result`. Éxito → `enviado` (el documento pasa a `enviado`; la empresa a «invitada» si era invitación; la propuesta lleva el lead a «Propuesta enviada»). Fallo → reintento con retroceso de 5, 15 y 45 minutos; luego `fallido` y **aviso al ejecutivo** (`envio_fallido`).
+5. **Freno:** con 5 fallos duros seguidos o al superar el tope diario **de la cuenta**, la cuenta pasa a `pausada`, se audita (`sender_account_paused`) y se alerta al administrador (`cuenta_envio_pausada`). El estado vuelve a `activa` cuando el administrador lo decide desde «Envíos».
 
 ### AF-04 Invitaciones (automáticas o manuales)
 
@@ -162,7 +162,7 @@ Los correos internos son `outbound_messages` de tipo `interno`, enviados por AF-
 1. GitHub Actions ejecuta `pg_dump` diario, cifra y sube a R2; retención 14–30 días. n8n no ejecuta `pg_dump`.
 2. `daily` verifica la antigüedad del último respaldo (AF-02).
 3. Prueba mensual: restaurar el último respaldo en una rama temporal de Neon, verificar conteos, registrar y eliminar la rama.
-4. Fuera de la ventana operativa, cron-job.org consulta `GET /health/automation` y avisa por correo al administrador si responde error.
+4. Fuera de la ventana operativa, cron-job.org consulta `GET /health/automation` y avisa por correo al administrador si responde error (503). La comprobación usa el latido de n8n: error si no hay ejecuciones, si la última tiene más de 30 minutos con la ventana abierta, o si tiene más de 26 horas a cualquier hora.
 
 ---
 

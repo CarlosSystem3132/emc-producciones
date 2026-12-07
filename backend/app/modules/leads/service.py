@@ -13,6 +13,7 @@ from urllib.parse import quote
 
 import phonenumbers
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import scope
@@ -292,14 +293,15 @@ async def _correo_confirmacion(
     hold_minutes: int,
 ) -> tuple[str, str]:
     """Texto plano de confirmación según `docs/03` §5.6 (con constancia adjunta)."""
+    from app.modules.documents import context as doc_context
     from app.modules.settings.service import get_setting
 
-    evento = await get_setting(db, "org.profile")
-    nombre_evento = "Expo Inmobiliaria y Construcción EMC El Alto 2027"
-    remitente = "EMC Producciones"
-    if isinstance(evento, dict):
-        nombre_evento = str(evento.get("evento") or nombre_evento)
-        remitente = str(evento.get("razon_social") or remitente)
+    evento = await doc_context.event_context(db)
+    nombre_evento = evento["nombre"]
+    org = await get_setting(db, "org.profile")
+    remitente = str((org or {}).get("legal_name") or "EMC Producciones") if isinstance(org, dict) else "EMC Producciones"
+    legal = await get_setting(db, "legal.texts")
+    leyenda = str((legal or {}).get("leyenda_constancia") or "").strip() if isinstance(legal, dict) else ""
 
     nombre = getattr(executive_user, "full_name", None) or "su ejecutivo asignado"
     whatsapp = getattr(executive_profile, "whatsapp_e164", None) or "por WhatsApp"
@@ -307,13 +309,14 @@ async def _correo_confirmacion(
         getattr(executive_user, "email", None) or ""
     )
     saludo = await _saludo_contacto(contact, company)
+    aviso = leyenda or "Esta solicitud está sujeta a validación y no constituye una venta confirmada."
 
     asunto = f"Recibimos su solicitud {codigo_doc} — {nombre_evento}"
     cuerpo = (
         f"{saludo}: registramos su solicitud; el detalle está en la constancia adjunta.\n"
         f"El bloqueo es válido por {hold_minutes} minutos. Su ejecutivo es {nombre} "
         f"({whatsapp}, {correo}) y se comunicará con usted.\n"
-        "Esta solicitud está sujeta a validación y no constituye una venta confirmada.\n"
+        f"{aviso}\n"
         f"{remitente}"
     )
     return asunto, cuerpo
@@ -582,7 +585,20 @@ async def create_web_request(
             )
         )
 
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        # Otra solicitud con la misma `Idempotency-Key` confirmó primero (AF-01):
+        # no se guarda nada y se devuelve la respuesta ya almacenada.
+        await db.rollback()
+        if not idempotency_key:
+            raise
+        from app.modules.leads.models import IdempotencyKey
+
+        stored = await db.get(IdempotencyKey, idempotency_key)
+        if stored is None:
+            raise
+        return dict(stored.response)
 
     # 6) Aviso a n8n (`outbound-ready`); si falla, el envío sale por el tick.
     await outbound_service.notify_outbound_ready(db)

@@ -17,6 +17,14 @@ class RubroCreate(BaseModel):
     active: bool = True
 
 
+class RubroPatch(BaseModel):
+    """Edición parcial: nombre, orden (`priority`) o activación (`docs/03` §3.12)."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=80)
+    priority: int | None = None
+    active: bool | None = None
+
+
 class EventPut(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     event_date: str | None = Field(default=None, max_length=50)
