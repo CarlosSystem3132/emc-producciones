@@ -31,6 +31,7 @@ from app.modules.internal.router import router as internal_routes
 from app.modules.leads.router import admin_router as leads_admin
 from app.modules.leads.router import exec_router as leads_exec
 from app.modules.leads.router import public_router as leads_public
+from app.modules.outbound.router import admin_router as outbound_admin
 from app.modules.packages.router import admin_router as packages_admin
 from app.modules.packages.router import public_router as packages_public
 from app.modules.reservations.router import admin_router as reservations_admin
@@ -40,6 +41,7 @@ from app.modules.settings.router import public_router as settings_public
 from app.modules.stands.router import admin_router as stands_admin
 from app.modules.stands.router import exec_router as stands_exec
 from app.modules.stands.router import public_router as stands_public
+from app.modules.templates.router import admin_router as templates_admin
 from app.modules.users.router import admin_router as users_admin
 from app.modules.users.router import exec_router as users_exec
 
@@ -62,6 +64,8 @@ ADMIN_ROUTERS = (
     reservations_admin,
     settings_admin,
     audit_admin,
+    outbound_admin,
+    templates_admin,
 )
 
 EXEC_ROUTERS = (
