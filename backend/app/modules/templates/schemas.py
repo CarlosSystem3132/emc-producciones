@@ -31,7 +31,8 @@ class TemplateVersionCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     subject: str | None = Field(default=None, max_length=200)
-    body: dict[str, Any] | list[Any]
+    # PDF: lista de bloques (`docs/07` §6). Correo: texto plano con variables.
+    body: dict[str, Any] | list[Any] | str
     variables_used: list[str] = Field(default_factory=list, max_length=100)
 
 
@@ -39,3 +40,11 @@ class TemplatePublish(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     version_id: int = Field(gt=0)
+
+
+class TemplatePreview(BaseModel):
+    """Vista previa con datos de ejemplo (`docs/03` §3.6); sin versión, la vigente."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version_id: int | None = Field(default=None, gt=0)

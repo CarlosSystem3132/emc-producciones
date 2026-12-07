@@ -30,7 +30,7 @@ Migraciones Alembic antes de levantar la API; compatibles hacia atrás.
 
 ## 3. Render (API)
 
-- `render.yaml` en la raíz del repositorio; runtime Docker con `backend/Dockerfile` (Python 3.12, Pango/Cairo para WeasyPrint, usuario sin privilegios).
+- `render.yaml` en la raíz del repositorio; runtime Docker con contexto en la raíz y `backend/Dockerfile` (Python 3.12, Pango/Cairo para WeasyPrint, usuario sin privilegios). El contexto raíz es necesario para copiar `templates/layouts/expoinco/` a la imagen de la API.
 - Dominio personalizado `api.dominio` (comparte dominio raíz con `panel.dominio` para la cookie del refresh token).
 - Comando de arranque: migraciones Alembic y luego Uvicorn.
 - Salud: `GET /health` (sin base) y `GET /ready` (con base).
@@ -188,6 +188,7 @@ de despliegue). No usa SQLite ni dobles de base.
 | `JWT_SECRET` | fijo de prueba | Solo en pruebas |
 | `INTERNAL_API_KEY` | fijo de prueba | Solo en pruebas; valida `/v1/internal/*` |
 | `REFRESH_COOKIE_SECURE` | `false` | El cliente de pruebas va por HTTP |
+| `REFRESH_COOKIE_SAMESITE` | `lax` | Configurable (`lax`, `strict`, `none`); Render usa `none` con `Secure` para permitir refresco desde el panel web |
 
 **Ejecución**
 

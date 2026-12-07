@@ -21,8 +21,9 @@ executive_profiles   user_id PK FK, display_name, job_title, experience, whatsap
                      public_email, avatar_key, accepts_assignments bool, sales_goal NULL
 refresh_tokens       id PK, user_id FK, token_hash, expires_at, revoked_at, user_agent, ip
 events               id PK, name, event_date, venue, goals jsonb
-sender_accounts      id PK, email, status CHECK (activa|pausada|error), daily_cap,
+sender_accounts      id PK, email, status CHECK (activa|pausada|error), daily_cap NULL,
                      warmup_started_at, n8n_credential   -- la API no guarda contraseñas SMTP
+                       -- daily_cap NULL = sin tope diario (`docs/03` §3.8)
 audit_log (sin updated_at)   id PK, actor_user_id NULL, actor_kind CHECK (usuario|sistema),
                              action, entity, entity_id, diff jsonb, ip, created_at
 
@@ -34,6 +35,7 @@ organization_settings   key PK, value jsonb, updated_by
           stand.basic_benefits · legal.texts
           invitations.mode (automatico|manual) · invitations.wait_hours (24)
           invitations.sending (lote 8–12, intervalo 20–40 min, ventana 08:30–18:00 lunes–sábado)
+          document.page (letter|A4, por defecto letter)
           chat.config (habilitado, prompt, reglas, límites, mensaje sin IA)
 ```
 
@@ -71,7 +73,7 @@ companies  id PK, legal_name, normalized_name, rubro_id FK, country, department 
            contact_status CHECK (con_contacto|sin_contacto),
            do_not_contact bool DEFAULT false,
            status CHECK (prospecto|en_gestion|cliente|descartada) DEFAULT 'prospecto',
-           invited_at NULL, created_by
+           invited_at NULL, created_at, created_by
 
 contacts   id PK, company_id FK, full_name NULL, position NULL, email citext NULL,
            whatsapp_e164 NULL, phone NULL, is_primary bool, email_valid bool DEFAULT true
@@ -124,7 +126,7 @@ layouts    id PK, name, theme jsonb, version   -- HTML y CSS en templates/layout
 documents  id PK, kind, lead_id NULL, company_id FK, contact_id NULL, template_version_id FK,
            data_snapshot jsonb, edited_blocks jsonb NULL,
            status CHECK (generado|enviado|anulado), file_key NULL, code UNIQUE,
-           created_by_kind CHECK (usuario|sistema), created_by NULL, sent_at NULL
+           created_by_kind CHECK (usuario|sistema), created_by NULL, created_at, sent_at NULL
 
 outbound_messages  id PK, company_id FK, contact_id NULL, lead_id NULL, document_id NULL,
                    kind CHECK (invitacion|constancia|documento|nutricion|interno),
@@ -285,7 +287,7 @@ devuelve `new_password`, que también funciona de inmediato.
 | Empresas | `GET/POST /companies` (filtro `seguimiento`), `PATCH /companies/{id}`, `POST /companies/{id}/do-not-contact`, `POST /companies/invite`, `POST /imports`, `POST /imports/{id}/confirm` |
 | Oportunidades | `GET /leads`, `GET /leads/{id}`, `PATCH /leads/{id}`, `POST /leads/{id}/activities`, `/first-contact`, `/stage`, `/discard` |
 | Plano y reservas | `GET /stands`, `POST /stands/{id}/reserve`, `POST /reservations/{id}/sell`, `/release` |
-| Documentos | `GET /templates` (solo publicadas), `POST /templates/{id}/preview`, `POST /documents`, `POST /documents/{id}/send`, `GET /documents/{id}/download` |
+| Documentos | `GET /documents`, `GET /templates` (solo publicadas), `POST /templates/{id}/preview`, `POST /documents`, `POST /documents/{id}/send`, `GET /documents/{id}/download` |
 | Perfil y reportes | `GET/PUT /profile`, `POST /password/change`, `GET /reports/{tipo}` |
 
 

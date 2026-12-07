@@ -13,6 +13,7 @@ from sqlalchemy import Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.companies.models import Company
+from app.modules.documents.models import Document
 from app.modules.leads.models import Activity, Lead
 from app.modules.reservations.models import Reservation
 from app.modules.users.models import User
@@ -51,6 +52,14 @@ def activities(user: User, stmt: Select[Any]) -> Select[Any]:
         return stmt
     owned_companies = select(Company.id).where(Company.owner_executive_id == user.id)
     return stmt.where(Activity.company_id.in_(owned_companies))
+
+
+def documents(user: User, stmt: Select[Any]) -> Select[Any]:
+    """El ejecutivo solo ve documentos de empresas de su cartera (`docs/04` §5)."""
+    if is_admin(user):
+        return stmt
+    owned_companies = select(Company.id).where(Company.owner_executive_id == user.id)
+    return stmt.where(Document.company_id.in_(owned_companies))
 
 
 async def get_company(db: AsyncSession, user: User, company_id: int) -> Company | None:

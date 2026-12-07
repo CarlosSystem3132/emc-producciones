@@ -32,6 +32,7 @@ SETTING_KEYS: dict[str, Any] = {
     "invitations.sending": {
         "batch": [8, 12], "interval_minutes": [20, 40], "window": "08:30-18:00",
     },
+    "document.page": "letter",
     "chat.config": {"habilitado": False},
 }
 

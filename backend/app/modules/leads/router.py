@@ -14,6 +14,7 @@ from app.core import scope
 from app.core.deps import DbSession, client_ip, require_roles
 from app.core.errors import ProblemError
 from app.core.pagination import page_dict, paginate
+from app.core.public_guard import check_honeypot, check_rate_limit, verify_turnstile
 from app.modules.assignment.service import assign_lead
 from app.modules.leads.models import Activity, Lead
 from app.modules.leads.schemas import (
@@ -29,15 +30,14 @@ from app.modules.leads.schemas import (
 from app.modules.leads.service import (
     add_activity,
     change_stage,
+    constancia_pdf_by_code,
+    create_web_request,
     discard_lead,
     first_contact,
     get_lead_or_404,
     patch_lead,
-    create_web_request,
-    constancia_pdf_by_code,
     validate_constancia_token,
 )
-from app.core.public_guard import check_honeypot, check_rate_limit, verify_turnstile
 from app.modules.users.models import User
 
 admin_router = APIRouter(prefix="/v1/admin", tags=["admin-oportunidades"])

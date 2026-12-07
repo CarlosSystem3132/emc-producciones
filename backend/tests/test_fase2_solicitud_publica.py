@@ -6,8 +6,8 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.leads.models import Lead
 from app.modules.companies.models import Rubro
+from app.modules.leads.models import Lead
 from app.modules.stands.models import STAND_BLOQUEADO_TEMPORAL, Stand
 
 

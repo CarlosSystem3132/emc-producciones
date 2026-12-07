@@ -145,12 +145,12 @@ hoy responden `501 not_implemented` hasta que su fase los implemente.
 ## 2. Secuencia crítica: solicitud web
 
 ```
-Cliente → Sitio: elige stand(s) y opción de compra → formulario flotante (5 campos) → Turnstile
+Cliente → Sitio: elige stand(s) y opción de compra → «Continuar solicitud» → formulario flotante (5 campos) → Turnstile
 Sitio → API: POST /v1/public/requests (Idempotency-Key)
 API: transacción única
      1) busca o crea empresa (duplicados sin fusionar)
      2) crea contacto y lead (origen web)
-     3) asigna ejecutivo (equidad, con candado)
+     3) conserva el ejecutivo propietario de la empresa o asigna uno por equidad (con candado)
      4) bloquea TODOS los stands en orden ascendente de id; si alguno falla → rollback → 409
      5) registra stand_events, activities, notifications
      6) crea la constancia y deja en outbound_messages el correo al cliente y el aviso al ejecutivo

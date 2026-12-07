@@ -34,7 +34,7 @@ class SenderAccount(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
     email: Mapped[str] = mapped_column(String(254), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="activa")
-    daily_cap: Mapped[int] = mapped_column(Integer, nullable=False, default=200)
+    daily_cap: Mapped[int | None] = mapped_column(Integer, default=200)
     warmup_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     n8n_credential: Mapped[str | None] = mapped_column(String(120))
 

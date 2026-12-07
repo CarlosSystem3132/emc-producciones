@@ -4,12 +4,17 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 
 from app.core.deps import DbSession, require_roles
 from app.modules.audit import service as audit_service
 from app.modules.templates import service as templates_service
-from app.modules.templates.schemas import TemplateCreate, TemplatePublish, TemplateVersionCreate
+from app.modules.templates.schemas import (
+    TemplateCreate,
+    TemplatePreview,
+    TemplatePublish,
+    TemplateVersionCreate,
+)
 from app.modules.users.models import User
 
 admin_router = APIRouter(prefix="/v1/admin/templates", tags=["admin-plantillas"])
@@ -34,11 +39,22 @@ async def create_template(
         channel=payload.channel,
         layout_ref=payload.layout_ref,
         is_default=payload.is_default,
+        user_id=user.id,
     )
     audit_service.record(
         db, action="plantilla_creada", entity="template", entity_id=str(template.id),
         actor_user_id=user.id, diff={"kind": template.kind, "channel": template.channel},
     )
+    if template.channel == "pdf" and template.kind in {"invitacion", "invitacion_comercial"}:
+        initial_versions = await templates_service.list_versions(db, template.id)
+        audit_service.record(
+            db,
+            action="plantilla_version_creada",
+            entity="template",
+            entity_id=str(template.id),
+            actor_user_id=user.id,
+            diff={"version_id": initial_versions[0].id, "version": initial_versions[0].version},
+        )
     await db.commit()
     return templates_service.template_out(template)
 
@@ -88,3 +104,49 @@ async def publish_template(
     )
     await db.commit()
     return templates_service.template_out(template)
+
+
+@admin_router.post("/{template_id}/preview")
+async def preview_template(
+    template_id: int,
+    payload: TemplatePreview,
+    db: DbSession,
+    user: User = AdminUser,
+) -> Response:
+    """Vista previa con datos de ejemplo (`docs/03` §3.6)."""
+    media_type, content = await templates_service.preview(
+        db, template_id=template_id, version_id=payload.version_id
+    )
+    return Response(content=content, media_type=media_type)
+
+
+# ------------------------------------------------------------------ ejecutivo
+
+exec_router = APIRouter(prefix="/v1/exec/templates", tags=["exec-plantillas"])
+
+ExecUser = Depends(require_roles("admin", "ejecutivo"))
+
+
+@exec_router.get("")
+async def exec_list_templates(db: DbSession, user: User = ExecUser) -> dict[str, Any]:
+    """Solo plantillas **publicadas** (`docs/04` §6.4): publicar = aprobar."""
+    templates = await templates_service.list_published(db)
+    return {
+        "items": [
+            templates_service.template_out(t, await templates_service.current_version(db, t))
+            for t in templates
+        ]
+    }
+
+
+@exec_router.post("/{template_id}/preview")
+async def exec_preview_template(
+    template_id: int,
+    payload: TemplatePreview,
+    db: DbSession,
+    user: User = ExecUser,
+) -> Response:
+    media_type, content = await templates_service.preview(
+        db, template_id=template_id, version_id=payload.version_id
+    )
+    return Response(content=content, media_type=media_type)

@@ -33,7 +33,7 @@ def _set_refresh_cookie(response: Response, raw_token: str) -> None:
         domain=settings.refresh_cookie_domain or None,
         secure=settings.refresh_cookie_secure,
         httponly=True,
-        samesite="lax",
+        samesite=settings.refresh_cookie_samesite,
     )
 
 
@@ -45,7 +45,7 @@ def _clear_refresh_cookie(response: Response) -> None:
         domain=settings.refresh_cookie_domain or None,
         secure=settings.refresh_cookie_secure,
         httponly=True,
-        samesite="lax",
+        samesite=settings.refresh_cookie_samesite,
     )
 
 

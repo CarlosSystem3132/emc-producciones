@@ -382,3 +382,143 @@ export interface AlertsResponse {
   items: AlertItem[];
   next_cursor?: number | null;
 }
+
+// ---------------------------------------------------------------- Fase 3: documentos y envíos
+
+export type DocumentKind =
+  | 'constancia'
+  | 'invitacion'
+  | 'invitacion_comercial'
+  | 'propuesta'
+  | 'contrato'
+  | 'nutricion';
+
+export type DocumentStatus = 'generado' | 'enviado' | 'anulado';
+
+export interface TemplateBlock {
+  id: string | number;
+  tipo: 'texto' | 'texto_formato' | 'clausula';
+  contenido: string;
+  locked: boolean;
+}
+
+export interface TemplateVersionOut {
+  id: number;
+  template_id: number;
+  version: number;
+  subject: string | null;
+  body: TemplateBlock[] | Record<string, unknown> | string | null;
+  variables_used: string[] | Record<string, unknown> | null;
+  approved_by: number | null;
+}
+
+export type TemplateKind = DocumentKind;
+export type TemplateStatus = 'borrador' | 'activa' | 'archivada';
+
+export interface TemplateOut {
+  id: number;
+  kind: TemplateKind;
+  name: string;
+  channel: 'pdf' | 'correo_texto';
+  layout_ref: string | null;
+  is_default: boolean;
+  status: TemplateStatus;
+  current_version_id: number | null;
+  current_version?: TemplateVersionOut | null;
+}
+
+export interface DocumentLineIn {
+  stand_id: number;
+  package_id?: number | null;
+  discount_pct?: number | string | null;
+  final_price?: number | string | null;
+}
+
+export interface BlockEditIn {
+  id: string | number;
+  contenido: string;
+}
+
+export interface DocumentCreateIn {
+  template_id: number;
+  company_id: number;
+  contact_id?: number | null;
+  lead_id?: number | null;
+  lines?: DocumentLineIn[];
+  edited_blocks?: BlockEditIn[];
+}
+
+export interface DocumentOut {
+  id: number;
+  kind: DocumentKind;
+  code: string;
+  company_id: number;
+  contact_id: number | null;
+  lead_id: number | null;
+  template_version_id: number | null;
+  status: DocumentStatus;
+  created_by_kind: 'usuario' | 'sistema';
+  created_by: number | null;
+  created_at: string | null;
+  sent_at: string | null;
+  data_snapshot: {
+    asunto?: string;
+    cuerpo_html?: string;
+    contexto?: Record<string, unknown>;
+    lineas?: Array<{ stand_id: number; stand_code: string; package_id: number | null }>;
+    [key: string]: unknown;
+  } | null;
+}
+
+export interface SendDocumentResult {
+  document_id: number;
+  status: DocumentStatus;
+  outbound_id: number | null;
+  to: string;
+  subject: string;
+}
+
+export type OutboundStatus =
+  | 'en_cola'
+  | 'enviando'
+  | 'enviado'
+  | 'fallido'
+  | 'cancelado'
+  | 'omitido';
+
+export interface OutboundMessageOut {
+  id: number;
+  kind: 'invitacion' | 'constancia' | 'documento' | 'nutricion' | 'interno';
+  to_address: string;
+  subject: string;
+  status: OutboundStatus;
+  scheduled_at: string | null;
+  sent_at: string | null;
+  error: string | null;
+  attempts: number;
+  company_id: number | null;
+  contact_id: number | null;
+  lead_id: number | null;
+  document_id: number | null;
+  reply_to: string | null;
+}
+
+export interface SuppressionItem {
+  id: number;
+  kind: 'email' | 'dominio' | 'telefono';
+  value: string;
+  reason: string | null;
+  source: string | null;
+}
+
+export interface SenderAccountOut {
+  id: number;
+  email: string;
+  status: string;
+  daily_cap: number | null;
+}
+
+export interface InviteResult {
+  invitadas: number;
+  omitidas: Array<{ company_id: number; motivo: string }>;
+}

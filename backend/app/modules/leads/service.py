@@ -4,12 +4,11 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
-
-import hashlib
-import hmac
 from urllib.parse import quote
 
 import phonenumbers
@@ -338,7 +337,6 @@ async def create_web_request(
     from app.modules.duplicates.service import find_duplicate_signals, register_company_candidates
     from app.modules.notifications.service import notify_user
     from app.modules.outbound import service as outbound_service
-    from app.modules.outbound.models import OutboundMessage
     from app.modules.packages.models import Package
     from app.modules.stands.models import Stand
     from app.modules.users.models import ExecutiveProfile, User

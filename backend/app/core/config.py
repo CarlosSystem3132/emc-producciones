@@ -59,6 +59,7 @@ class Settings:
     refresh_cookie_name: str
     refresh_cookie_domain: str
     refresh_cookie_secure: bool
+    refresh_cookie_samesite: str
 
     timezone: str
 
@@ -80,6 +81,9 @@ class Settings:
             for origin in os.environ.get("ALLOWED_ORIGINS", "").split(",")
             if origin.strip()
         )
+        cookie_samesite = os.environ.get("REFRESH_COOKIE_SAMESITE", "lax").strip().lower()
+        if cookie_samesite not in {"lax", "strict", "none"}:
+            raise RuntimeError("REFRESH_COOKIE_SAMESITE debe ser lax, strict o none")
         return cls(
             database_url=os.environ["DATABASE_URL"],
             jwt_secret=os.environ["JWT_SECRET"],
@@ -93,6 +97,7 @@ class Settings:
             refresh_cookie_name=os.environ.get("REFRESH_COOKIE_NAME", "emc_refresh"),
             refresh_cookie_domain=os.environ.get("REFRESH_COOKIE_DOMAIN", ""),
             refresh_cookie_secure=_env_bool("REFRESH_COOKIE_SECURE", True),
+            refresh_cookie_samesite=cookie_samesite,
             timezone=os.environ.get("TZ", "America/La_Paz"),
             n8n_webhook_base_url=os.environ.get("N8N_WEBHOOK_BASE_URL", "").rstrip("/"),
             n8n_webhook_secret=os.environ.get("N8N_WEBHOOK_SECRET", ""),

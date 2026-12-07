@@ -20,6 +20,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
+from app.core.errors import ProblemError
 from app.modules.companies.models import Company
 from app.modules.internal.models import AutomationRun
 from app.modules.outbound.models import OutboundMessage, SuppressionList
@@ -98,14 +99,20 @@ async def enqueue(
     return message
 
 
-async def suppression_reason(db: AsyncSession, message: OutboundMessage) -> str | None:
-    """Motivo por el que el mensaje no debe salir: `suppression`, `do_not_contact` o `cap`."""
-    address = (message.to_address or "").strip().lower()
+async def suppression_reason_for(
+    db: AsyncSession,
+    *,
+    to_address: str,
+    contact_id: int | None = None,
+    company_id: int | None = None,
+) -> str | None:
+    """Motivo por el que no debe salir un correo: `suppression` o `do_not_contact`."""
+    address = (to_address or "").strip().lower()
     domain = address.split("@")[-1] if "@" in address else None
     clauses = [SuppressionList.value == address]
     if domain:
         clauses.append(SuppressionList.value == domain)
-    if message.contact_id is not None:
+    if contact_id is not None:
         clauses.append(SuppressionList.kind == "telefono")
 
     blocked = (
@@ -118,11 +125,21 @@ async def suppression_reason(db: AsyncSession, message: OutboundMessage) -> str 
     if blocked is not None:
         return "suppression"
 
-    if message.company_id is not None:
-        company = await db.get(Company, message.company_id)
+    if company_id is not None:
+        company = await db.get(Company, company_id)
         if company is not None and company.do_not_contact:
             return "do_not_contact"
     return None
+
+
+async def suppression_reason(db: AsyncSession, message: OutboundMessage) -> str | None:
+    """Ver `suppression_reason_for`; se consulta justo antes de cada envío (`docs/06` AF-03)."""
+    return await suppression_reason_for(
+        db,
+        to_address=message.to_address,
+        contact_id=message.contact_id,
+        company_id=message.company_id,
+    )
 
 
 async def _sender_is_available(db: AsyncSession, account: SenderAccount | None) -> bool:
@@ -219,13 +236,7 @@ async def report_result(
         message.status = STATUS_ENVIADO
         message.sent_at = _now()
         message.error = None
-        if message.document_id is not None:
-            from app.modules.documents.models import Document
-
-            document = await db.get(Document, message.document_id)
-            if document is not None and document.status == "generado":
-                document.status = "enviado"
-                document.sent_at = message.sent_at
+        await _on_delivered(db, message)
         await db.commit()
         return {"status": STATUS_ENVIADO, "next_attempt_at": None}
 
@@ -242,6 +253,72 @@ async def report_result(
         message.scheduled_at = next_attempt
     await db.commit()
     return {"status": message.status, "next_attempt_at": next_attempt}
+
+
+async def _on_delivered(db: AsyncSession, message: OutboundMessage) -> None:
+    """Efectos de un envío exitoso (`docs/06` AF-03 paso 4 y AF-04).
+
+    - Documento → `enviado` (auditoría `documento_enviado`).
+    - Propuesta enviada → lead en «Propuesta enviada».
+    - Invitación → `companies.invited_at` (seguimiento «invitada»).
+    """
+    from app.modules.audit import service as audit_service
+    from app.modules.documents.models import Document
+
+    if message.document_id is not None:
+        document = await db.get(Document, message.document_id)
+        if document is not None and document.status == "generado":
+            document.status = "enviado"
+            document.sent_at = message.sent_at
+            audit_service.record_system(
+                db,
+                action="documento_enviado",
+                entity="document",
+                entity_id=document.id,
+                diff={"code": document.code, "to": message.to_address},
+            )
+            if document.kind == "propuesta" and document.lead_id is not None:
+                from app.modules.leads.models import Lead
+                from app.modules.leads.service import set_stage
+
+                lead = await db.get(Lead, document.lead_id)
+                if lead is not None and lead.stage not in ("vendido", "descartado"):
+                    set_stage(lead, "propuesta_enviada")
+
+    if message.kind == KIND_INVITACION and message.company_id is not None:
+        company = await db.get(Company, message.company_id)
+        if company is not None and company.invited_at is None:
+            company.invited_at = _now()
+
+
+async def cancel(db: AsyncSession, message: OutboundMessage) -> OutboundMessage:
+    """«Cancelar envío» de un mensaje aún `en_cola` (`docs/03` §3.8)."""
+    if message.status != STATUS_EN_COLA:
+        raise ProblemError(409, "conflict", reason="not_cancellable")
+    message.status = STATUS_CANCELADO
+    message.error = "cancelado"
+    await db.flush()
+    return message
+
+
+def outbound_out(message: OutboundMessage) -> dict[str, Any]:
+    """Fila de la cola de envíos para el panel (`docs/03` §3.8)."""
+    return {
+        "id": message.id,
+        "kind": message.kind,
+        "to_address": message.to_address,
+        "subject": message.subject,
+        "status": message.status,
+        "scheduled_at": message.scheduled_at.isoformat() if message.scheduled_at else None,
+        "sent_at": message.sent_at.isoformat() if message.sent_at else None,
+        "error": message.error,
+        "attempts": message.attempts,
+        "company_id": message.company_id,
+        "contact_id": message.contact_id,
+        "lead_id": message.lead_id,
+        "document_id": message.document_id,
+        "reply_to": message.reply_to,
+    }
 
 
 async def record_automation_run(

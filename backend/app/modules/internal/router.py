@@ -22,6 +22,7 @@ from app.modules.documents import service as documents_service
 from app.modules.internal.models import AutomationRun
 from app.modules.leads.models import Lead
 from app.modules.notifications.service import notify_admins, notify_user
+from app.modules.outbound import invitations as invitations_service
 from app.modules.outbound import service as outbound_service
 from app.modules.outbound.models import OutboundMessage
 from app.modules.stands import service as stands_service
@@ -127,22 +128,24 @@ async def tick(db: DbSession) -> dict[str, Any]:
     released = await stands_service.release_expired_holds(db)
     expiring = await _alert_expiring_holds(db)
     pending_contact = await _alert_leads_without_first_contact(db)
+    invitations = await invitations_service.schedule_automatic(db)
     requeued = await _requeue_stale_claims(db)
     await _record(
         db,
         "tick",
-        released + expiring + pending_contact + requeued,
+        released + expiring + pending_contact + invitations + requeued,
         detail={
             "released": released,
             "expiring": expiring,
             "leads_without_contact": pending_contact,
+            "invitations_scheduled": invitations,
             "requeued": requeued,
         },
     )
     return {
         "released": released,
         "alerts": expiring + pending_contact,
-        "invitations_scheduled": 0,
+        "invitations_scheduled": invitations,
         "requeued": requeued,
         "health": "ok",
     }

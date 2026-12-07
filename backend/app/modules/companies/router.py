@@ -15,8 +15,16 @@ from app.core.deps import DbSession, require_roles
 from app.core.errors import ProblemError
 from app.core.pagination import page_dict, paginate
 from app.modules.companies import repository
-from app.modules.companies.models import Company
-from app.modules.companies.schemas import BulkReassign, CompanyCreate, CompanyPatch, DoNotContact, company_out
+from app.modules.companies.models import Company, Contact
+from app.modules.companies.schemas import (
+    BulkReassign,
+    CompanyCreate,
+    CompanyInvite,
+    CompanyPatch,
+    DoNotContact,
+    company_out,
+    contact_out,
+)
 from app.modules.companies.service import create_company, do_not_contact, patch_company
 from app.modules.users.models import User
 
@@ -111,6 +119,42 @@ async def admin_bulk_reassign(
     await db.commit()
     return {"reassigned": reassigned}
 
+
+async def _list_contacts(db: DbSession, user: User, company_id: int) -> dict[str, Any]:
+    """Contactos de la empresa (paso 1 del asistente «Nuevo documento», `docs/03` §3.7.1)."""
+    company = await scope.get_company(db, user, company_id)
+    if company is None:
+        raise ProblemError(404, "not_found", entity="company")
+    rows = (
+        await db.execute(
+            select(Contact).where(Contact.company_id == company_id).order_by(
+                Contact.is_primary.desc(), Contact.id
+            )
+        )
+    ).scalars().all()
+    return {"items": [contact_out(contact) for contact in rows]}
+
+
+async def _invite_companies(db: DbSession, user: User, payload: CompanyInvite) -> dict[str, Any]:
+    from app.modules.outbound import invitations
+
+    result = await invitations.invite_companies(db, user=user, company_ids=list(payload.company_ids))
+    return result
+
+
+@admin_router.get("/companies/{company_id}/contacts")
+async def admin_list_contacts(
+    company_id: int, db: DbSession, user: User = AdminUser
+) -> dict[str, Any]:
+    return await _list_contacts(db, user, company_id)
+
+
+@admin_router.post("/companies/invite")
+async def admin_invite_companies(
+    payload: CompanyInvite, db: DbSession, user: User = AdminUser
+) -> dict[str, Any]:
+    return await _invite_companies(db, user, payload)
+
 ExecUser = Depends(require_roles("ejecutivo", "admin"))
 
 
@@ -165,3 +209,18 @@ async def exec_do_not_contact(
 ) -> dict[str, Any]:
     company = await do_not_contact(db, user, company_id, payload.reason)
     return company_out(company)
+
+
+@exec_router.get("/companies/{company_id}/contacts")
+async def exec_list_contacts(
+    company_id: int, db: DbSession, user: User = ExecUser
+) -> dict[str, Any]:
+    return await _list_contacts(db, user, company_id)
+
+
+@exec_router.post("/companies/invite")
+async def exec_invite_companies(
+    payload: CompanyInvite, db: DbSession, user: User = ExecUser
+) -> dict[str, Any]:
+    """El ejecutivo solo invita su cartera (`docs/04` §5)."""
+    return await _invite_companies(db, user, payload)

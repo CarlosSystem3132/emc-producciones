@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String
@@ -42,4 +42,7 @@ class Document(Base):
     code: Mapped[str] = mapped_column(String(30), unique=True, nullable=False)
     created_by_kind: Mapped[str] = mapped_column(String(20), nullable=False, default="usuario")
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
+    )
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

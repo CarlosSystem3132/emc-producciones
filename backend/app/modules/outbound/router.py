@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import select
 
 from app.core.deps import DbSession, require_roles
 from app.core.errors import ProblemError
+from app.core.pagination import page_dict, paginate
 from app.modules.audit import service as audit_service
 from app.modules.outbound import suppression as suppression_service
+from app.modules.outbound.models import OutboundMessage
 from app.modules.outbound.schemas import SenderAccountPut, SuppressionCreate
+from app.modules.outbound.service import outbound_out
 from app.modules.settings.models import SenderAccount
 from app.modules.users.models import User
 
@@ -24,6 +28,44 @@ AdminUser = Depends(require_roles("admin"))
 async def list_suppression(db: DbSession, user: User = AdminUser) -> dict[str, Any]:
     rows = await suppression_service.list_all(db)
     return {"items": [suppression_service.suppression_out(row) for row in rows]}
+
+
+@admin_router.get("/outbound")
+async def list_outbound(
+    db: DbSession,
+    user: User = AdminUser,
+    status: str | None = Query(None),
+    kind: str | None = Query(None),
+    cursor: int | None = Query(None),
+    limit: int | None = Query(None),
+) -> dict[str, Any]:
+    """Cola de envíos (`docs/03` §3.8): estado, destinatario y fecha."""
+    stmt = select(OutboundMessage)
+    if status is not None:
+        stmt = stmt.where(OutboundMessage.status == status)
+    if kind is not None:
+        stmt = stmt.where(OutboundMessage.kind == kind)
+    rows, next_cursor = await paginate(db, stmt, OutboundMessage, cursor, limit)
+    return page_dict([outbound_out(row) for row in rows], next_cursor)
+
+
+@admin_router.post("/outbound/{outbound_id}/cancel")
+async def cancel_outbound(
+    outbound_id: int, db: DbSession, user: User = AdminUser
+) -> dict[str, Any]:
+    """«Cancelar envío» de un mensaje aún en cola (`docs/03` §3.8)."""
+    from app.modules.outbound import service as outbound_service
+
+    message = await db.get(OutboundMessage, outbound_id)
+    if message is None:
+        raise ProblemError(404, "not_found", entity="outbound_message")
+    await outbound_service.cancel(db, message)
+    audit_service.record(
+        db, action="envio_cancelado", entity="outbound_message", entity_id=str(outbound_id),
+        actor_user_id=user.id, diff={"to": message.to_address},
+    )
+    await db.commit()
+    return outbound_out(message)
 
 
 @admin_router.post("/suppression", status_code=status.HTTP_201_CREATED)
@@ -82,3 +124,29 @@ async def put_sender_cap(
     )
     await db.commit()
     return _sender_out(account)
+
+
+@admin_router.post("/sender-accounts/{account_id}/test")
+async def test_sender_account(
+    account_id: int, db: DbSession, user: User = AdminUser
+) -> dict[str, Any]:
+    """«Enviar correo de prueba» (`docs/03` §3.8): sale por la cola, como todo envío."""
+    from app.modules.outbound import service as outbound_service
+
+    account = await db.get(SenderAccount, account_id)
+    if account is None:
+        raise ProblemError(404, "not_found", entity="sender_account")
+    message = await outbound_service.enqueue(
+        db,
+        kind=outbound_service.KIND_INTERNO,
+        to_address=account.email,
+        subject="Correo de prueba — EMC Producciones",
+        body=(
+            "Este es un correo de prueba de la cuenta de envío de EMC Producciones. "
+            "Si lo recibió, la cuenta envía correctamente."
+        ),
+        idempotency_key=f"prueba-cuenta:{account.id}:{int(datetime.now(UTC).timestamp())}",
+    )
+    await db.commit()
+    await outbound_service.notify_outbound_ready(db)
+    return {"queued": message is not None, "outbound_id": message.id if message else None}

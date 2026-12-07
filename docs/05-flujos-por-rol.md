@@ -14,8 +14,8 @@ Versión 1.4 · 3 de diciembre de 2026 · Pantallas: `03`. Flujos técnicos: `06
 
 1. [Usuario] Explora el plano (3 estados) y abre la ventana flotante de un stand **Disponible**.
 2. [Usuario] Elige por stand: stand con paquete básico, o un paquete (Oro, Platino, Diamante). Cada paquete es individual. Máximo 3 stands.
-3. [Usuario] Presiona «Reservar» y completa el formulario flotante: empresa, correo, rubro, país y WhatsApp.
-4. [Sistema] Valida Turnstile y límite de tasa. En una transacción: busca o crea la empresa, crea contacto y lead, asigna ejecutivo y bloquea los stands; si alguno ya no está disponible, revierte todo y responde 409.
+3. [Usuario] Presiona «Continuar solicitud»; el formulario flotante muestra los stands y paquetes elegidos. Completa empresa, correo, rubro, país y WhatsApp.
+4. [Sistema] Valida Turnstile y límite de tasa. En una transacción: busca o crea la empresa, crea contacto y lead, conserva al ejecutivo propietario si la empresa ya existe o asigna uno por equidad, y bloquea los stands; si alguno ya no está disponible, revierte todo y responde 409.
    Stand → **Bloqueado temporal** (publicado como Reservado). Lead → **Nuevo**.
 5. [Sistema] Muestra código, cuenta regresiva y ejecutivo.
 6. [Usuario] Descarga la constancia y/o escribe al ejecutivo por WhatsApp.
@@ -61,7 +61,7 @@ Versión 1.4 · 3 de diciembre de 2026 · Pantallas: `03`. Flujos técnicos: `06
 
 ### 2.2 Cartera e invitaciones
 
-1. Agrega empresas o importa su Excel (plantilla, mapeo, vista previa, confirmar).
+1. Agrega empresas o importa un CSV (plantilla, vista previa de válidas/duplicadas/con error y confirmar). La interfaz local no procesa `.xlsx` ni permite mapear encabezados.
 2. [Sistema] Normaliza, detecta duplicados (los dudosos van al administrador) y marca «sin contacto» las que no tienen ningún dato.
 3. Invitación según `invitations.mode`:
    - **Automático:** [Sistema] invita por correo (texto plano) a las empresas con correo, sin seguimiento tras las horas de espera.

@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { apiPost, ApiError } from '../lib/api';
+import { apiGet, apiPost, ApiError } from '../lib/api';
 import {
   clearSelection,
   getSelection,
@@ -149,7 +148,7 @@ export default function PublicRequestModal() {
               <label>{text.email}<input name="correo" type="email" required /></label>
               <label>{text.sector}<select name="rubro" required defaultValue=""><option value="" disabled>Seleccione un rubro</option>{rubros.map((rubro) => <option key={rubro}>{rubro}</option>)}<option>Otro</option></select></label>
               <label>{text.country}<select name="pais" required defaultValue="Bolivia"><option>Bolivia</option><option>Perú</option><option>Brasil</option><option>Argentina</option><option>Otro</option></select></label>
-              <label>{text.whatsapp}<input name="whatsapp" type="tel" placeholder="+591…" required /></label>
+              <label>{text.whatsapp}<input name="whatsapp" type="tel" inputMode="tel" pattern="^\+[1-9][0-9]{7,14}$" maxLength={16} placeholder="+591…" aria-describedby="request-whatsapp-help" required /><small id="request-whatsapp-help">Usa +, el código de país y el número, por ejemplo +591…</small></label>
               <label className="request-honeypot" aria-hidden="true">Sitio web<input name="web" tabIndex={-1} autoComplete="off" /></label>
               {import.meta.env.PUBLIC_PRIVACY_URL && <p><a href={import.meta.env.PUBLIC_PRIVACY_URL}>{text.privacy}</a></p>}
               {import.meta.env.PUBLIC_TURNSTILE_SITE_KEY && <div id="turnstile-widget" />}

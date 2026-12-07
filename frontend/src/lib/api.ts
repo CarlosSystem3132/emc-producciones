@@ -10,6 +10,7 @@
  */
 
 import { translateProblem, type ProblemTranslation } from './errors';
+import type { TokenResponse, UserOut } from './types';
 
 const API_BASE = (import.meta.env.PUBLIC_API_URL ?? '').replace(/\/+$/, '');
 
@@ -64,10 +65,22 @@ export interface RequestOptions {
 
 let accessToken: string | null = null;
 let refreshInFlight: Promise<string | null> | null = null;
+let sessionRestoreInFlight: Promise<TokenResponse | null> | null = null;
+const ACCESS_TOKEN_STORAGE_KEY = 'emc_panel_access_token';
+
+function storedAccessToken(): string | null {
+  try { return typeof window === 'undefined' ? null : window.sessionStorage.getItem(ACCESS_TOKEN_STORAGE_KEY); }
+  catch { return null; }
+}
 
 /** Guarda/limpia el token de acceso en memoria del módulo. */
 export function setAccessToken(token: string | null): void {
   accessToken = token;
+  try {
+    if (typeof window === 'undefined') return;
+    if (token) window.sessionStorage.setItem(ACCESS_TOKEN_STORAGE_KEY, token);
+    else window.sessionStorage.removeItem(ACCESS_TOKEN_STORAGE_KEY);
+  } catch { /* El panel sigue funcionando si el navegador deshabilita sessionStorage. */ }
 }
 
 export function getAccessToken(): string | null {
@@ -202,6 +215,41 @@ export const apiPut = <T,>(path: string, body?: unknown, options?: RequestOption
   apiFetch<T>(path, { ...options, method: 'PUT', body });
 export const apiDelete = <T,>(path: string, options?: RequestOptions): Promise<T> =>
   apiFetch<T>(path, { ...options, method: 'DELETE' });
+
+/** Restaura la sesión una sola vez incluso si React remonta el panel durante el arranque. */
+export function restoreSession(): Promise<TokenResponse | null> {
+  if (sessionRestoreInFlight) return sessionRestoreInFlight;
+  const fallbackToken = storedAccessToken();
+  sessionRestoreInFlight = (async () => {
+    try {
+      const session = await apiPost<TokenResponse>('/v1/auth/refresh');
+      setAccessToken(session.access_token);
+      return session;
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 401) throw error;
+      if (error.code !== 'missing_refresh_token') {
+        setAccessToken(null);
+        return null;
+      }
+      if (!fallbackToken) {
+        setAccessToken(null);
+        return null;
+      }
+      setAccessToken(fallbackToken);
+      try {
+        const user = await apiGet<UserOut>('/v1/auth/me', { auth: true });
+        return { access_token: fallbackToken, expires_in: 0, user };
+      } catch (fallbackError) {
+        if (fallbackError instanceof ApiError && fallbackError.status === 401) {
+          setAccessToken(null);
+          return null;
+        }
+        throw fallbackError;
+      }
+    }
+  })().finally(() => { sessionRestoreInFlight = null; });
+  return sessionRestoreInFlight;
+}
 
 /** Página de listas con cursor (`docs/04` §6). */
 export interface Page<T> {

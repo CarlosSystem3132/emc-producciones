@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.modules.companies.models import Company, Contact, Rubro
 
@@ -53,6 +53,14 @@ class BulkReassign(BaseModel):
     executive_id: int
 
 
+class CompanyInvite(BaseModel):
+    """«Invitar» sobre una selección (`docs/03` §3.8, `docs/06` AF-04 modo manual)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    company_ids: list[int] = Field(min_length=1, max_length=200)
+
+
 def contact_out(contact: Contact) -> dict[str, Any]:
     return {
         "id": contact.id,
@@ -85,6 +93,7 @@ def company_out(company: Company, seguimiento: str | None = None) -> dict[str, A
         "do_not_contact": company.do_not_contact,
         "status": company.status,
         "invited_at": company.invited_at,
+        "created_at": company.created_at,
         "created_by": company.created_by,
         "seguimiento": seguimiento,
     }

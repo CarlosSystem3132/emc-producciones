@@ -16,6 +16,7 @@ from tests.conftest import (
     ADMIN_PASSWORD,
     EXEC_EMAIL,
     EXEC_PASSWORD,
+    auth_headers,
     login,
     make_refresh_for,
 )
@@ -47,6 +48,51 @@ async def test_login_por_rol_ejecutivo(
     response = await login(client, EXEC_EMAIL, EXEC_PASSWORD)
     assert response.status_code == 200
     assert response.json()["user"]["role"] == "ejecutivo"
+
+
+async def test_solo_admin_administra_cuentas_de_ejecutivos(
+    client: httpx.AsyncClient, seed_users: dict[str, int]
+) -> None:
+    executive_headers = await auth_headers(client, EXEC_EMAIL, EXEC_PASSWORD)
+    admin_headers = await auth_headers(client, ADMIN_EMAIL, ADMIN_PASSWORD)
+    payload = {
+        "full_name": "Ejecutiva Nueva",
+        "email": "nueva.ejecutiva@emc.com",
+        "role": "ejecutivo",
+        "password": "ClaveInicial123",
+    }
+    denied_create = await client.post("/v1/admin/users", json=payload, headers=executive_headers)
+    assert denied_create.status_code == 403
+
+    created = await client.post("/v1/admin/users", json=payload, headers=admin_headers)
+    assert created.status_code == 201, created.text
+    executive_id = created.json()["id"]
+    assert created.json()["role"] == "ejecutivo"
+
+    denied_edit = await client.patch(
+        f"/v1/admin/users/{executive_id}",
+        json={"full_name": "No autorizado"},
+        headers=executive_headers,
+    )
+    denied_block = await client.post(
+        f"/v1/admin/users/{executive_id}/block", headers=executive_headers
+    )
+    assert denied_edit.status_code == 403
+    assert denied_block.status_code == 403
+
+    edited = await client.patch(
+        f"/v1/admin/users/{executive_id}",
+        json={"full_name": "Ejecutiva Actualizada", "email": "actualizada@emc.com"},
+        headers=admin_headers,
+    )
+    assert edited.status_code == 200
+    assert edited.json()["full_name"] == "Ejecutiva Actualizada"
+    blocked = await client.post(f"/v1/admin/users/{executive_id}/block", headers=admin_headers)
+    assert blocked.status_code == 200
+    assert blocked.json()["status"] == "bloqueado"
+    unblocked = await client.post(f"/v1/admin/users/{executive_id}/unblock", headers=admin_headers)
+    assert unblocked.status_code == 200
+    assert unblocked.json()["status"] == "activo"
 
 
 async def test_login_password_incorrecta(

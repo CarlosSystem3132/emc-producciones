@@ -24,6 +24,8 @@ from app.modules.audit.router import admin_router as audit_admin
 from app.modules.auth.router import router as auth_routes
 from app.modules.companies.router import admin_router as companies_admin
 from app.modules.companies.router import exec_router as companies_exec
+from app.modules.documents.router import admin_router as documents_admin
+from app.modules.documents.router import exec_router as documents_exec
 from app.modules.duplicates.router import admin_router as duplicates_admin
 from app.modules.imports.router import admin_router as imports_admin
 from app.modules.imports.router import exec_router as imports_exec
@@ -42,6 +44,7 @@ from app.modules.stands.router import admin_router as stands_admin
 from app.modules.stands.router import exec_router as stands_exec
 from app.modules.stands.router import public_router as stands_public
 from app.modules.templates.router import admin_router as templates_admin
+from app.modules.templates.router import exec_router as templates_exec
 from app.modules.users.router import admin_router as users_admin
 from app.modules.users.router import exec_router as users_exec
 
@@ -66,6 +69,7 @@ ADMIN_ROUTERS = (
     audit_admin,
     outbound_admin,
     templates_admin,
+    documents_admin,
 )
 
 EXEC_ROUTERS = (
@@ -75,6 +79,8 @@ EXEC_ROUTERS = (
     imports_exec,
     leads_exec,
     reservations_exec,
+    templates_exec,
+    documents_exec,
 )
 
 

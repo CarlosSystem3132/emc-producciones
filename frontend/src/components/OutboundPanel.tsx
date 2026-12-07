@@ -1,0 +1,315 @@
+/**
+ * Envíos (solo administrador, `docs/03` §3.8): cola, lista de exclusión, cuentas
+ * de envío e invitaciones. El correo sale solo por n8n desde el correo de EMC
+ * (`AGENTS.md` regla 4): aquí se observa y se administra la cola.
+ */
+
+import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { apiDelete, apiGet, apiPost, apiPut, ApiError, fetchAllPages } from '../lib/api';
+import type { OutboundMessageOut, SenderAccountOut, SuppressionItem } from '../lib/types';
+
+type OutboundTab = 'cola' | 'exclusion' | 'cuentas' | 'invitaciones';
+
+const STATUS_LABELS: Record<string, string> = {
+  en_cola: 'En cola',
+  enviando: 'Enviando',
+  enviado: 'Enviado',
+  fallido: 'Fallido',
+  cancelado: 'Cancelado',
+  omitido: 'Omitido',
+};
+
+interface SettingsValue {
+  key: string;
+  value: unknown;
+}
+
+export default function OutboundPanel() {
+  const [tab, setTab] = useState<OutboundTab>('cola');
+  const [messages, setMessages] = useState<OutboundMessageOut[]>([]);
+  const [suppression, setSuppression] = useState<SuppressionItem[]>([]);
+  const [accounts, setAccounts] = useState<SenderAccountOut[]>([]);
+  const [mode, setMode] = useState<string>('manual');
+  const [waitHours, setWaitHours] = useState<number>(24);
+  const [sending, setSending] = useState<{ batch: number[]; interval_minutes: number[]; window: string }>({
+    batch: [8, 12],
+    interval_minutes: [20, 40],
+    window: '08:30-18:00',
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function load() {
+    const [messageRows, suppressionRows, accountRows, modeSetting, waitSetting, sendingSetting] =
+      await Promise.all([
+        fetchAllPages<OutboundMessageOut>('/v1/admin/outbound', { auth: true }),
+        fetchAllPages<SuppressionItem>('/v1/admin/suppression', { auth: true }),
+        fetchAllPages<SenderAccountOut>('/v1/admin/sender-accounts', { auth: true }),
+        apiGet<SettingsValue>('/v1/admin/settings/invitations.mode', { auth: true }),
+        apiGet<SettingsValue>('/v1/admin/settings/invitations.wait_hours', { auth: true }),
+        apiGet<SettingsValue>('/v1/admin/settings/invitations.sending', { auth: true }),
+      ]);
+    setMessages(messageRows);
+    setSuppression(suppressionRows);
+    setAccounts(accountRows);
+    setMode(String(modeSetting.value ?? 'manual'));
+    setWaitHours(Number(waitSetting.value ?? 24));
+    if (sendingSetting.value && typeof sendingSetting.value === 'object') {
+      setSending((current) => ({ ...current, ...(sendingSetting.value as object) }));
+    }
+  }
+
+  useEffect(() => {
+    load().catch(() => setError('No se pudieron cargar los envíos.'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function run(action: () => Promise<void>, failure: string) {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await action();
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.translation.message : failure);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function cancelMessage(id: number) {
+    if (!window.confirm('¿Cancelar este envío?')) return;
+    await run(async () => {
+      await apiPost(`/v1/admin/outbound/${id}/cancel`, undefined, { auth: true });
+      await load();
+      setNotice('Envío cancelado.');
+    }, 'No se pudo cancelar el envío.');
+  }
+
+  async function addSuppression(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    await run(async () => {
+      await apiPost(
+        '/v1/admin/suppression',
+        {
+          kind: String(form.get('kind') ?? 'email'),
+          value: String(form.get('value') ?? '').trim(),
+          reason: String(form.get('reason') ?? '').trim() || null,
+        },
+        { auth: true },
+      );
+      event.currentTarget.reset();
+      await load();
+      setNotice('Registro agregado a la lista de exclusión.');
+    }, 'No se pudo agregar a la lista de exclusión.');
+  }
+
+  async function removeSuppression(item: SuppressionItem) {
+    if (!window.confirm(`¿Quitar ${item.value} de la lista de exclusión?`)) return;
+    await run(async () => {
+      await apiDelete(`/v1/admin/suppression/${item.id}`, { auth: true });
+      await load();
+      setNotice('Registro retirado de la lista de exclusión.');
+    }, 'No se pudo retirar el registro.');
+  }
+
+  async function saveCap(account: SenderAccountOut, event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const raw = String(form.get('daily_cap') ?? '').trim();
+    await run(async () => {
+      await apiPut(
+        `/v1/admin/sender-accounts/${account.id}`,
+        { daily_cap: raw === '' ? null : Number(raw) },
+        { auth: true },
+      );
+      await load();
+      setNotice('Tope diario actualizado.');
+    }, 'No se pudo actualizar el tope diario.');
+  }
+
+  async function testAccount(account: SenderAccountOut) {
+    await run(async () => {
+      await apiPost(`/v1/admin/sender-accounts/${account.id}/test`, undefined, { auth: true });
+      await load();
+      setNotice('Correo de prueba en cola: sale con el próximo despacho.');
+    }, 'No se pudo encolar el correo de prueba.');
+  }
+
+  async function saveInvitations(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await run(async () => {
+      await apiPut('/v1/admin/settings/invitations.mode', { value: mode }, { auth: true });
+      await apiPut('/v1/admin/settings/invitations.wait_hours', { value: waitHours }, { auth: true });
+      await apiPut('/v1/admin/settings/invitations.sending', { value: sending }, { auth: true });
+      setNotice('Configuración de invitaciones guardada.');
+    }, 'No se pudo guardar la configuración de invitaciones.');
+  }
+
+  return (
+    <section>
+      <h1>Envíos</h1>
+      {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      <nav className="panel-tabs" aria-label="Secciones de envíos">
+        {(['cola', 'exclusion', 'cuentas', 'invitaciones'] as OutboundTab[]).map((item) => (
+          <button key={item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>
+            {item === 'cola' ? 'Cola' : item === 'exclusion' ? 'Exclusión' : item === 'cuentas' ? 'Cuentas de envío' : 'Invitaciones'}
+          </button>
+        ))}
+      </nav>
+
+      {tab === 'cola' && (
+        <div className="panel-list">
+          {messages.map((message) => (
+            <div key={message.id} className="panel-list-row">
+              <strong>{message.subject}</strong>
+              <span>
+                {message.to_address} · {STATUS_LABELS[message.status] ?? message.status} ·{' '}
+                {message.kind} · intentos {message.attempts}
+              </span>
+              <small>
+                {message.sent_at
+                  ? `Enviado ${new Date(message.sent_at).toLocaleString('es-BO')}`
+                  : message.scheduled_at
+                    ? `Programado ${new Date(message.scheduled_at).toLocaleString('es-BO')}`
+                    : 'Sin fecha'}
+                {message.error ? ` · ${message.error}` : ''}
+              </small>
+              {message.status === 'en_cola' && (
+                <button className="btn btn-secondary" disabled={busy} onClick={() => cancelMessage(message.id)}>
+                  Cancelar envío
+                </button>
+              )}
+            </div>
+          ))}
+          {messages.length === 0 && <p>No hay mensajes en la cola.</p>}
+        </div>
+      )}
+
+      {tab === 'exclusion' && (
+        <>
+          <form className="panel-edit-form" onSubmit={addSuppression}>
+            <h3>Agregar a la lista de exclusión</h3>
+            <label>
+              Tipo
+              <select name="kind" defaultValue="email">
+                <option value="email">Correo</option>
+                <option value="dominio">Dominio</option>
+                <option value="telefono">Teléfono</option>
+              </select>
+            </label>
+            <label>
+              Valor
+              <input name="value" required maxLength={254} placeholder="ventas@empresa.com" />
+            </label>
+            <label>
+              Motivo
+              <input name="reason" maxLength={500} />
+            </label>
+            <button className="btn btn-primary" disabled={busy}>Agregar</button>
+          </form>
+          <div className="panel-list">
+            {suppression.map((item) => (
+              <div key={item.id} className="panel-list-row">
+                <strong>{item.value}</strong>
+                <span>{item.kind}{item.reason ? ` · ${item.reason}` : ''}</span>
+                <button className="btn btn-secondary" disabled={busy} onClick={() => removeSuppression(item)}>
+                  Quitar
+                </button>
+              </div>
+            ))}
+            {suppression.length === 0 && <p>La lista de exclusión está vacía.</p>}
+          </div>
+        </>
+      )}
+
+      {tab === 'cuentas' && (
+        <div className="panel-list">
+          {accounts.map((account) => (
+            <div key={account.id} className="panel-list-row">
+              <strong>{account.email}</strong>
+              <span>Estado: {account.status}</span>
+              <form className="panel-inline-form" onSubmit={(event) => saveCap(account, event)}>
+                <label>
+                  Tope diario
+                  <input name="daily_cap" type="number" min={0} defaultValue={account.daily_cap ?? ''} />
+                </label>
+                <button className="btn btn-secondary" disabled={busy}>Guardar</button>
+              </form>
+              <button className="btn btn-primary" disabled={busy} onClick={() => testAccount(account)}>
+                Enviar correo de prueba
+              </button>
+            </div>
+          ))}
+          {accounts.length === 0 && <p>No hay cuentas de envío configuradas.</p>}
+        </div>
+      )}
+
+      {tab === 'invitaciones' && (
+        <form className="panel-edit-form" onSubmit={saveInvitations}>
+          <p className="panel-hint">
+            Las invitaciones usan la plantilla publicada «Invitación» y respetan lote, intervalo,
+            ventana, tope diario y lista de exclusión. El envío sale por n8n.
+          </p>
+          <label>
+            Modo
+            <select value={mode} onChange={(event) => setMode(event.target.value)}>
+              <option value="manual">Manual</option>
+              <option value="automatico">Automático</option>
+            </select>
+          </label>
+          <label>
+            Horas de espera (modo automático)
+            <input
+              type="number"
+              min={0}
+              value={waitHours}
+              onChange={(event) => setWaitHours(Number(event.target.value))}
+            />
+          </label>
+          <label>
+            Lote (mínimo–máximo)
+            <input
+              type="text"
+              value={`${sending.batch[0] ?? 8}–${sending.batch[1] ?? 12}`}
+              onChange={(event) => {
+                const [low, high] = event.target.value.split(/[–-]/).map((item) => Number(item.trim()));
+                setSending((current) => ({
+                  ...current,
+                  batch: [Number.isFinite(low) ? low : 8, Number.isFinite(high) ? high : 12],
+                }));
+              }}
+            />
+          </label>
+          <label>
+            Intervalo entre envíos (minutos)
+            <input
+              type="text"
+              value={`${sending.interval_minutes[0] ?? 20}–${sending.interval_minutes[1] ?? 40}`}
+              onChange={(event) => {
+                const [low, high] = event.target.value.split(/[–-]/).map((item) => Number(item.trim()));
+                setSending((current) => ({
+                  ...current,
+                  interval_minutes: [Number.isFinite(low) ? low : 20, Number.isFinite(high) ? high : 40],
+                }));
+              }}
+            />
+          </label>
+          <label>
+            Ventana de envío
+            <input
+              type="text"
+              value={sending.window}
+              onChange={(event) => setSending((current) => ({ ...current, window: event.target.value }))}
+            />
+          </label>
+          <button className="btn btn-primary" disabled={busy}>Guardar configuración</button>
+        </form>
+      )}
+    </section>
+  );
+}

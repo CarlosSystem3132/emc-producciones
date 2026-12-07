@@ -43,7 +43,7 @@ Una fase a la vez; no se adelanta alcance de otra.
 |---|---|---|
 | 0. Fundamentos | FastAPI, `render.yaml`, Neon, n8n en Northflank, esquema inicial, autenticación y roles | Login por rol; migraciones; `/v1/internal/*` rechaza sin clave |
 | 1. Núcleo comercial | Migración de ajuste (`04`); usuarios y ejecutivos, ajustes, zonas, **administración de stands y paquetes**, regla de precio, máquina de estados con bloqueo atómico y servicio de liberación, venta directa, empresas y contactos, seguimiento por etapas, importación con duplicados, asignación equitativa, auditoría | 10 intentos simultáneos sobre un stand dan 1 éxito; permisos entre ejecutivos; 5 empresas importadas |
-| 2. Sitio y panel del ejecutivo | Sitio y paneles conectados a la API; empresas, oportunidades, actividades, inventario, paquetes, ejecutivos y reservas; tres workflows activos | 🟡 Implementación local ejecutable; correo probado en Mailpit. Falta probar con stand y ejecutivo asignado; falta SMTP real y despliegue |
+| 2. Sitio y panel del ejecutivo | Sitio conectado a la API (plano de 3 estados, paquetes, formulario flotante corto), constancia PDF, WhatsApp; panel del ejecutivo y del administrador con plano interactivo y ventanas flotantes; workflows `dispatch_outbound`, `tick`, `error_notify`  | 🟡 Implementación local ejecutable; correo probado en Mailpit. Falta probar con stand y ejecutivo asignado; falta SMTP real y despliegue |
 | 3. Documentos e invitaciones | Plantillas EXPOINCO (publicar = aprobar), asistente «Nuevo documento» (precio, descuento, PDF, envío automático por correo), invitaciones automáticas o manuales, lista de exclusión, N1, panel Envíos | Invitación a las 5 empresas sin incidentes; un ejecutivo envía un documento de una plantilla publicada |
 | 4. Chat | Preguntas frecuentes, agente de IA (router de 3 proveedores), panel Chat y FAQ | Evaluación revisada por el administrador; degradación sin IA verificada |
 | 5. Reportes y endurecimiento | Dashboards, reportes CSV, workflow `daily`, seguridad, carga, restauración de respaldo, paso a LLM de pago | Lista de seguridad cerrada; carga objetivo sostenida |
@@ -63,6 +63,7 @@ Una fase a la vez; no se adelanta alcance de otra.
 | 0. Fundamentos | ⚠️ Implementación local; despliegue no verificado | `tests/test_auth.py`, `tests/test_health.py`, `tests/test_internal.py`; faltan evidencias de Neon, Render y n8n desplegados |
 | 1. Núcleo comercial | ✅ Implementada local; aceptación de negocio pendiente | Suite completa PostgreSQL: 77 pruebas aprobadas el 6 de diciembre de 2026; carga de prueba no equivale a aceptación del dueño |
 | 2. Sitio y panel del ejecutivo | 🟡 Implementación local; aceptación pendiente | Sitio conectado (stands, paquetes, rubros y solicitud), constancia PDF firmada, `/panel/` con login por rol mediante correo y contraseña, sin cambio obligatorio al primer ingreso; paneles y tres workflows locales. |
+| 3. Documentos e invitaciones | 🟡 Implementación local; aceptación pendiente | `tests/test_fase3_documentos.py` y `tests/test_fase3_invitaciones.py` (criterios AF-05 y AF-04, N1 con plantilla publicada y vista previa PDF); suite completa de 117 pruebas en verde. Falta la prueba con las 5 empresas del dueño, SMTP real y despliegue |
 
 **Última ejecución registrada (5 de diciembre de 2026, antes de las pruebas
 nuevas de Fase 2):** suite completa en verde sobre PostgreSQL 16 (70 pruebas,
@@ -146,8 +147,8 @@ Se levantó Docker Compose local con `db`, `api`, `n8n`, `mailpit` y `test-db`.
 Las migraciones `0001`–`0005` se aplicaron al iniciar la API. La semilla local
 creó las 52 posiciones oficiales del plano y los tres paquetes, además de un
 administrador y cuatro ejecutivos de prueba. Es idempotente y no reemplaza
-cambios existentes; las cuentas locales requieren cambiar su contraseña al
-primer acceso. El catálogo se puede editar desde el panel: stands (incluida su
+cambios existentes; las contraseñas iniciales sirven desde el primer ingreso y
+no se exige un cambio obligatorio. El catálogo se puede editar desde el panel: stands (incluida su
 ubicación del plano) y paquetes. Cada paquete se aplica a un stand individual
 de 9 m², según la decisión del dueño.
 
@@ -184,3 +185,135 @@ Acceso del panel local: `admin123@emc.com`. La contraseña inicial solicitada se
 guardó fuera de Git en `.local-seed.env`; funciona como contraseña de acceso y no
 se fuerza un cambio al primer ingreso.
 No se registra el valor de la contraseña en este documento.
+
+## 8. Avance de Fase 3 (7 de diciembre de 2026)
+
+Se completa la implementación local de **Documentos e invitaciones** sobre lo ya
+entregado en la «parte 1» (plantillas con publicar = aprobar, lista de exclusión y
+topes de envío).
+
+**Asistente «Nuevo documento» (`docs/06` AF-05).** `POST /v1/admin/documents` y
+`POST /v1/exec/documents` generan un documento desde una plantilla **publicada**:
+empresa y contacto (paso 1), plantilla (paso 2), bloques editados y líneas de stands
+con paquete opcional, precio y descuento (paso 3) y render que exige una sola hoja
+(paso 4). El ejecutivo solo trabaja con su cartera (`core/scope.py`) y su descuento
+queda limitado por `discount.exec_max_pct`; el paquete reemplaza el precio del stand
+(`docs/04` §1.8). Las reglas de bloques son las de `docs/07` §6: `block_locked`,
+`block_unknown`, sintaxis `{% %}` rechazada, variables fuera de la lista blanca
+rechazadas, cláusulas de contrato vacías → `template_incomplete` y desborde de hoja →
+`document_overflow`. «Descargar PDF» renderiza bajo demanda; «Enviar por correo»
+valida correo y lista de exclusión, deja un mensaje `documento` en `outbound_messages`
+y avisa a n8n (`outbound-ready`); «Anular» (solo administrador) cancela los envíos
+pendientes. Con el envío exitoso el documento pasa a `enviado` (auditoría
+`documento_enviado`) y una propuesta lleva su lead a «Propuesta enviada».
+
+**Plantillas para ejecutivos.** `GET /v1/exec/templates` devuelve solo las
+publicadas con su versión vigente (cuerpo por bloques editable en el asistente) y
+`POST /templates/{id}/preview` (admin y ejecutivo) renderiza con datos de ejemplo.
+
+**Invitaciones (`docs/06` AF-04).** Manual: `POST /companies/invite` (admin y
+ejecutivo, este solo de su cartera) encola las empresas elegibles y explica los
+motivos de las omitidas (`sin_correo`, `excluida`, `ya_invitada`, `con_oportunidad`,
+`con_actividad`, `no_contactar`, `no_elegible`, `fuera_de_cartera`). Automático: en
+`tick`, con `invitations.mode = automatico`, las empresas con más de
+`invitations.wait_hours` desde su registro se encolan respetando lote e intervalo de
+`invitations.sending`. La plantilla `invitacion` publicada (texto plano) se renderiza
+con las variables permitidas y siempre lleva la frase de baja; la clave es
+`invitacion:{empresa}` (una sola invitación). Con el envío exitoso
+`companies.invited_at` informa el seguimiento «invitada».
+
+**N1 (`docs/06` AF-02).** El correo de liberación de bloqueo usa la plantilla
+`nutricion` publicada renderizada con sus variables (`stand.codigo`, `saludo`,
+`sitio.url`, `ejecutivo.*`); se encola una sola vez por bloqueo y solo si el contacto
+tiene correo y no está en exclusión.
+
+**Panel Envíos (`docs/03` §3.8).** Cola (`GET /outbound` con filtros y
+«Cancelar envío»), exclusión, cuentas de envío (tope diario y «Enviar correo de
+prueba») e invitaciones (modo, horas de espera, lote, intervalo y ventana). El panel
+de documentos y el asistente están en ambos roles (`docs/03` §4.6).
+
+**Cambios de modelo (migraciones 0007 y 0008).** `companies.created_at` y
+`documents.created_at` (las horas de espera de AF-04 y la fecha del listado de
+documentos los necesitaban; `docs/04` §1.3 y §1.4 actualizados) y
+`sender_accounts.daily_cap` ahora admite `NULL` = sin tope diario (era la semántica
+documentada en `docs/03` §3.8 y el modelo la soportaba, pero la columna no).
+
+**Decisiones de esta entrega** (por confirmar con el dueño si cambian el criterio):
+
+1. El PDF se genera bajo demanda: sin R2 configurado (`docs/08`) no se guarda archivo;
+   el `data_snapshot` conserva los datos usados. La subida a R2 queda para el despliegue.
+2. El correo de un documento lleva el asunto del campo «Asunto» de la plantilla o, si
+   está vacío, «{tipo} {código} — {evento}»; el cuerpo es solo la línea de envío del
+   documento y la firma de la organización, sin textos comerciales inventados.
+3. La «opción de compra por stand» de `docs/03` §3.7.1 se implementa como el paquete
+   opcional por stand (una línea = un stand + paquete opcional), igual que en «Registrar
+   venta» (§4.3) y `lead_items`.
+4. `document.page` (`letter`|`A4`, por defecto `letter`) entra en Configuración para
+   que `pagina` de `docs/07` §5 tenga origen; se agregó a `docs/04` §1.1.
+5. En `templates/layouts/expoinco/invitacion.html.j2` los textos fijos quedan como
+   valores por defecto de los bloques de `docs/03` §5.7 (el diseño no cambia: sin
+   bloques se ve exactamente igual que antes).
+
+**Verificación.** Suite PostgreSQL 16 completa en verde (**116 pruebas**, incluye
+`tests/test_fase3_documentos.py` y `tests/test_fase3_invitaciones.py` con los
+criterios AF-05 y AF-04, y N1 con plantilla publicada). `npm run build` correcto,
+`ruff check app tests` sin observaciones y `python -m compileall` correcto. El layout
+`invitacion.html.j2` se verificó renderizando con y sin bloques editados: una hoja en
+Carta y A4 en ambos casos (la comprobación completa de `design/render_test.py` exige
+PyMuPDF, solo usado por esa herramienta de muestras).
+Pendiente de la fase: prueba con las 5 empresas del dueño, SMTP real, y la revisión
+de las decisiones anteriores.
+
+## 9. Revisión previa a Fase 3 y avance del panel (7 de diciembre de 2026)
+
+Al contrastar `frontend/src/components/PanelApp.tsx` y `docs/03`/`docs/05`, se
+detectaron brechas de interfaz que el código de API ya cubría parcialmente. Se
+incorporó una pestaña Importar con plantilla CSV, límite de 5 MB, vista previa
+de filas válidas/duplicadas/con error, descarga de filas erróneas y confirmación
+con asignación equitativa o a un ejecutivo. La cartera también puede exportarse
+a CSV. Se actualizó el alcance documentado para distinguir estas funciones de
+las pendientes.
+
+Fase 2 **sigue incompleta**: faltan `.xlsx` y mapeo de columnas, vista tablero y
+filtros avanzados de empresas, acción masiva «No contactar», crear empresa desde
+la venta directa, dashboard/alertas completos, reportes, foto de perfil,
+formularios completos de alta de stands/paquetes; la
+venta directa y venta de reserva no adjuntan comprobante ni contrato (requiere
+R2). El trabajo de esta entrega no cierra la fase.
+
+La verificación de Fase 3 descubrió que el contexto Docker previo excluía
+`templates/layouts/expoinco`, lo que provocaba `TemplateNotFound` al generar PDF.
+Se cambió el build a contexto raíz en Docker Compose y Render y se configuró la
+ruta `TEMPLATES_DIR`. También se añadió la migración 0007 para incluir `created_at`
+en empresas/documentos y alinear nulabilidad de `organization_settings.value` y
+`sender_accounts.daily_cap`, ausencias detectadas por Alembic. El panel ahora
+incluye gestión de plantillas (crear borrador, versionar contenido, previsualizar
+PDF y publicar/aprobar); la API impide publicar contratos sin cláusulas completas.
+La vista previa de plantillas devuelve el MIME y bytes correspondientes (PDF o
+JSON de correo), comprobado con una prueba HTTP que verifica `%PDF-`.
+
+**Verificación del 7 de diciembre:** `npm run build` correcto; `python -m
+compileall -q app tests scripts alembic` correcto; `alembic check` informa «No new
+upgrade operations detected»; suite PostgreSQL sobre base aislada nueva, con
+migraciones aplicadas y layouts incluidos, **117 pruebas aprobadas**. Docker
+Compose y Render usan ahora el mismo contexto de build. Continúan pendientes las
+funciones de Fase 2 listadas arriba y la aceptación SMTP/negocio/producción de
+Fase 3.
+
+## 10. Corrección de acceso y formulario público (7 de diciembre de 2026)
+
+El panel muestra un único acceso por correo y contraseña y obtiene el rol de la
+sesión; no solicita una selección de tipo de usuario. El arranque espera la
+restauración de sesión antes de mostrar login. `restoreSession()` deduplica las
+solicitudes durante remontajes de React para no rotar dos veces la cookie; los
+fallos de red ofrecen reintento, y solo una sesión inválida lleva al login. La
+cookie de refresco configura `SameSite`; Render usa `None` con `Secure`.
+
+En Ejecutivos, solo administrador dispone de crear cuenta (incluida contraseña
+inicial), editar nombre/correo/perfil, bloquear/desbloquear/desactivar y mostrar
+una vez la contraseña restablecida. El ejecutivo ingresa con el correo y clave
+que el administrador le entrega. El formulario público de solicitud ya estaba
+implementado y montado en la página, pero no tenía un acceso directo en el
+encabezado: se añadió «Solicitar información» para escritorio y móvil, además
+de validación E.164 visible para WhatsApp. El plano y el botón flotante conservan
+sus accesos al mismo formulario.

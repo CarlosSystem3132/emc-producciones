@@ -42,13 +42,13 @@ Versión 1.4 · 3 de diciembre de 2026 · Flujos: `05`. Datos y API: `04`. Plant
 | Opción de compra (por stand) | «Stand con paquete básico» o uno de los paquetes (Oro, Platino, Diamante) aplicables al tipo. Cada paquete es individual: no exige más stands. El paquete incluye el stand y reemplaza su precio |
 | Bandeja de selección | Stands elegidos con su opción y total referencial (sin sumar paquete y stand) |
 | Sección de paquetes | Existente; precio y beneficios desde la API |
-| «Reservar» | Abre el formulario flotante |
+| «Continuar solicitud» | Abre el formulario flotante con stands y paquetes elegidos; la API registra la empresa y asigna un ejecutivo al enviarlo |
 
 Si un stand cambia de estado mientras se mira, el plano se actualiza y, si estaba seleccionado, avisa «Este stand ya no está disponible» y lo quita.
 
 ### 1.2 Formulario flotante (único, corto)
 
-Se abre desde «Reservar», desde el botón flotante de WhatsApp y desde el chat. Solo pide:
+Se abre desde «Continuar solicitud», desde «Solicitar información» en el encabezado (escritorio/móvil), desde el botón flotante de WhatsApp y desde el chat. Mantiene el detalle de stands y paquetes elegidos. Solo pide:
 
 | Campo | Validación |
 |---|---|
@@ -74,9 +74,9 @@ Burbuja que abre y minimiza; bienvenida (asistente virtual); caja de texto (máx
 
 ## 2. Acceso (todos los roles)
 
-Iniciar sesión con correo y contraseña («Ingresar»; 5 intentos fallidos bloquean 15 min) · Recuperar contraseña (mensaje neutro) · Restablecer contraseña. El primer ingreso abre directamente el panel; no se exige un cambio de contraseña.
+Un único formulario solicita correo y contraseña; la API determina el rol y abre el panel correspondiente, sin selector ni segunda pantalla de acceso. El administrador entrega las credenciales del ejecutivo. La sesión se restaura al recargar mediante cookie httpOnly de refresco; el token de acceso de la pestaña permite recuperar el panel durante su vigencia si el navegador no reenvía la cookie. Cinco intentos fallidos bloquean 15 min · Recuperar contraseña (mensaje neutro) · Restablecer contraseña. El primer ingreso abre directamente el panel; no se exige un cambio de contraseña.
 
-Estructura común de paneles: barra superior (logo, búsqueda global por empresa, contacto o código, campana de notificaciones, menú de usuario), menú lateral colapsable.
+Estructura común de paneles: barra superior (logo, búsqueda global por empresa, contacto o código, campana de notificaciones, menú de usuario), menú lateral colapsable con botón hamburguesa en móvil. El contenido principal conserva su ancho y los formularios largos se desplazan dentro de su ventana modal.
 
 ---
 
@@ -105,7 +105,7 @@ Botones: «Nueva empresa», «Importar» (asistente flotante), «Invitar» (sele
 | Envíos | Invitaciones y correos enviados y su estado |
 | Historial | Auditoría |
 
-**Importar** (ventana en 4 pasos): 1 plantilla Excel descargable y carga (`.xlsx` o `.csv`, máx. 5 MB; columnas: empresa, rubro, nombre del contacto, cargo, correo, WhatsApp, teléfono, ciudad, país); 2 mapeo de columnas y «Asignar a» (equitativo, un ejecutivo o sin asignar); 3 vista previa (válidas, con error, posibles duplicados) y «Descargar errores»; 4 resumen. Empresas sin correo, WhatsApp ni teléfono quedan «sin contacto».
+**Importar** (ventana en 4 pasos): 1 plantilla CSV descargable y carga (`.csv`, máx. 5 MB; columnas: empresa, rubro, nombre del contacto, cargo, correo, WhatsApp, teléfono, ciudad, país); 2 «Asignar a» (equitativo o un ejecutivo); 3 vista previa (válidas, con error, posibles duplicados) y «Descargar errores»; 4 confirmar y ver resumen. Empresas sin correo, WhatsApp ni teléfono quedan «sin contacto». La carga `.xlsx` y el mapeo de columnas quedan pendientes; no se deben presentar como disponibles en el panel local.
 
 **Duplicados:** comparación lado a lado con «Vincular al existente», «Mantener como distintas», «Fusionar» (confirma) y «Dejar en revisión».
 
@@ -150,7 +150,7 @@ Lista: nombre, tipo, versión, predeterminada, estado. Tipos: constancia, invita
 |---|---|
 | «Nueva plantilla» / «Duplicar» / «Archivar» | Gestión (layout `membrete` o `invitacion` para PDF; `07` §6) |
 | «Editar contenido» | Editor por bloques: nombre*, asunto (solo correo), cuerpo*; «Insertar variable» (`07` §5); validador; vista previa que avisa si no cabe en una hoja; en contratos, interruptor «Bloqueado» por cláusula |
-| «Vista previa» | Con datos de ejemplo |
+| «Vista previa» | PDF EXPOINCO con datos de ejemplo, colores y layout asignado por tipo (membrete o invitación comercial) |
 | **«Publicar versión»** | **Aprueba la plantilla:** desde ese momento todos los ejecutivos pueden usarla sin pedir aprobación. Un contrato con alguna cláusula vacía no se publica |
 | «Restaurar versión» / «Marcar como predeterminada» | Versión anterior / la usada por defecto |
 
@@ -189,7 +189,7 @@ Una sola ventana flotante. El ejecutivo ve solo empresas de su cartera. Se abre 
 
 ### 3.9 Ejecutivos
 
-Lista: nombre, correo, WhatsApp, estado, oportunidades abiertas, ventas, última conexión. Ventana flotante con formulario y acciones: «Crear», «Editar», «Bloquear/Desbloquear» (marca sus oportunidades para reasignar; confirma), «Desactivar» (confirma), «Restablecer contraseña» (nueva contraseña, visible una vez y utilizable inmediatamente), «Reasignar cartera» (equitativo o elegido), «Ver desempeño».
+Lista: nombre, correo, WhatsApp, estado, oportunidades abiertas, ventas, última conexión. Solo el administrador puede crear y editar cuentas o cambiar su estado. Ventana flotante con formulario y acciones: «Crear» (el administrador define correo y contraseña que entrega al ejecutivo), «Editar», «Bloquear/Desbloquear» (marca sus oportunidades para reasignar; confirma), «Desactivar» (confirma), «Restablecer contraseña» (nueva contraseña, visible una vez y utilizable inmediatamente), «Reasignar cartera» (equitativo o elegido), «Ver desempeño».
 Formulario: nombre*, correo de acceso*, contraseña inicial* (se puede usar inmediatamente), cargo, WhatsApp* (E.164; a él se redirige al cliente), correo público (Reply-To y firma), experiencia, recibe asignaciones*, meta de ventas, estado*.
 
 ### 3.10 Chat y FAQ
@@ -255,17 +255,44 @@ Notificaciones en la campana: nuevo lead asignado, stand bloqueado, bloqueo por 
 ### 4.6 Alcance funcional local del panel implementado
 
 La versión local permite iniciar/cerrar sesión con correo y contraseña y entrar
-directamente al panel; consultar la cartera de empresas y editar sus datos principales; registrar una
-empresa con contacto principal; ver oportunidades y actualizar su etapa;
+directamente al panel; consultar, crear y editar empresas; importar empresas
+desde CSV con plantilla, vista previa, detección de duplicados y confirmación;
+exportar la cartera visible a CSV; ver oportunidades y actualizar su etapa;
 registrar actividades con próxima acción; reservar un stand disponible para una
 oportunidad propia; y consultar, vender o liberar las reservas de la cartera.
 El panel de administrador añade edición del inventario y paquetes, transición
-manual de estado con motivo y consulta del inventario completo. Las operaciones
-siguen las validaciones y permisos de la API.
+manual de estado con motivo, consulta del inventario completo, exportación de
+reservas/ventas y registro de venta directa para una empresa existente. La carga
+La carga `.xlsx`, la vista tablero y filtros avanzados de cartera, la acción
+masiva «No contactar», crear empresa dentro de venta directa, reportes y
+notificaciones aún no están disponibles en la interfaz local. La cartera sí tiene
+filtro por etapa, selección para invitar/reasignar y pestaña de duplicados con
+vincular, mantener distintos, fusionar o dejar en revisión; sigue faltando vista
+tablero, los demás filtros y acción masiva «No contactar». Inicio muestra
+resumen y alertas derivadas de los datos cargados, pero no metas, filtros por
+fecha ni alertas de sistema. El perfil propio permite editar nombre visible,
+cargo, experiencia, correo público y cambiar contraseña; la foto aún no tiene
+carga binaria. La venta directa no permite adjuntar comprobante o contrato hasta
+configurar R2. Las operaciones existentes siguen las validaciones y permisos de
+la API.
 
 La implementación local no incluye aún la carga de comprobantes ni contrato
 firmado en el formulario de venta; esos archivos requieren configurar el
 almacenamiento definido en `docs/08` antes de exponer la acción.
+
+**Fase 3 (documentos y envíos).** El administrador añade «Plantillas» (§3.6), con
+creación de borradores, versionado, previsualización de PDF y publicación/aprobación;
+los contratos con cláusulas vacías no se publican. Ambos paneles añaden la pestaña «Documentos»: lista
+con filtros por tipo y estado, asistente «Nuevo documento» con los cuatro pasos de
+§3.7.1, «Descargar PDF», «Enviar por correo» y «Anular» (solo administrador). El
+panel del administrador añade «Envíos» (§3.8): cola con «Cancelar envío», lista de
+exclusión, cuentas de envío (tope diario y «Enviar correo de prueba») e invitaciones
+(modo, horas de espera, lote, intervalo y ventana). «Invitar» está en la lista de
+empresas (selección) y en la ventana de la empresa. El asistente también se abre
+desde la ventana de una empresa con la empresa ya elegida. El PDF se genera bajo
+demanda: la subida a R2 sigue pendiente de `docs/08`. El asunto y el cuerpo del
+correo de un documento salen del campo «Asunto» de la plantilla o, si está vacío,
+del tipo de documento con su código y el nombre del evento.
 
 ---
 

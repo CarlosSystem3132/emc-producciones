@@ -109,6 +109,7 @@ email-validator==2.4.0
 litellm==1.112.1
 jinja2==3.1.6
 weasyprint==70.0
+segno==1.6.6
 phonenumbers==9.0.44
 boto3==1.44.18
 pytest==9.2.0

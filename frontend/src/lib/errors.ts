@@ -136,6 +136,44 @@ const MESSAGES: Record<string, ProblemTranslation> = {
     message: 'No se pudo conectar con el servidor.',
     action: 'Revisa tu conexión a internet e inténtalo de nuevo.',
   },
+
+  // Documentos y plantillas (docs/03 §3.6-§3.7, docs/07 §6)
+  template_not_published: {
+    message: 'La plantilla aún no está publicada.',
+    action: 'Elige una plantilla publicada o pide al administrador que la publique.',
+  },
+  template_incomplete: {
+    message: 'La plantilla está incompleta.',
+    action: 'Completa el contenido de la plantilla antes de continuar.',
+  },
+  block_locked: {
+    message: 'Ese bloque está bloqueado y no se puede editar.',
+    action: 'Edita solo los bloques desbloqueados.',
+  },
+  block_unknown: {
+    message: 'El bloque indicado no existe en la plantilla.',
+    action: 'Actualiza el editor y vuelve a intentarlo.',
+  },
+  template_syntax: {
+    message: 'El texto usa sintaxis de plantilla no permitida.',
+    action: 'Quita las marcas {% %} y usa solo las variables disponibles.',
+  },
+  variable_not_allowed: {
+    message: 'El texto usa una variable que no está permitida.',
+    action: 'Inserta solo variables de la lista disponible.',
+  },
+  missing_variable: {
+    message: 'Faltan datos para una de las variables del texto.',
+    action: 'Revisa las variables usadas y completa los datos faltantes.',
+  },
+  document_overflow: {
+    message: 'El contenido no cabe en una sola hoja.',
+    action: 'Acorta el texto del documento y vuelve a generarlo.',
+  },
+  do_not_contact: {
+    message: 'La empresa está marcada como «No contactar».',
+    action: 'Quita la marca «No contactar» si corresponde volver a escribirle.',
+  },
 };
 
 /** Refinamientos por `reason` (extensión de problem+json). */
@@ -164,6 +202,14 @@ const REASON_MESSAGES: Record<string, Record<string, ProblemTranslation>> = {
     document_void: {
       message: 'El documento está anulado.',
       action: 'Genera un documento nuevo.',
+    },
+    document_not_generado: {
+      message: 'El documento ya fue enviado y no se puede reenviar.',
+      action: 'Genera un documento nuevo si necesitas enviarlo de nuevo.',
+    },
+    not_cancellable: {
+      message: 'Este envío ya salió o ya fue cancelado.',
+      action: 'Actualiza la cola de envíos.',
     },
   },
   validation_error: {
@@ -214,6 +260,36 @@ const REASON_MESSAGES: Record<string, Record<string, ProblemTranslation>> = {
     unknown_seguimiento: {
       message: 'El filtro de seguimiento no es válido.',
       action: 'Elige una etapa de la lista.',
+    },
+    no_email: {
+      message: 'El contacto no tiene correo registrado.',
+      action: 'Agrega un correo al contacto y vuelve a intentarlo.',
+    },
+    lines_required: {
+      message: 'Debes elegir al menos un stand para este documento.',
+      action: 'Agrega una línea de stand y vuelve a intentarlo.',
+    },
+    too_many_lines: {
+      message: 'El documento supera el máximo de stands permitidos.',
+      action: 'Deja solo los stands necesarios (máximo 3).',
+    },
+    lead_company_mismatch: {
+      message: 'La oportunidad no pertenece a la empresa elegida.',
+      action: 'Elige una oportunidad de la misma empresa.',
+    },
+  },
+  template_incomplete: {
+    clause_empty: {
+      message: 'El contrato tiene una cláusula vacía.',
+      action: 'Completa todas las cláusulas antes de generar el contrato.',
+    },
+    subject_required: {
+      message: 'A la plantilla de correo le falta el asunto.',
+      action: 'Escribe el asunto y vuelve a publicar.',
+    },
+    no_versions: {
+      message: 'La plantilla todavía no tiene contenido.',
+      action: 'Crea una versión con el contenido de la plantilla.',
     },
   },
   invalid_transition: {

@@ -24,8 +24,8 @@
         </ul>
       </nav>
 
-      <a href="#plano" class="nav-cta">
-        <span>Reservar stand</span>
+      <button type="button" class="nav-cta" id="openRequestFormHeader">
+        <span>Solicitar información</span>
         <svg
           width="14"
           height="14"
@@ -39,7 +39,7 @@
           <path d="M5 12h14"></path>
           <path d="m12 5 7 7-7 7"></path>
         </svg>
-      </a>
+      </button>
 
       <button
         class="mobile-menu-btn"
@@ -97,7 +97,7 @@
     </nav>
 
     <div class="mobile-drawer-foot">
-      <a href="#plano" class="btn btn-primary mobile-drawer-cta">Reservar mi Stand →</a>
+      <button type="button" class="btn btn-primary mobile-drawer-cta" id="openRequestFormMobile">Solicitar información →</button>
     </div>
   </div>
 </div>
@@ -115,6 +115,7 @@
   const drawerClose = document.getElementById('mobileDrawerClose');
   const drawerBackdrop = document.getElementById('mobileDrawerBackdrop');
   const drawerLinks = document.querySelectorAll('.mobile-link, .mobile-drawer-cta');
+  const openRequest = () => window.dispatchEvent(new CustomEvent('emc:open-request-form', { detail: { source: 'header' } }));
 
   function openDrawer() {
     drawer?.classList.add('open');
@@ -134,6 +135,8 @@
   }
 
   menuBtn?.addEventListener('click', openDrawer);
+  document.getElementById('openRequestFormHeader')?.addEventListener('click', openRequest);
+  document.getElementById('openRequestFormMobile')?.addEventListener('click', openRequest);
   drawerClose?.addEventListener('click', closeDrawer);
   drawerBackdrop?.addEventListener('click', closeDrawer);
   drawerLinks.forEach((el) => el.addEventListener('click', closeDrawer));

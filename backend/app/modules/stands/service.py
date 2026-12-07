@@ -197,6 +197,7 @@ async def enqueue_n1(db: AsyncSession, lead: Lead, stand: Stand) -> None:
     if version is None:
         return
 
+    subject, body = await _render_n1(db, lead=lead, stand=stand, contact=contact, version=version)
     db.add(
         OutboundMessage(
             company_id=lead.company_id,
@@ -204,13 +205,55 @@ async def enqueue_n1(db: AsyncSession, lead: Lead, stand: Stand) -> None:
             lead_id=lead.id,
             kind="nutricion",
             to_address=address,
-            subject=version.subject or "",
-            body=str(version.body or ""),
+            subject=subject,
+            body=body,
             status="en_cola",
             scheduled_at=_now(),
             idempotency_key=idempotency_key,
         )
     )
+
+
+async def _render_n1(
+    db: AsyncSession,
+    *,
+    lead: Lead,
+    stand: Stand,
+    contact: Contact | None,
+    version: Any,
+) -> tuple[str, str]:
+    """Renderiza la plantilla N1 (`docs/03` §5.5) con las variables permitidas."""
+    from app.modules.companies.models import Company
+    from app.modules.documents import context as doc_context
+    from app.modules.documents import templating
+    from app.modules.users.models import ExecutiveProfile, User
+
+    company = await db.get(Company, lead.company_id)
+    executive = await db.get(User, lead.executive_id) if lead.executive_id else None
+    profile = (
+        await db.execute(select(ExecutiveProfile).where(ExecutiveProfile.user_id == executive.id))
+    ).scalar_one_or_none() if executive is not None else None
+
+    data: dict[str, Any] = {}
+    if company is not None:
+        data.update(doc_context.company_context(company, contact))
+    else:
+        data.update(
+            {"empresa": {"razon_social": ""}, "contacto": {"saludo": "Estimados señores"}}
+        )
+    organization = await doc_context.organization_context(db)
+    data.update(organization)
+    data.update(doc_context.executive_context(executive, profile))
+    data["stand"] = {
+        "codigo": stand.code, "zona": str(stand.zone_id), "tipo": stand.type,
+        "area_m2": str(stand.area_m2), "precio_base": "", "precio_m2": "",
+        "beneficios_estandar": "",
+    }
+
+    body_template = version.body if isinstance(version.body, str) else str(version.body or "")
+    subject = templating.render_string(version.subject or "", data, autoescape=False)
+    body = templating.render_string(body_template, data, autoescape=False)
+    return subject, body
 
 
 async def _notify_executive(db: AsyncSession, lead: Lead, kind: str, dedup_key: str) -> None:

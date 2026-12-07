@@ -19,8 +19,8 @@ STATUS_ACTIVA = "activa"
 CHANNEL_CORREO_TEXTO = "correo_texto"
 
 
-def template_out(template: Template) -> dict[str, Any]:
-    return {
+def template_out(template: Template, version: TemplateVersion | None = None) -> dict[str, Any]:
+    data = {
         "id": template.id,
         "kind": template.kind,
         "name": template.name,
@@ -30,6 +30,9 @@ def template_out(template: Template) -> dict[str, Any]:
         "status": template.status,
         "current_version_id": template.current_version_id,
     }
+    if version is not None:
+        data["current_version"] = version_out(version)
+    return data
 
 
 def version_out(version: TemplateVersion) -> dict[str, Any]:
@@ -63,6 +66,22 @@ async def list_templates(db: AsyncSession) -> list[Template]:
     return list(result.scalars().all())
 
 
+async def list_published(db: AsyncSession) -> list[Template]:
+    """Plantillas publicadas (`activa` con versión vigente): las únicas que usan los ejecutivos."""
+    result = await db.execute(
+        select(Template)
+        .where(Template.status == STATUS_ACTIVA, Template.current_version_id.is_not(None))
+        .order_by(Template.kind, Template.id)
+    )
+    return list(result.scalars().all())
+
+
+async def current_version(db: AsyncSession, template: Template) -> TemplateVersion | None:
+    if template.current_version_id is None:
+        return None
+    return await db.get(TemplateVersion, template.current_version_id)
+
+
 async def get_template(db: AsyncSession, template_id: int) -> Template:
     return await _template_or_404(db, template_id)
 
@@ -85,7 +104,12 @@ async def create_template(
     channel: str,
     layout_ref: str | None,
     is_default: bool,
+    user_id: int | None = None,
 ) -> Template:
+    if channel == "pdf":
+        layout_ref = "invitacion" if kind in {"invitacion", "invitacion_comercial"} else "membrete"
+    else:
+        layout_ref = None
     template = Template(
         kind=kind,
         name=name,
@@ -96,6 +120,19 @@ async def create_template(
     )
     db.add(template)
     await db.flush()
+    if channel == "pdf" and kind in {"invitacion", "invitacion_comercial"}:
+        from app.modules.documents.service import INVITACION_DEFAULT_BLOCKS
+
+        db.add(
+            TemplateVersion(
+                template_id=template.id,
+                version=1,
+                body=INVITACION_DEFAULT_BLOCKS,
+                variables_used=[],
+                created_by=user_id,
+            )
+        )
+        await db.flush()
     if is_default:
         await _clear_other_defaults(db, kind=kind, keep_id=template.id)
     return template
@@ -150,9 +187,40 @@ async def publish_version(
     version = await _version_or_404(db, template, version_id)
     if template.channel == CHANNEL_CORREO_TEXTO and not (version.subject or "").strip():
         raise ProblemError(422, "template_incomplete", reason="subject_required")
+    if template.kind == "contrato" and template.channel == "pdf":
+        clauses = [
+            block for block in (version.body if isinstance(version.body, list) else [])
+            if isinstance(block, dict) and block.get("tipo") == "clausula"
+        ]
+        if not clauses:
+            raise ProblemError(422, "template_incomplete", reason="clauses_required")
+        for block in clauses:
+            if not str(block.get("contenido") or "").strip():
+                raise ProblemError(
+                    422, "template_incomplete", reason="clause_empty", block=str(block.get("id", ""))
+                )
 
     template.current_version_id = version.id
     template.status = STATUS_ACTIVA
     version.approved_by = user_id
     await db.flush()
     return template
+
+
+async def preview(
+    db: AsyncSession, *, template_id: int, version_id: int | None = None
+) -> tuple[str, bytes]:
+    """Vista previa con datos de ejemplo (`docs/03` §3.6); el render lo hace `documents`."""
+    from app.modules.documents import service as documents_service
+
+    template = await _template_or_404(db, template_id)
+    if version_id is not None:
+        version = await _version_or_404(db, template, version_id)
+    else:
+        version = await current_version(db, template)
+        if version is None:
+            versions = await list_versions(db, template_id)
+            version = versions[-1] if versions else None
+        if version is None:
+            raise ProblemError(422, "template_incomplete", reason="no_versions")
+    return await documents_service.render_template_preview(db, template=template, version=version)

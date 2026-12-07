@@ -259,7 +259,13 @@ export default function InteractivePlano() {
 
             <label className="stand-package-option">
               Opción por stand
-              <select value={selectedPackageId ?? ''} disabled={currentStand.status !== 'disponible'} onChange={(event) => setSelectedPackageId(event.target.value ? Number(event.target.value) : null)}>
+              <select value={selectedPackageId ?? ''} disabled={currentStand.status !== 'disponible'} onChange={(event) => {
+                const pack = currentPackages.find((item) => item.id === Number(event.target.value)) ?? null;
+                setSelectedPackageId(pack?.id ?? null);
+                if (getSelection().some((item) => item.stand.id === currentStand.id)) {
+                  setPurchaseOption(currentStand.id, pack);
+                }
+              }}>
                 <option value="">Stand con paquete básico</option>
                 {currentPackages.map((pack) => <option key={pack.id} value={pack.id}>{pack.name} · {pack.currency} {Number(pack.price).toLocaleString('es-BO')}</option>)}
               </select>

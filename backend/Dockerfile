@@ -14,10 +14,12 @@ RUN apt-get update \
 
 WORKDIR /srv/api
 
-COPY requirements.txt .
+COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+COPY backend/ .
+COPY templates/layouts/expoinco/ /srv/templates/layouts/expoinco/
+ENV TEMPLATES_DIR=/srv/templates/layouts/expoinco
 
 RUN useradd --create-home --uid 10001 appuser
 USER appuser

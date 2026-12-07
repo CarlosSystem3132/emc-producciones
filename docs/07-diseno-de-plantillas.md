@@ -89,7 +89,7 @@ El layout recibe campos **ya formateados** por el backend; el administrador no l
 | Tipo de plantilla | Layout |
 |---|---|
 | Constancia, propuesta, contrato | `membrete` |
-| Invitación comercial (PDF de una hoja) | `invitacion` |
+| Invitación e invitación comercial (PDF de una hoja) | `invitacion` |
 | Invitación por correo y nutrición | Ninguno: texto plano |
 
 **Bloques.** El cuerpo de una plantilla PDF es una lista de bloques `{id, tipo, contenido, locked}`:
@@ -112,7 +112,7 @@ El layout recibe campos **ya formateados** por el backend; el administrador no l
 
 ## 7. Reglas de renderizado
 
-1. WeasyPrint se fija a una versión exacta. Desde la 68 el `url_fetcher` es una **clase** (`URLFetcher`); `design/render_test.py` define `SafeFetcher`, que solo permite leer archivos dentro de `templates/layouts/expoinco/` y bloquea la red.
+1. WeasyPrint se fija a una versión exacta. Desde la 68 el `url_fetcher` es una **clase** (`URLFetcher`); `design/render_test.py` define `SafeFetcher`, que solo permite leer archivos dentro de `templates/layouts/expoinco/` y bloquea la red. `print-color-adjust: exact` conserva fondos, ondas y acentos de color del original.
 2. El color de los iconos se pasa explícito (`icon('mail', '#F7C95A')`): en WeasyPrint `currentColor` no hereda el color del CSS.
 3. El pie usa una tabla, no `grid`: con `grid` y enlaces flexibles las filas no se dibujaban.
 4. Listas y columnas usan bloques con márgenes en lugar de `flex` con `gap`, para que las alturas sean estables.

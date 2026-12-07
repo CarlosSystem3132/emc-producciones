@@ -7,7 +7,7 @@ services:
     name: emc-api
     runtime: docker
     dockerfilePath: ./backend/Dockerfile
-    dockerContext: ./backend
+    dockerContext: .
     plan: free
     region: frankfurt
     healthCheckPath: /health
@@ -47,6 +47,8 @@ services:
         value: "15"
       - key: REFRESH_DAYS
         value: "14"
+      - key: REFRESH_COOKIE_SAMESITE
+        value: none
       - key: TZ
         value: America/La_Paz
       - key: PUBLIC_SITE_URL
