@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import html
 import io
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -36,7 +37,7 @@ from app.modules.leads.models import Lead
 from app.modules.packages.models import Package
 from app.modules.pricing import service as pricing
 from app.modules.settings import service as settings_service
-from app.modules.stands.models import Stand
+from app.modules.stands.models import Stand, Zone
 from app.modules.templates.models import Template, TemplateVersion
 from app.modules.users.models import ExecutiveProfile, User
 
@@ -130,6 +131,23 @@ def _fmt_money(value: Decimal | None, currency: str = "$us") -> str:
     return doc_context.fmt_money(value, currency)
 
 
+def _snapshot_money(value: Any, currency: Any) -> str:
+    """Importe guardado en el snapshot en formato legible; tolera vacíos."""
+    try:
+        amount = Decimal(str(value if value not in (None, "") else 0))
+    except Exception:
+        amount = Decimal(0)
+    return _fmt_money(amount, str(currency or "$us"))
+
+
+def _fmt_moment(value: str) -> str:
+    """Marca ISO del snapshot como fecha y hora del documento (`docs/03` §5.2.3)."""
+    try:
+        return datetime.fromisoformat(value).strftime("%d/%m/%Y %H:%M")
+    except ValueError:
+        return ""
+
+
 def _saludo(contact: Contact | None, company: Company) -> str:
     return doc_context.saludo(contact, company)
 
@@ -154,13 +172,28 @@ async def create_constancia(
     lead: Lead,
     company: Company,
     contact: Contact | None,
-    stands: list[Stand],
+    stands: list[tuple[Stand, Package | None]],
     executive: User | None,
+    executive_profile: Any | None = None,
     hold_minutes: int,
 ) -> Document:
-    """Crea la constancia de una solicitud web (`docs/06` AF-01 paso 9)."""
+    """Crea la constancia de una solicitud web (`docs/06` AF-01 paso 9).
+
+    `stands` lleva el paquete elegido por stand (opcional): el paquete incluye el
+    stand y reemplaza su precio (`docs/04` §1.8), de modo que el valor referencial
+    de cada línea es el del paquete o el del stand. Los datos del ejecutivo se
+    guardan completos porque la constancia los muestra (`docs/03` §5.2.4).
+    """
     code = await next_code(db, CODE_PREFIXES[KIND_CONSTANCIA])
     legal = (await settings_service.get_setting(db, "legal.texts")) or {}
+    zone_names = {
+        zone.id: zone.name for zone in (await db.execute(select(Zone))).scalars()
+    }
+    hold_until = max(
+        (stand.hold_expires_at for stand, _package in stands if stand.hold_expires_at),
+        default=None,
+    )
+    executive_data = doc_context.executive_context(executive, executive_profile)
     document = Document(
         kind=KIND_CONSTANCIA,
         lead_id=lead.id,
@@ -173,13 +206,33 @@ async def create_constancia(
                 "nombre": contact.full_name if contact is not None else None,
                 "cargo": contact.position if contact is not None else None,
                 "saludo": _saludo(contact, company),
+                "correo": (contact.email if contact is not None else None) or "",
+                "whatsapp": (contact.whatsapp_e164 if contact is not None else None) or "",
             },
-            "ejecutivo": {"nombre": executive.full_name if executive is not None else None},
+            # `docs/03` §5.2.4: nombre, cargo, WhatsApp y correo del ejecutivo.
+            "ejecutivo": executive_data["ejecutivo"],
             "stands": [
-                {"codigo": s.code, "zona": s.zone_id, "tipo": s.type, "area_m2": str(s.area_m2)}
-                for s in stands
+                {
+                    "codigo": stand.code,
+                    "zona": zone_names.get(stand.zone_id, ""),
+                    "tipo": stand.type,
+                    "area_m2": str(stand.area_m2),
+                    "paquete": (
+                        package.name if package is not None else "Stand con paquete básico"
+                    ),
+                    "valor": str(
+                        package.price
+                        if package is not None
+                        else stand.area_m2 * stand.price_per_m2
+                    ),
+                    "moneda": package.currency if package is not None else stand.currency,
+                }
+                for stand, package in stands
             ],
-            "bloqueo": {"minutos": hold_minutes},
+            "bloqueo": {
+                "minutos": hold_minutes,
+                "hasta": hold_until.isoformat() if hold_until else "",
+            },
             "codigo": code,
             # Leyenda legal aprobada por el administrador (`docs/03` §3.12).
             "leyenda": str(legal.get("leyenda_constancia") or "").strip(),
@@ -195,21 +248,65 @@ async def create_constancia(
 
 
 def _constancia_body(snapshot: dict[str, Any]) -> str:
-    codes = ", ".join(s["codigo"] for s in snapshot.get("stands", []))
-    minutes = int(snapshot.get("bloqueo", {}).get("minutos", 30))
+    """Cuerpo de la constancia con los puntos 1 a 4 de `docs/03` §5.2.
+
+    La tabla de stands es «código | zona | tipo | área m² | paquete | valor
+    referencial»; el valor es el del paquete o el del stand (`docs/04` §1.8).
+    """
+    empresa = snapshot.get("empresa", {}) or {}
+    contacto = snapshot.get("contacto", {}) or {}
+    ejecutivo = snapshot.get("ejecutivo", {}) or {}
+    bloqueo = snapshot.get("bloqueo", {}) or {}
+    stands = snapshot.get("stands", []) or []
+    minutes = int(bloqueo.get("minutos", 30))
+    hasta = _fmt_moment(str(bloqueo.get("hasta") or ""))
     leyenda = str(snapshot.get("leyenda") or "").strip()
-    closing = "<p>Sin otro particular, le saludamos atentamente.</p>"
-    if leyenda:
-        closing = f"<p>{html.escape(leyenda)}</p>" + closing
-    return (
-        "<p>De nuestra mayor consideración:</p>"
-        f"<p>Por la presente confirmamos que hemos registrado su solicitud de reserva "
-        f"del stand <strong>{codes}</strong>. El stand queda "
-        f"<strong>bloqueado por {minutes} minutos</strong>; este documento "
-        f"<strong>no constituye una venta</strong> y la reserva se confirma con el "
-        f"ejecutivo asignado.</p>"
-        f"{closing}"
+
+    rows = "".join(
+        "<tr>"
+        f"<td>{html.escape(str(item.get('codigo') or ''))}</td>"
+        f"<td>{html.escape(str(item.get('zona') or ''))}</td>"
+        f"<td>{html.escape(str(item.get('tipo') or ''))}</td>"
+        f"<td>{html.escape(str(item.get('area_m2') or ''))} m²</td>"
+        f"<td>{html.escape(str(item.get('paquete') or ''))}</td>"
+        f"<td>{html.escape(_snapshot_money(item.get('valor'), item.get('moneda')))}</td>"
+        "</tr>"
+        for item in stands
     )
+    lines = [
+        "<p>De nuestra mayor consideración:</p>",
+        (
+            "<p><strong>1. Empresa:</strong> "
+            f"{html.escape(str(empresa.get('razon_social') or ''))} · "
+            f"Correo: {html.escape(str(contacto.get('correo') or '—'))} · "
+            f"WhatsApp: {html.escape(str(contacto.get('whatsapp') or '—'))}</p>"
+        ),
+        "<p><strong>2. Stand(s):</strong></p>"
+        '<table class="c-table"><thead><tr>'
+        "<th>Código</th><th>Zona</th><th>Tipo</th><th>Área</th><th>Paquete</th>"
+        "<th>Valor referencial</th>"
+        "</tr></thead>"
+        f"<tbody>{rows}</tbody></table>",
+        (
+            f"<p><strong>3. Validez del bloqueo:</strong> {minutes} minutos"
+            f"{', hasta ' + html.escape(hasta) if hasta else ''}.</p>"
+        ),
+        (
+            "<p><strong>4. Ejecutivo asignado:</strong> "
+            f"{html.escape(str(ejecutivo.get('nombre') or 'Por asignar'))} · "
+            f"{html.escape(str(ejecutivo.get('cargo') or '—'))} · "
+            f"{html.escape(str(ejecutivo.get('whatsapp') or '—'))} · "
+            f"{html.escape(str(ejecutivo.get('correo') or '—'))}</p>"
+        ),
+        (
+            "<p>Esta solicitud está sujeta a validación y confirmación por parte del "
+            "ejecutivo asignado; <strong>no constituye una venta confirmada</strong>.</p>"
+        ),
+    ]
+    if leyenda:
+        lines.append(f"<p>{html.escape(leyenda)}</p>")
+    lines.append("<p>Sin otro particular, le saludamos atentamente.</p>")
+    return "".join(lines)
 
 
 async def _constancia_context(db: AsyncSession, snapshot: dict[str, Any]) -> dict[str, Any]:
@@ -229,7 +326,9 @@ async def _constancia_context(db: AsyncSession, snapshot: dict[str, Any]) -> dic
             "codigo": snapshot.get("codigo", ""),
             "fecha_emision_larga": doc_context.fecha_emision_larga(),
             "fecha_emision": utc_now().strftime("%d/%m/%Y"),
-            "validez_hasta": "",
+            "validez_hasta": _fmt_moment(
+                str((snapshot.get("bloqueo", {}) or {}).get("hasta") or "")
+            ),
         },
         "asunto": f"{KIND_LABELS[KIND_CONSTANCIA]} de stands — {event['nombre']}",
         "stand": {"precio_m2_fmt": _fmt_money(Decimal(str(base_per_m2)))},

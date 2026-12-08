@@ -516,8 +516,9 @@ async def create_web_request(
             lead=lead,
             company=company,
             contact=contact,
-            stands=[stand for stand, _package in stands],
+            stands=stands,
             executive=executive_user,
+            executive_profile=executive_profile,
             hold_minutes=hold_minutes,
         )
 
@@ -652,3 +653,38 @@ async def constancia_pdf_by_code(db: AsyncSession, code: str) -> bytes | None:
     if document is None:
         return None
     return await documents_service.render_pdf(db, document.id)
+
+
+async def signed_constancia_for_contact(
+    db: AsyncSession, code: str, email: str
+) -> str | None:
+    """Enlace firmado de la constancia para quien tiene el código (`docs/05` §1.1).
+
+    «La constancia se descarga con el código»: si el visitante cierra la página,
+    basta el código de la solicitud. Como los códigos son consecutivos
+    (`EMC-00001`), además se exige el correo con el que se hizo la solicitud: sin
+    él nadie puede descargar la constancia de otra empresa.
+    """
+    from app.modules.companies.models import Contact
+    from app.modules.documents.models import Document
+
+    lead = (
+        await db.execute(select(Lead).where(Lead.code == code))
+    ).scalar_one_or_none()
+    if lead is None or not lead.contact_id:
+        return None
+    document = (
+        await db.execute(
+            select(Document).where(
+                Document.lead_id == lead.id, Document.kind == "constancia"
+            )
+        )
+    ).scalars().first()
+    if document is None:
+        return None
+    contact = await db.get(Contact, lead.contact_id)
+    if contact is None:
+        return None
+    if (contact.email or "").strip().lower() != (email or "").strip().lower():
+        return None
+    return signed_constancia_url(code)

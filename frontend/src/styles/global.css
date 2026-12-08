@@ -3566,6 +3566,162 @@ nav a:hover:after {
     box-shadow: 0 10px 30px #00000024;
 }
 
+/* Columna derecha del plano: ventana del stand y bandeja de selección (`docs/03` §1.1). */
+.stand-side {
+    display: grid;
+    gap: 18px;
+    align-content: start;
+}
+
+.stand-tray {
+    background: var(--paper);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 18px 22px;
+}
+
+.stand-tray h3 {
+    font-size: 1rem;
+    letter-spacing: 0.02em;
+    margin-bottom: 0.6rem;
+}
+
+.stand-tray ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 0.5rem;
+}
+
+.stand-tray li {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    gap: 0.6rem;
+    align-items: center;
+    border-bottom: 1px dashed var(--line);
+    padding-bottom: 0.5rem;
+    font-size: 0.85rem;
+}
+
+.stand-tray .tray-stand {
+    font-family: JetBrains Mono, monospace;
+    font-weight: 700;
+}
+
+.stand-tray .tray-option {
+    color: #6b6558;
+}
+
+.stand-tray .tray-price {
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.stand-tray .tray-total {
+    display: flex;
+    justify-content: space-between;
+    font-weight: 800;
+    margin-top: 0.75rem;
+}
+
+.stand-tray .tray-empty,
+.stand-tray .tray-note {
+    color: #6b6558;
+    font-size: 0.82rem;
+    margin: 0.25rem 0 0.75rem;
+}
+
+/* Ventana flotante del stand (`docs/03` §0.2): modal centrado y hoja en móvil. */
+.stand-detail-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: grid;
+    place-items: center;
+    padding: 1rem;
+    background: rgb(0 0 0 / 72%);
+}
+
+.stand-detail-modal {
+    position: relative;
+    width: min(100%, 30rem);
+    max-height: min(90vh, 54rem);
+    overflow: auto;
+}
+
+.stand-detail-modal .stand-id {
+    display: block;
+    margin-bottom: 0.35rem;
+}
+
+.stand-price {
+    display: grid;
+    gap: 0.15rem;
+    margin: 1rem 0;
+    padding: 0.75rem 0.9rem;
+    border: 1px dashed var(--line);
+    border-radius: 0.5rem;
+}
+
+.stand-price .lbl {
+    color: #6b6558;
+    font-size: 0.8rem;
+}
+
+.stand-price .amt {
+    color: var(--yellow-dark);
+    font-size: 1.35rem;
+    font-weight: 800;
+}
+
+.stand-price .cur {
+    color: #6b6558;
+    font-size: 0.72rem;
+}
+
+.stand-includes h4 {
+    margin: 0.85rem 0 0.35rem;
+    font-size: 0.92rem;
+}
+
+.stand-includes ul {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    padding-left: 1.15rem;
+    font-size: 0.86rem;
+}
+
+@media (max-width: 600px) {
+    .stand-detail-backdrop {
+        padding: 0;
+    }
+
+    .stand-detail-modal {
+        width: 100%;
+        height: 100%;
+        max-height: none;
+        border-radius: 0;
+    }
+}
+
+/* Recuperación de la constancia por código (`docs/05` §1.1). */
+.public-request-recover {
+    display: grid;
+    gap: 0.65rem;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px dashed rgb(255 255 255 / 18%);
+}
+
+.public-request-recover label {
+    display: grid;
+    gap: 0.35rem;
+    font-size: 0.85rem;
+}
+
 .stand-info .stand-id {
     color: var(--yellow-dark);
     letter-spacing: 0.04em;
@@ -3624,6 +3780,11 @@ nav a:hover:after {
 .status-pill.taken {
     color: var(--steel);
     background: #f1efe8;
+}
+
+.status-pill.sold {
+    color: #b3402f;
+    background: #f7e3df;
 }
 
 .includes {

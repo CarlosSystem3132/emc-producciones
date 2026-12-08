@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { apiGet, apiPatch, apiPost, apiPut, ApiError, fetchAllPages, restoreSession, setAccessToken } from '../lib/api';
-import type { Company, DashboardData, ExecutiveHome, ExecutiveOut, InviteResult, Lead, Package, Reservation, Rubro, Stand, TokenResponse, UserOut, Zone } from '../lib/types';
+import type { Company, DashboardData, ExecutiveHome, ExecutiveOut, InviteResult, Lead, Package, Reservation, Rubro, Stand, StandEvent, TokenResponse, UserOut, Zone } from '../lib/types';
 import DocumentsPanel from './DocumentsPanel';
 import DuplicatesPanel from './DuplicatesPanel';
 import ChatFaqPanel from './ChatFaqPanel';
@@ -52,6 +52,16 @@ export default function PanelApp() {
   const [creatingCompany, setCreatingCompany] = useState(false);
   const [creatingExecutive, setCreatingExecutive] = useState(false);
   const [creatingDirectSale, setCreatingDirectSale] = useState(false);
+  /** `docs/03` §3.3–3.4: crear stand, ajuste masivo de precio y crear paquete. */
+  const [creatingStand, setCreatingStand] = useState(false);
+  const [creatingPackage, setCreatingPackage] = useState(false);
+  const [bulkPricing, setBulkPricing] = useState(false);
+  /** Historial del stand (`docs/03` §3.3: pestaña «Historial» de la ventana). */
+  const [standEvents, setStandEvents] = useState<StandEvent[]>([]);
+  /** Venta directa (`docs/03` §3.5.1): líneas elegidas y monto editable con motivo. */
+  const [directSaleItems, setDirectSaleItems] = useState<Record<number, number | null>>({});
+  const [directSaleTotal, setDirectSaleTotal] = useState('');
+  const [directSaleReason, setDirectSaleReason] = useState('');
   const [wizardCompany, setWizardCompany] = useState<number | null>(null);
   const [selectedCompanies, setSelectedCompanies] = useState<number[]>([]);
   const [stageFilter, setStageFilter] = useState('');
@@ -329,9 +339,11 @@ export default function PanelApp() {
       const updated = await apiPatch<ExecutiveOut>(`/v1/admin/executives/${executive.id}/profile`, {
         display_name: String(form.get('display_name')).trim(),
         job_title: String(form.get('job_title') ?? '').trim() || null,
+        experience: String(form.get('experience') ?? '').trim() || null,
         whatsapp_e164: String(form.get('whatsapp_e164') ?? '').trim() || null,
         public_email: String(form.get('public_email') ?? '').trim() || null,
         accepts_assignments: form.get('accepts_assignments') === 'on',
+        sales_goal: String(form.get('sales_goal') ?? '') ? Number(form.get('sales_goal')) : null,
       }, { auth: true });
       const result = { ...updated, ...updatedUser };
       setExecutives((rows) => rows.map((row) => row.id === result.id ? result : row));
@@ -491,12 +503,17 @@ export default function PanelApp() {
     }
   }
 
-  async function updateReservation(event: FormEvent<HTMLFormElement>, action: 'sell' | 'release') {
+  async function updateReservation(event: FormEvent<HTMLFormElement>, action: 'sell' | 'release' | 'cancel') {
     event.preventDefault();
     if (!user || !selected || !('stand_id' in selected) || !('status' in selected)) return;
     const reservation = selected as Reservation;
     const form = new FormData(event.currentTarget);
-    if (!window.confirm(action === 'sell' ? '¿Confirmar la venta de este stand?' : '¿Liberar esta reserva?')) return;
+    const confirmText = action === 'sell'
+      ? '¿Confirmar la venta de este stand?'
+      : action === 'cancel'
+        ? '¿Cancelar esta venta/reserva? El stand volverá a estar disponible.'
+        : '¿Liberar esta reserva?';
+    if (!window.confirm(confirmText)) return;
     setBusy(true);
     setError('');
     try {
@@ -508,10 +525,18 @@ export default function PanelApp() {
           notes: String(form.get('notes') ?? '').trim() || null,
         }, { auth: true });
       } else {
-        await apiPost(`${prefix}/reservations/${reservation.id}/release`, {
+        // `docs/05` §3.5–3.6: el motivo es obligatorio y la etapa destino la elige el usuario.
+        const payload = {
           reason: String(form.get('reason') ?? '').trim(),
-          stage: 'descartado',
-        }, { auth: true });
+          stage: String(form.get('stage') ?? '') || 'descartado',
+        };
+        await apiPost(
+          action === 'cancel'
+            ? `/v1/admin/reservations/${reservation.id}/cancel`
+            : `${prefix}/reservations/${reservation.id}/release`,
+          payload,
+          { auth: true },
+        );
       }
       setSelected(null);
       await loadPanel(user);
@@ -531,17 +556,42 @@ export default function PanelApp() {
       package_id: Number(form.get(`package_${stand.id}`)) || null,
     }));
     if (items.length === 0) { setError('Selecciona al menos un stand.'); return; }
+    // `docs/03` §3.5.1: la empresa puede ser existente o nueva (avisa de duplicados).
+    const companyId = Number(form.get('company_id') ?? '') || null;
+    const newLegalName = String(form.get('new_legal_name') ?? '').trim();
+    if (!companyId && !newLegalName) { setError('Elige una empresa existente o escribe la razón social de una nueva.'); return; }
+    const override = directSaleTotal !== '' && Number(directSaleTotal) !== directSaleTotalCalc;
+    if (override && !directSaleReason.trim()) {
+      setError('Indica el motivo del cambio de monto.');
+      return;
+    }
+    // `docs/03` §3.5.1: «Registrar venta» confirma antes de aplicar.
+    const total = override ? Number(directSaleTotal) : directSaleTotalCalc;
+    if (!window.confirm(`¿Registrar la venta directa por ${total.toFixed(2)}?`)) return;
     setBusy(true); setError('');
     try {
       await apiPost('/v1/admin/reservations/direct-sale', {
-        company_id: Number(form.get('company_id')),
+        company_id: companyId,
+        company: companyId ? undefined : {
+          legal_name: newLegalName,
+          country: String(form.get('new_country') ?? '').trim() || 'Bolivia',
+          tax_id: String(form.get('new_tax_id') ?? '').trim() || null,
+          rubro_id: Number(form.get('new_rubro_id') ?? '') || null,
+        },
         executive_id: Number(form.get('executive_id')),
-        total_amount: Number(form.get('total_amount')),
+        total_amount: total,
         advance_amount: form.get('advance_amount') ? Number(form.get('advance_amount')) : null,
         items,
-        notes: String(form.get('notes') ?? '').trim() || null,
+        notes: [
+          String(form.get('notes') ?? '').trim(),
+          override ? `Monto ajustado (calculado ${directSaleTotalCalc.toFixed(2)}): ${directSaleReason.trim()}` : '',
+        ].filter(Boolean).join(' · ') || null,
       }, { auth: true });
-      setCreatingDirectSale(false); setNotice('Venta directa registrada.');
+      setCreatingDirectSale(false);
+      setDirectSaleItems({});
+      setDirectSaleTotal('');
+      setDirectSaleReason('');
+      setNotice('Venta directa registrada.');
       await loadPanel(user);
     } catch (reason) { setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo registrar la venta directa.'); }
     finally { setBusy(false); }
@@ -555,6 +605,108 @@ export default function PanelApp() {
       setSelectedCompanies([]); setNotice('Cartera reasignada.'); await loadPanel(user!);
     } catch (reason) { setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo reasignar la cartera.'); }
     finally { setBusy(false); }
+  }
+
+  /** `docs/03` §3.3: crear un stand en el inventario. */
+  async function createStand(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (user?.role !== 'admin') return;
+    const form = new FormData(event.currentTarget);
+    setBusy(true); setError('');
+    try {
+      const created = await apiPost<Stand>('/v1/admin/stands', {
+        code: String(form.get('code') ?? '').trim(),
+        zone_id: Number(form.get('zone_id')),
+        type: String(form.get('type') ?? ''),
+        area_m2: Number(form.get('area_m2')),
+        price_per_m2: Number(form.get('price_per_m2')),
+        currency: String(form.get('currency') ?? '$us'),
+        map_ref: String(form.get('map_ref') ?? '').trim(),
+        location_label: String(form.get('location_label') ?? '').trim(),
+        notes: String(form.get('notes') ?? '').trim() || null,
+      }, { auth: true });
+      setStands((rows) => [...rows, created].sort((a, b) => a.id - b.id));
+      setCreatingStand(false);
+      setSelected(created);
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo crear el stand.');
+    } finally { setBusy(false); }
+  }
+
+  /** `docs/03` §3.3: «Ajustar precio masivo» sobre una selección, con vista previa. */
+  async function applyBulkPrice(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (user?.role !== 'admin') return;
+    const form = new FormData(event.currentTarget);
+    const price = Number(form.get('price_per_m2'));
+    const zoneId = String(form.get('zone_id') ?? '') ? Number(form.get('zone_id')) : null;
+    const type = String(form.get('type') ?? '') || null;
+    const affected = stands.filter(
+      (stand) => (!zoneId || stand.zone_id === zoneId) && (!type || stand.type === type),
+    );
+    const where = [zoneId ? `zona ${zones.find((zone) => zone.id === zoneId)?.name ?? zoneId}` : '', type ? `tipo ${type}` : ''].filter(Boolean).join(', ') || 'todo el inventario';
+    if (!window.confirm(`Vista previa: se cambiará el precio por m² a ${price} en ${affected.length} stands (${where}). ¿Continuar?`)) return;
+    setBusy(true); setError('');
+    try {
+      await apiPost('/v1/admin/stands/bulk-price', { price_per_m2: price, zone_id: zoneId, type }, { auth: true });
+      setBulkPricing(false);
+      setNotice(`Precio por m² actualizado en ${affected.length} stands.`);
+      await loadPanel(user);
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo ajustar el precio.');
+    } finally { setBusy(false); }
+  }
+
+  /** `docs/03` §3.4: crear un paquete comercial. */
+  async function createPackage(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (user?.role !== 'admin') return;
+    const form = new FormData(event.currentTarget);
+    setBusy(true); setError('');
+    try {
+      const created = await apiPost<Package>('/v1/admin/packages', {
+        name: String(form.get('name') ?? '').trim(),
+        description: String(form.get('description') ?? '').trim() || null,
+        price: Number(form.get('price')),
+        currency: String(form.get('currency') ?? '$us'),
+        benefits: String(form.get('benefits') ?? '').split('\n').map((item) => item.trim()).filter(Boolean),
+        applies_to: String(form.get('applies_to') ?? 'ambos'),
+        active: form.get('active') === 'on',
+        sort_order: Number(form.get('sort_order') ?? 0),
+      }, { auth: true });
+      setPackages((rows) => [...rows, created]);
+      setCreatingPackage(false);
+      setSelected(created);
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo crear el paquete.');
+    } finally { setBusy(false); }
+  }
+
+  /** `docs/03` §3.3: historial del stand (`audit_log` + `stand_events`). */
+  async function loadStandEvents(standId: number) {
+    try {
+      setStandEvents(await fetchAllPages<StandEvent>(`/v1/admin/stands/${standId}/events`, { auth: true }));
+    } catch {
+      setStandEvents([]);
+    }
+  }
+
+  /** `docs/03` §3.9: «Reasignar cartera» de un ejecutivo hacia otro elegido. */
+  async function reassignExecutivePortfolio(executive: ExecutiveOut, targetId: number) {
+    const owned = companies.filter((company) => company.owner_executive_id === executive.id);
+    if (!owned.length) { setNotice('Este ejecutivo no tiene empresas a su nombre.'); return; }
+    if (!window.confirm(`¿Reasignar ${owned.length} empresas de ${executive.full_name} al ejecutivo elegido?`)) return;
+    setBusy(true); setError('');
+    try {
+      await apiPost('/v1/admin/companies/bulk-reassign', {
+        company_ids: owned.map((company) => company.id),
+        executive_id: targetId,
+      }, { auth: true });
+      setNotice(`Cartera reasignada: ${owned.length} empresas.`);
+      await loadPanel(user!);
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo reasignar la cartera.');
+    } finally { setBusy(false); }
   }
 
   async function saveSelfProfile(event: FormEvent<HTMLFormElement>) {
@@ -688,6 +840,27 @@ export default function PanelApp() {
   const now = Date.now();
   const dueLeads = activeLeads.filter((lead) => lead.next_action_at && new Date(lead.next_action_at).getTime() <= now);
   const expiringStands = stands.filter((stand) => stand.status === 'bloqueado_temporal' && stand.hold_expires_at && new Date(stand.hold_expires_at).getTime() - now <= 10 * 60 * 1000);
+  // `docs/03` §3.5.1: el monto total se calcula con `docs/04` §1.8 (el paquete
+  // incluye el stand y reemplaza su precio) y solo se edita con motivo.
+  const directSaleTotalCalc = Object.entries(directSaleItems).reduce((total, [standId, packageId]) => {
+    const stand = stands.find((row) => row.id === Number(standId));
+    if (!stand) return total;
+    const pack = packageId ? packages.find((item) => item.id === packageId) : null;
+    return total + Number(pack?.price ?? Number(stand.area_m2) * Number(stand.price_per_m2));
+  }, 0);
+  /** Última actividad registrada de la empresa (`docs/03` §3.2). */
+  const lastActivityOf = (companyId: number) => {
+    const stamps = leads
+      .filter((lead) => lead.company_id === companyId && lead.last_activity_at)
+      .map((lead) => new Date(lead.last_activity_at as string).getTime());
+    return stamps.length ? new Date(Math.max(...stamps)).toLocaleDateString('es-BO') : '—';
+  };
+  /** Nombre del ejecutivo propietario (`docs/03` §3.2: columna «Ejecutivo»). */
+  const executiveNameOf = (company: Company) => {
+    const found = executives.find((item) => item.id === company.owner_executive_id);
+    if (found) return found.profile?.display_name ?? found.full_name;
+    return user && company.owner_executive_id === user.id ? user.full_name : 'Sin ejecutivo';
+  };
   const exportCompanies = () => {
     const quote = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`;
     const csv = [['empresa', 'pais', 'ciudad', 'seguimiento', 'origen', 'no_contactar'], ...companies.map((company) => [company.legal_name, company.country, company.city, company.seguimiento, company.origin, company.do_not_contact ? 'sí' : 'no'])]
@@ -756,8 +929,15 @@ export default function PanelApp() {
                 />
               </label>
               <button onClick={() => { setError(''); setSelected(company); }}>
-                <strong>{company.legal_name}</strong><span>{company.country}{company.city ? ` · ${company.city}` : ''}</span>
-                <small>{company.seguimiento?.replaceAll('_', ' ') ?? 'Sin seguimiento'}{company.do_not_contact ? ' · No contactar' : ''}</small>
+                <strong>{company.legal_name}</strong>
+                <span>
+                  {rubros.find((item) => item.id === company.rubro_id)?.name ?? 'Sin rubro'} · {executiveNameOf(company)} ·{' '}
+                  {company.country}{company.city ? ` · ${company.city}` : ''}
+                </span>
+                <small>
+                  {company.seguimiento?.replaceAll('_', ' ') ?? 'Sin seguimiento'} · Última actividad: {lastActivityOf(company.id)} ·{' '}
+                  {company.contact_status === 'con_contacto' ? 'Contacto ✓' : 'Sin contacto —'}{company.do_not_contact ? ' · No contactar' : ''}
+                </small>
               </button>
             </div>
           ))}{companies.length === 0 && <p>No hay empresas en tu cartera.</p>}</div>
@@ -851,6 +1031,10 @@ export default function PanelApp() {
         {tab === 'stands' && <section>
           <h1>Plano e inventario</h1>
           {error && <p role="alert">{error}</p>}
+          {user.role === 'admin' && <div className="panel-toolbar">
+            <button className="btn btn-primary" onClick={() => { setError(''); setCreatingStand(true); }}>Crear stand</button>
+            <button className="btn btn-secondary" onClick={() => { setError(''); setBulkPricing(true); }}>Ajustar precio masivo</button>
+          </div>}
           <StandMap stands={stands} onSelect={setSelected} />
           <div className="panel-stand-grid">{stands.map((stand) => (
             <button key={stand.id} className={`panel-stand ${stand.enabled ? stand.status : 'inhabilitado'}`} onClick={() => setSelected(stand)}>
@@ -861,10 +1045,11 @@ export default function PanelApp() {
         {tab === 'paquetes' && user.role === 'admin' && <section>
           <h1>Paquetes comerciales</h1>
           {error && <p role="alert">{error}</p>}
+          <div className="panel-toolbar"><button className="btn btn-primary" onClick={() => { setError(''); setCreatingPackage(true); }}>Crear paquete</button></div>
           <div className="panel-list">{packages.map((item) => (
             <button key={item.id} onClick={() => { setError(''); setSelected(item); }}>
               <strong>{item.name}</strong><span>{item.currency} {Number(item.price).toLocaleString('es-BO')}</span>
-              <small>{item.active ? 'Activo' : 'Inactivo'} · {item.applies_to}</small>
+              <small>{item.active ? 'Activo' : 'Inactivo'} · {item.applies_to}{item.description ? ` · ${item.description}` : ''}</small>
             </button>
           ))}{packages.length === 0 && <p>No hay paquetes cargados.</p>}</div>
         </section>}
@@ -901,7 +1086,34 @@ export default function PanelApp() {
           <button className="panel-modal-close" onClick={() => setSelected(null)} aria-label="Cerrar">×</button>
           {'zone_id' in selected ? <>
             <span className="section-tag">Inventario</span><h2>Stand {selected.code}</h2>
-            <dl><dt>Estado</dt><dd>{selected.enabled ? selected.status.replaceAll('_', ' ') : 'Inhabilitado'}</dd><dt>Área</dt><dd>{selected.area_m2} m²</dd><dt>Precio por m²</dt><dd>{selected.currency} {selected.price_per_m2}</dd><dt>Zona</dt><dd>{selected.zone_id}</dd><dt>Ubicación</dt><dd>{selected.location_label ?? '—'}</dd></dl>
+            <dl>
+              <dt>Estado</dt><dd>{selected.enabled ? selected.status.replaceAll('_', ' ') : 'Inhabilitado'}</dd>
+              <dt>Zona</dt><dd>{zones.find((zone) => zone.id === selected.zone_id)?.name ?? selected.zone_id}</dd>
+              <dt>Ubicación</dt><dd>{selected.location_label ?? '—'}</dd>
+              <dt>Tipo</dt><dd>{selected.type}</dd>
+              <dt>Área</dt><dd>{selected.area_m2} m²</dd>
+              <dt>Precio</dt><dd>{selected.currency} {(Number(selected.area_m2) * Number(selected.price_per_m2)).toLocaleString('es-BO')} ({selected.currency} {selected.price_per_m2} / m²)</dd>
+              <dt>Cuenta regresiva</dt><dd>{selected.status === 'bloqueado_temporal' && selected.hold_expires_at
+                ? `Bloqueo hasta ${new Date(selected.hold_expires_at).toLocaleString('es-BO')}`
+                : '—'}</dd>
+              <dt>Empresa</dt><dd>{(() => {
+                const reservation = reservations.find((row) => row.stand_id === selected.id && row.status !== 'cancelado');
+                const lead = reservation ? leads.find((row) => row.id === reservation.lead_id) : null;
+                return lead ? companies.find((company) => company.id === lead.company_id)?.legal_name ?? `Empresa #${lead.company_id}` : '—';
+              })()}</dd>
+              <dt>Ejecutivo</dt><dd>{(() => {
+                const reservation = reservations.find((row) => row.stand_id === selected.id && row.status !== 'cancelado');
+                if (!reservation) return '—';
+                return executives.find((item) => item.id === reservation.executive_id)?.full_name ?? reservation.executive_id ?? '—';
+              })()}</dd>
+            </dl>
+            <details className="panel-history">
+              <summary>Historial</summary>
+              <button type="button" className="btn btn-secondary" onClick={() => void loadStandEvents(selected.id)}>Cargar historial</button>
+              <ul>{standEvents.map((item) => (
+                <li key={item.id}>{new Date(item.created_at).toLocaleString('es-BO')} · {item.from_status ?? '—'} → {item.to_status}{item.reason ? ` · ${item.reason}` : ''}</li>
+              ))}</ul>
+            </details>
             {error && <p role="alert">{error}</p>}
             {user.role === 'admin' && <form className="panel-edit-form" onSubmit={saveStand}>
               <label>Código<input name="code" defaultValue={selected.code} required maxLength={20} /></label>
@@ -970,8 +1182,10 @@ export default function PanelApp() {
               <label>Correo de acceso<input name="email" type="email" defaultValue={(selected as ExecutiveOut).email} required /></label>
               <label>Nombre visible<input name="display_name" defaultValue={(selected as ExecutiveOut).profile?.display_name ?? (selected as ExecutiveOut).full_name} required maxLength={120} /></label>
               <label>Cargo<input name="job_title" defaultValue={(selected as ExecutiveOut).profile?.job_title ?? ''} maxLength={120} /></label>
+              <label>Experiencia<textarea name="experience" defaultValue={(selected as ExecutiveOut).profile?.experience ?? ''} /></label>
               <label>WhatsApp (E.164)<input name="whatsapp_e164" type="tel" pattern="^\+[1-9][0-9]{7,14}$" placeholder="+591..." defaultValue={(selected as ExecutiveOut).profile?.whatsapp_e164 ?? ''} /></label>
               <label>Correo público<input name="public_email" type="email" defaultValue={(selected as ExecutiveOut).profile?.public_email ?? ''} /></label>
+              <label>Meta de ventas<input name="sales_goal" type="number" min="0" step="1" defaultValue={(selected as ExecutiveOut).profile?.sales_goal ?? ''} /></label>
               <label className="panel-check"><input type="checkbox" name="accepts_assignments" defaultChecked={(selected as ExecutiveOut).profile?.accepts_assignments ?? true} /> Recibir asignaciones</label>
               <button className="btn btn-primary" disabled={busy}>Guardar perfil</button>
             </form>
@@ -985,6 +1199,16 @@ export default function PanelApp() {
               {(selected as ExecutiveOut).status !== 'inactivo' && <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => void changeExecutiveStatus('deactivate')}>Desactivar</button>}
             </div>
             {issuedExecutivePassword && <p role="status">Contraseña nueva para entregar al ejecutivo: <code>{issuedExecutivePassword}</code></p>}
+            <form className="panel-edit-form" onSubmit={(event) => {
+              event.preventDefault();
+              const target = Number(new FormData(event.currentTarget).get('target_executive'));
+              if (target) void reassignExecutivePortfolio(selected as ExecutiveOut, target);
+            }}>
+              <h3>Reasignar cartera</h3>
+              <p>Empresas a su nombre: {companies.filter((company) => company.owner_executive_id === (selected as ExecutiveOut).id).length}</p>
+              <label>Ejecutivo destino<select name="target_executive" required defaultValue=""><option value="">Elegir ejecutivo</option>{executives.filter((row) => row.id !== (selected as ExecutiveOut).id).map((row) => <option key={row.id} value={row.id}>{row.profile?.display_name ?? row.full_name}</option>)}</select></label>
+              <button className="btn btn-secondary" disabled={busy}>Reasignar cartera</button>
+            </form>
           </> : 'legal_name' in selected ? <>
             <span className="section-tag">Empresa</span><h2>{(selected as Company).legal_name}</h2>
             <dl><dt>Seguimiento</dt><dd>{(selected as Company).seguimiento?.replaceAll('_', ' ') ?? 'Sin seguimiento'}</dd><dt>Origen</dt><dd>{(selected as Company).origin ?? '—'}</dd><dt>Ejecutivo</dt><dd>{(selected as Company).owner_executive_id ?? 'Sin asignar'}</dd></dl>
@@ -1036,9 +1260,17 @@ export default function PanelApp() {
               <form className="panel-edit-form" onSubmit={(event) => updateReservation(event, 'release')}>
                 <h3>Liberar reserva</h3>
                 <label>Motivo<input name="reason" required maxLength={200} /></label>
+                <label>Etapa del lead<select name="stage" defaultValue="descartado"><option value="descartado">Descartado</option><option value="negociacion">Negociación</option><option value="propuesta_enviada">Propuesta enviada</option><option value="interesado">Interesado</option><option value="contactado">Contactado</option><option value="nuevo">Nuevo</option></select></label>
                 <button className="btn btn-secondary" disabled={busy}>Liberar stand</button>
               </form>
             </>}
+            {/* `docs/03` §3.5 y `docs/05` §3.6: «Cancelar venta» es solo del administrador. */}
+            {user.role === 'admin' && <form className="panel-edit-form" onSubmit={(event) => updateReservation(event, 'cancel')}>
+              <h3>Cancelar {(selected as Reservation).status === 'vendido' ? 'venta' : 'reserva'}</h3>
+              <label>Motivo<input name="reason" required maxLength={200} /></label>
+              <label>Etapa del lead<select name="stage" defaultValue="descartado"><option value="descartado">Descartado</option><option value="negociacion">Negociación</option><option value="propuesta_enviada">Propuesta enviada</option><option value="interesado">Interesado</option><option value="contactado">Contactado</option><option value="nuevo">Nuevo</option></select></label>
+              <button className="btn btn-secondary" disabled={busy}>Cancelar {(selected as Reservation).status === 'vendido' ? 'venta' : 'reserva'}</button>
+            </form>}
           </>}
         </section>
       </div>}
@@ -1086,17 +1318,93 @@ export default function PanelApp() {
           <span className="section-tag">Administrador</span><h2>Registrar venta directa</h2>
           {error && <p role="alert">{error}</p>}
           <form className="panel-edit-form" onSubmit={createDirectSale}>
-            <label>Empresa existente<select name="company_id" required defaultValue=""><option value="">Selecciona empresa</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.legal_name}</option>)}</select></label>
+            <label>Empresa existente<select name="company_id" defaultValue=""><option value="">Selecciona empresa (o crea una nueva abajo)</option>{companies.map((company) => <option key={company.id} value={company.id}>{company.legal_name}</option>)}</select></label>
+            <h3>Nueva empresa (opcional)</h3>
+            <label>Razón social<input name="new_legal_name" maxLength={200} /></label>
+            <label>País<input name="new_country" defaultValue="Bolivia" maxLength={60} /></label>
+            <label>NIT<input name="new_tax_id" maxLength={40} /></label>
+            <label>Rubro<select name="new_rubro_id" defaultValue=""><option value="">Sin rubro</option>{rubros.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
             <label>Ejecutivo que cerró<select name="executive_id" required defaultValue=""><option value="">Selecciona ejecutivo</option>{executives.filter((item) => item.status === 'activo').map((item) => <option key={item.id} value={item.id}>{item.profile?.display_name ?? item.full_name}</option>)}</select></label>
             <h3>Stands disponibles</h3>
             {stands.filter((stand) => stand.enabled && stand.status === 'disponible').map((stand) => <div className="panel-line-row" key={stand.id}>
-              <label className="panel-check"><input type="checkbox" name={`stand_${stand.id}`} /> {stand.code} · {stand.area_m2} m²</label>
-              <label>Paquete<select name={`package_${stand.id}`} defaultValue=""><option value="">Básico</option>{packages.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.currency} {item.price}</option>)}</select></label>
+              <label className="panel-check">
+                <input
+                  type="checkbox"
+                  name={`stand_${stand.id}`}
+                  checked={stand.id in directSaleItems}
+                  onChange={(event) => setDirectSaleItems((current) => {
+                    const next = { ...current };
+                    if (event.target.checked) next[stand.id] = next[stand.id] ?? null;
+                    else delete next[stand.id];
+                    return next;
+                  })}
+                /> {stand.code} · {stand.area_m2} m² · {stand.currency} {(Number(stand.area_m2) * Number(stand.price_per_m2)).toLocaleString('es-BO')}
+              </label>
+              <label>Paquete<select
+                name={`package_${stand.id}`}
+                value={directSaleItems[stand.id] ?? ''}
+                disabled={!(stand.id in directSaleItems)}
+                onChange={(event) => setDirectSaleItems((current) => ({ ...current, [stand.id]: event.target.value ? Number(event.target.value) : null }))}
+              ><option value="">Básico</option>{packages.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.currency} {item.price}</option>)}</select></label>
             </div>)}
-            <label>Monto total<input name="total_amount" type="number" min="0.01" step="0.01" required /></label>
+            <p className="panel-note">Total calculado (el paquete incluye el stand y reemplaza su precio): <strong>{directSaleTotalCalc.toFixed(2)}</strong></p>
+            <label>Monto total<input name="total_amount" type="number" min="0.01" step="0.01" value={directSaleTotal === '' ? directSaleTotalCalc.toFixed(2) : directSaleTotal} onChange={(event) => setDirectSaleTotal(event.target.value)} required /></label>
+            {directSaleTotal !== '' && Number(directSaleTotal) !== directSaleTotalCalc && (
+              <label>Motivo del ajuste del monto<input value={directSaleReason} onChange={(event) => setDirectSaleReason(event.target.value)} maxLength={200} required /></label>
+            )}
             <label>Anticipo<input name="advance_amount" type="number" min="0" step="0.01" /></label>
             <label>Notas<textarea name="notes" maxLength={500} /></label>
             <button className="btn btn-primary" disabled={busy}>{busy ? 'Registrando…' : 'Confirmar venta'}</button>
+          </form>
+        </section>
+      </div>}
+      {creatingStand && user.role === 'admin' && <div className="panel-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setCreatingStand(false); }}>
+        <section className="panel-modal" role="dialog" aria-modal="true" aria-labelledby="new-stand-title">
+          <button className="panel-modal-close" onClick={() => setCreatingStand(false)} aria-label="Cerrar">×</button>
+          <span className="section-tag">Inventario</span><h2 id="new-stand-title">Crear stand</h2>
+          {error && <p role="alert">{error}</p>}
+          <form className="panel-edit-form" onSubmit={createStand}>
+            <label>Código<input name="code" required maxLength={20} /></label>
+            <label>Zona<select name="zone_id" required defaultValue=""><option value="">Selecciona zona</option>{zones.map((zone) => <option key={zone.id} value={zone.id}>{zone.name}</option>)}</select></label>
+            <label>Ubicación visible<input name="location_label" maxLength={120} /></label>
+            <label>Tipo<select name="type" required defaultValue="interior"><option value="interior">Interior</option><option value="exterior">Exterior</option></select></label>
+            <label>Área (m²)<input name="area_m2" type="number" min="0.01" step="0.01" defaultValue="9" required /></label>
+            <label>Precio por m²<input name="price_per_m2" type="number" min="0" step="0.01" required /></label>
+            <label>Referencia del plano (map_ref)<input name="map_ref" required maxLength={60} /></label>
+            <label>Notas<textarea name="notes" /></label>
+            <button className="btn btn-primary" disabled={busy}>{busy ? 'Creando…' : 'Crear stand'}</button>
+          </form>
+        </section>
+      </div>}
+      {bulkPricing && user.role === 'admin' && <div className="panel-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setBulkPricing(false); }}>
+        <section className="panel-modal" role="dialog" aria-modal="true" aria-labelledby="bulk-price-title">
+          <button className="panel-modal-close" onClick={() => setBulkPricing(false)} aria-label="Cerrar">×</button>
+          <span className="section-tag">Inventario</span><h2 id="bulk-price-title">Ajustar precio masivo</h2>
+          {error && <p role="alert">{error}</p>}
+          <form className="panel-edit-form" onSubmit={applyBulkPrice}>
+            <p>Se aplica sobre la selección indicada y se pide confirmación con la vista previa.</p>
+            <label>Precio por m²<input name="price_per_m2" type="number" min="0.01" step="0.01" required /></label>
+            <label>Zona (opcional)<select name="zone_id" defaultValue=""><option value="">Todas las zonas</option>{zones.map((zone) => <option key={zone.id} value={zone.id}>{zone.name}</option>)}</select></label>
+            <label>Tipo (opcional)<select name="type" defaultValue=""><option value="">Todos los tipos</option><option value="interior">Interior</option><option value="exterior">Exterior</option></select></label>
+            <button className="btn btn-primary" disabled={busy}>{busy ? 'Aplicando…' : 'Revisar y aplicar'}</button>
+          </form>
+        </section>
+      </div>}
+      {creatingPackage && user.role === 'admin' && <div className="panel-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setCreatingPackage(false); }}>
+        <section className="panel-modal" role="dialog" aria-modal="true" aria-labelledby="new-package-title">
+          <button className="panel-modal-close" onClick={() => setCreatingPackage(false)} aria-label="Cerrar">×</button>
+          <span className="section-tag">Paquete comercial</span><h2 id="new-package-title">Crear paquete</h2>
+          {error && <p role="alert">{error}</p>}
+          <form className="panel-edit-form" onSubmit={createPackage}>
+            <label>Nombre<input name="name" required maxLength={80} /></label>
+            <label>Descripción<textarea name="description" /></label>
+            <label>Precio por stand<input name="price" type="number" min="0" step="0.01" required /></label>
+            <label>Moneda<input name="currency" defaultValue="$us" required maxLength={8} /></label>
+            <label>Beneficios (uno por línea)<textarea name="benefits" rows={6} /></label>
+            <label>Aplica a<select name="applies_to" defaultValue="ambos"><option value="ambos">Interior y exterior</option><option value="interior">Interior</option><option value="exterior">Exterior</option></select></label>
+            <label>Orden<input name="sort_order" type="number" min="0" step="1" defaultValue="0" /></label>
+            <label className="panel-check"><input type="checkbox" name="active" defaultChecked /> Activo</label>
+            <button className="btn btn-primary" disabled={busy}>{busy ? 'Creando…' : 'Crear paquete'}</button>
           </form>
         </section>
       </div>}

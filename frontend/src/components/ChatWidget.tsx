@@ -26,6 +26,7 @@ const text = {
 };
 
 const SESSION_KEY = 'emc_chat_session';
+const CONVERSATION_KEY = 'emc_chat_conversation';
 
 interface ChatLine {
   role: 'usuario' | 'asistente';
@@ -48,10 +49,30 @@ function storedSessionId(): string {
   }
 }
 
+/** Conversación guardada por el backend para vincularla al lead (AF-06). */
+function storedConversationId(): number | undefined {
+  try {
+    const raw = window.sessionStorage.getItem(CONVERSATION_KEY);
+    return raw ? Number(raw) || undefined : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function rememberConversationId(id: number | undefined): void {
+  try {
+    if (id) window.sessionStorage.setItem(CONVERSATION_KEY, String(id));
+    else window.sessionStorage.removeItem(CONVERSATION_KEY);
+  } catch {
+    /* Sin sessionStorage el vínculo dura lo que la sesión de la pestaña. */
+  }
+}
+
 /** Lleva al visitante a la sección que responde a la acción del chat. */
-function applyAction(action: ChatAction): void {
+function applyAction(action: ChatAction, conversationId?: number): void {
   if (action === 'abrir_formulario' || action === 'hablar_ejecutivo') {
-    openRequestForm({ source: 'chat' });
+    // `docs/05` §1.3: al dejar los datos se vincula el chat al lead.
+    openRequestForm({ source: 'chat', conversationId });
     return;
   }
   const target = action === 'ver_plano' ? 'plano' : action === 'ver_paquetes' ? 'paquetes' : null;
@@ -61,6 +82,7 @@ function applyAction(action: ChatAction): void {
 export default function ChatWidget() {
   const [open, setOpen] = useState(false);
   const [sessionId, setSessionId] = useState<string>(storedSessionId);
+  const [conversationId, setConversationId] = useState<number | undefined>(storedConversationId);
   const [lines, setLines] = useState<ChatLine[]>([{ role: 'asistente', content: text.welcome }]);
   const [suggestions, setSuggestions] = useState<string[]>([
     'Precios',
@@ -86,6 +108,8 @@ export default function ChatWidget() {
       /* El chat sigue funcionando si el navegador deshabilita sessionStorage. */
     }
     setSessionId(nextId);
+    setConversationId(undefined);
+    rememberConversationId(undefined);
     setLines([{ role: 'asistente', content: text.welcome }]);
     setError('');
     setDraft('');
@@ -104,9 +128,13 @@ export default function ChatWidget() {
         session_id: sessionId,
         message: clean.slice(0, text.maxChars),
       });
+      if (reply.conversation_id) {
+        setConversationId(reply.conversation_id);
+        rememberConversationId(reply.conversation_id);
+      }
       setLines((current) => [...current, { role: 'asistente', content: reply.respuesta }]);
       setSuggestions(reply.sugerencias?.length ? reply.sugerencias : suggestions);
-      applyAction(reply.accion_ui);
+      applyAction(reply.accion_ui, reply.conversation_id ?? conversationId);
     } catch (reason) {
       setLines((current) => [
         ...current,
@@ -166,7 +194,7 @@ export default function ChatWidget() {
                 {suggestion}
               </button>
             ))}
-            <button type="button" className="chat-leave-data" onClick={() => openRequestForm({ source: 'chat' })}>
+            <button type="button" className="chat-leave-data" onClick={() => openRequestForm({ source: 'chat', conversationId })}>
               {text.leaveData}
             </button>
           </div>

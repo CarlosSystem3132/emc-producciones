@@ -8,8 +8,23 @@
 
 import type { PublicPackage, PublicStand } from './types';
 
-/** Máximo de stands por solicitud (`docs/01` §4, configurable en el panel). */
-export const MAX_SELECTION = 3;
+/**
+ * Máximo de stands por solicitud (`docs/01` §4). El valor vigente lo define el
+ * panel (`hold.max_stands`, `docs/03` §3.12) y lo publica `GET /v1/public/event`.
+ */
+export const DEFAULT_MAX_SELECTION = 3;
+let maxSelection = DEFAULT_MAX_SELECTION;
+
+export function getMaxSelection(): number {
+  return maxSelection;
+}
+
+export function setMaxSelection(value: number | undefined): void {
+  if (Number.isInteger(value) && (value as number) > 0) {
+    maxSelection = value as number;
+    emit();
+  }
+}
 
 export interface SelectionItem {
   stand: PublicStand;
@@ -55,7 +70,7 @@ export function packagesForStand(
 /** Añade un stand a la bandeja (sin duplicar y respetando el máximo). */
 export function addStand(stand: PublicStand, pack: PublicPackage | null = null): boolean {
   if (selection.some((item) => item.stand.id === stand.id)) return true;
-  if (selection.length >= MAX_SELECTION) return false;
+  if (selection.length >= getMaxSelection()) return false;
   selection = [
     ...selection,
     {
@@ -121,9 +136,28 @@ export const OPEN_REQUEST_FORM_EVENT = 'emc:open-request-form';
 export interface OpenRequestFormDetail {
   /** Origen de la apertura (plano, whatsapp, paquetes…). */
   source?: string;
+  /**
+   * Conversación del chat que abre el formulario (AF-06): el lead debe
+   * vincularse a ella (`docs/06` §2, AF-01 paso 5).
+   */
+  conversationId?: number;
 }
 
 /** Abre el formulario flotante único desde cualquier isla o botón del sitio. */
 export function openRequestForm(detail: OpenRequestFormDetail = {}): void {
   window.dispatchEvent(new CustomEvent<OpenRequestFormDetail>(OPEN_REQUEST_FORM_EVENT, { detail }));
+}
+
+// --------------------------------------------------------- Refresco del plano
+
+export const STANDS_REFRESH_EVENT = 'emc:refresh-stands';
+
+export interface StandsRefreshDetail {
+  /** Aviso que muestra el plano junto al refresco (por ejemplo tras un 409). */
+  notice?: string;
+}
+
+/** Pide al plano público una actualización inmediata de la disponibilidad. */
+export function refreshStands(notice?: string): void {
+  window.dispatchEvent(new CustomEvent<StandsRefreshDetail>(STANDS_REFRESH_EVENT, { detail: { notice } }));
 }

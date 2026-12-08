@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { apiGet, apiPost, ApiError } from '../lib/api';
+import { apiGet, apiPost, ApiError, apiUrl } from '../lib/api';
 import {
   clearSelection,
   getSelection,
   OPEN_REQUEST_FORM_EVENT,
+  type OpenRequestFormDetail,
+  refreshStands,
   selectionTotalsByCurrency,
   subscribeSelection,
 } from '../lib/publicState';
-import type { PublicRequestIn, PublicRequestOut } from '../lib/types';
+import type { PublicEvent, PublicRequestIn, PublicRequestOut } from '../lib/types';
 import { countdownTo } from '../lib/format';
 
 const text = {
@@ -33,6 +35,18 @@ export default function PublicRequestModal() {
   const [result, setResult] = useState<PublicRequestOut | null>(null);
   const [rubros, setRubros] = useState<string[]>([]);
   const [turnstileToken, setTurnstileToken] = useState('');
+  /** Origen del lead (`docs/04` §1.3): `web`, `whatsapp` o `chat` (AF-01). */
+  const [origin, setOrigin] = useState<'web' | 'whatsapp' | 'chat'>('web');
+  /** Conversación del chat que abre el formulario (AF-06: se vincula al lead). */
+  const [conversationId, setConversationId] = useState<number | undefined>();
+  /** Un stand fue tomado por otro cliente: hay que volver al plano (`docs/03` §1.2). */
+  const [standConflict, setStandConflict] = useState(false);
+  /** `legal.texts.aviso_datos` del panel (`docs/03` §1.2 y §3.12). */
+  const [avisoDatos, setAvisoDatos] = useState('');
+  /** Recuperación de la constancia por código (`docs/05` §1.1). */
+  const [recoverOpen, setRecoverOpen] = useState(false);
+  const [recoverPending, setRecoverPending] = useState(false);
+  const [recoverMessage, setRecoverMessage] = useState('');
   const turnstileId = useRef<string | null>(null);
   const [, setSelectionVersion] = useState(0);
   const [now, setNow] = useState(() => Date.now());
@@ -46,7 +60,11 @@ export default function PublicRequestModal() {
   }, [result?.expires_at]);
 
   useEffect(() => {
-    const show = () => {
+    const show = (event: Event) => {
+      const detail = (event as CustomEvent<OpenRequestFormDetail>).detail ?? {};
+      setOrigin(detail.source === 'whatsapp' ? 'whatsapp' : detail.source === 'chat' ? 'chat' : 'web');
+      setConversationId(detail.conversationId);
+      setStandConflict(false);
       setMessage('');
       setResult(null);
       setOpen(true);
@@ -62,6 +80,14 @@ export default function PublicRequestModal() {
     apiGet<{ items: { id: number; name: string }[] }>('/v1/public/rubros')
       .then((response) => { if (active) setRubros(response.items.map((item) => item.name)); })
       .catch(() => { if (active) setRubros([]); });
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    apiGet<PublicEvent>('/v1/public/event')
+      .then((event) => { if (active) setAvisoDatos(event.aviso_datos ?? ''); })
+      .catch(() => { /* Sin aviso configurado el formulario sigue funcionando. */ });
     return () => { active = false; };
   }, []);
 
@@ -112,6 +138,8 @@ export default function PublicRequestModal() {
       web: String(form.get('web') ?? ''),
       turnstile_token: turnstileToken || undefined,
       stands: getSelection().map(({ stand, packageId }) => ({ stand_id: stand.id, package_id: packageId })),
+      origin,
+      conversation_id: origin === 'chat' ? conversationId : undefined,
     };
     try {
       const response = await apiPost<PublicRequestOut>('/v1/public/requests', payload, {
@@ -119,10 +147,42 @@ export default function PublicRequestModal() {
       });
       setResult(response);
       clearSelection();
+      // `docs/03` §1.3: sin stands (botón de WhatsApp o chat) se abre WhatsApp
+      // automáticamente y el botón queda como respaldo.
+      if (origin !== 'web' && !payload.stands?.length && response.whatsapp_url) {
+        window.open(response.whatsapp_url, '_blank', 'noopener,noreferrer');
+      }
     } catch (error) {
+      if (error instanceof ApiError && error.status === 409) setStandConflict(true);
       setMessage(error instanceof ApiError ? error.translation.message : 'No se pudo enviar. Intente nuevamente.');
     } finally {
       setPending(false);
+    }
+  }
+
+  /** `docs/05` §1.1: si se cerró la página, la constancia se descarga con el código. */
+  async function recover(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setRecoverPending(true);
+    setRecoverMessage('');
+    const form = new FormData(event.currentTarget);
+    const code = String(form.get('codigo') ?? '').trim().toUpperCase();
+    const correo = String(form.get('correo') ?? '').trim();
+    try {
+      const response = await apiPost<{ constancia_url: string }>(
+        `/v1/public/requests/${encodeURIComponent(code)}/constancia-link`,
+        { correo },
+      );
+      window.location.href = apiUrl(response.constancia_url);
+    } catch (error) {
+      // No se revela si el código existe: la respuesta es la misma si el correo no coincide.
+      setRecoverMessage(
+        error instanceof ApiError && error.status === 404
+          ? 'No encontramos una solicitud con ese código y correo.'
+          : 'No se pudo recuperar la constancia. Intente nuevamente.',
+      );
+    } finally {
+      setRecoverPending(false);
     }
   }
 
@@ -153,8 +213,12 @@ export default function PublicRequestModal() {
                 {result.executive.public_email && <p>Correo: {result.executive.public_email}</p>}
               </div>
             )}
-            {result.constancia_url && <a className="btn btn-primary" href={result.constancia_url}>Descargar constancia PDF</a>}
-            {result.whatsapp_url && <a className="btn btn-outline" href={result.whatsapp_url} target="_blank" rel="noreferrer">Escribir por WhatsApp</a>}
+            {result.constancia_url && <a className="btn btn-primary" href={apiUrl(result.constancia_url)}>Descargar constancia PDF</a>}
+            {result.whatsapp_url && (
+              <a className="btn btn-outline" href={result.whatsapp_url} target="_blank" rel="noreferrer">
+                {result.expires_at ? 'Escribir a mi ejecutivo por WhatsApp' : 'Abrir WhatsApp'}
+              </a>
+            )}
             <p>{text.warning}</p>
             <button className="btn btn-outline" type="button" onClick={() => setOpen(false)}>Cerrar</button>
           </div>
@@ -173,11 +237,43 @@ export default function PublicRequestModal() {
               <label>{text.country}<select name="pais" required defaultValue="Bolivia"><option>Bolivia</option><option>Perú</option><option>Brasil</option><option>Argentina</option><option>Otro</option></select></label>
               <label>{text.whatsapp}<input name="whatsapp" type="tel" inputMode="tel" pattern="^\+[1-9][0-9]{7,14}$" maxLength={16} placeholder="+591…" aria-describedby="request-whatsapp-help" required /><small id="request-whatsapp-help">Usa +, el código de país y el número, por ejemplo +591…</small></label>
               <label className="request-honeypot" aria-hidden="true">Sitio web<input name="web" tabIndex={-1} autoComplete="off" /></label>
-              {import.meta.env.PUBLIC_PRIVACY_URL && <p><a href={import.meta.env.PUBLIC_PRIVACY_URL}>{text.privacy}</a></p>}
               {import.meta.env.PUBLIC_TURNSTILE_SITE_KEY && <div id="turnstile-widget" />}
               {message && <p role="alert" className="request-error">{message}</p>}
               <button className="btn btn-primary" type="submit" disabled={pending}>{pending ? text.loading : text.submit}</button>
+              {/* `docs/03` §1.2: debajo del botón, aviso con enlace al tratamiento de datos. */}
+              <p className="request-privacy">
+                {avisoDatos && <>{avisoDatos} </>}
+                {import.meta.env.PUBLIC_PRIVACY_URL && <a href={import.meta.env.PUBLIC_PRIVACY_URL}>{text.privacy}</a>}
+              </p>
+              {standConflict && (
+                <button
+                  className="btn btn-outline"
+                  type="button"
+                  onClick={() => {
+                    // `docs/03` §1.2: el 409 vuelve al plano con la disponibilidad real.
+                    refreshStands();
+                    setOpen(false);
+                    document.getElementById('plano')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                  }}
+                >
+                  Volver al plano
+                </button>
+              )}
             </form>
+
+            {recoverOpen ? (
+              <form className="public-request-recover" onSubmit={recover}>
+                <label>Código de solicitud<input name="codigo" placeholder="EMC-00123" pattern="[Ee][Mm][Cc]-[0-9]{5}" required /></label>
+                <label>Correo con el que solicitó<input name="correo" type="email" required /></label>
+                {recoverMessage && <p role="alert" className="request-error">{recoverMessage}</p>}
+                <button className="btn btn-primary" type="submit" disabled={recoverPending}>{recoverPending ? 'Buscando…' : 'Descargar constancia'}</button>
+                <button className="btn btn-link" type="button" onClick={() => { setRecoverOpen(false); setRecoverMessage(''); }}>Volver</button>
+              </form>
+            ) : (
+              <button className="btn btn-link" type="button" onClick={() => setRecoverOpen(true)}>
+                ¿Ya tiene una solicitud? Recupere su constancia con el código
+              </button>
+            )}
           </>
         )}
       </section>

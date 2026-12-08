@@ -74,6 +74,13 @@ export interface PublicEvent {
   event_date: string | null;
   venue: string;
   goals: Record<string, unknown>;
+  /** Ajustes del panel que usa el sitio público (`docs/03` §1.1–1.2). */
+  limits?: {
+    /** `hold.max_stands`: máximo de stands por solicitud. */
+    max_stands_per_request?: number;
+  };
+  /** `legal.texts.aviso_datos`: aviso de tratamiento de datos. */
+  aviso_datos?: string;
 }
 
 /** Línea de stand de la solicitud (`POST /v1/public/requests`). */
@@ -89,6 +96,13 @@ export interface PublicRequestIn {
   pais: string;
   whatsapp: string;
   stands?: PublicRequestStandIn[];
+  /**
+   * Origen del lead (`docs/04` §1.3, AF-01): el sitio envía `web`, el botón
+   * flotante de WhatsApp `whatsapp` y el chat `chat`.
+   */
+  origin?: 'web' | 'whatsapp' | 'chat';
+  /** Conversación del chat que originó la solicitud (AF-06, `docs/06` §2). */
+  conversation_id?: number;
   /** Honeypot: debe ir vacío. */
   web?: string;
   /** Token de Turnstile (solo si hay clave configurada). */
@@ -108,6 +122,26 @@ export interface PublicRequestStandOut {
   package_id?: number | null;
   package_name?: string | null;
   [key: string]: unknown;
+}
+
+// ----------------------------------------------------------------- Chat público
+
+/** Acciones de interfaz que devuelve el chat (`docs/06` AF-06, `docs/03` §1.4). */
+export type ChatAction =
+  | 'abrir_formulario'
+  | 'hablar_ejecutivo'
+  | 'ver_plano'
+  | 'ver_paquetes'
+  | 'ninguna';
+
+/** `POST /v1/public/chat` (`ChatOut` en `docs/04` §6.1). */
+export interface ChatReplyOut {
+  respuesta: string;
+  intencion: string;
+  accion_ui: ChatAction;
+  conversation_id: number;
+  derivada: boolean;
+  sugerencias?: string[];
 }
 
 /** `POST /v1/public/requests` (201). */

@@ -146,18 +146,41 @@ public_router = APIRouter(prefix="/v1/public", tags=["publico-evento"])
 
 @public_router.get("/event")
 async def public_event(db: DbSession) -> dict[str, Any]:
-    """Datos públicos del evento (`docs/04` §1.1, tabla `events`)."""
+    """Datos públicos del evento (`docs/04` §1.1, tabla `events`).
+
+    Incluye además los ajustes que el sitio público necesita para sus formularios
+    (`docs/03` §1.1–1.2): máximo de stands por solicitud (`hold.max_stands`) y el
+    aviso de datos (`legal.texts.aviso_datos`) que el administrador configura.
+    """
     from app.modules.settings.models import Event
 
     event = (await db.execute(select(Event).order_by(Event.id).limit(1))).scalar_one_or_none()
-    if event is None:
-        return {"name": "", "event_date": None, "venue": "", "goals": {}}
-    return {
-        "name": event.name,
-        "event_date": event.event_date,
-        "venue": event.venue,
-        "goals": event.goals or {},
+    max_stands = await settings_service.get_setting(db, "hold.max_stands")
+    legal_texts = await settings_service.get_setting(db, "legal.texts") or {}
+    payload: dict[str, Any] = {
+        "name": "",
+        "event_date": None,
+        "venue": "",
+        "goals": {},
+        "limits": {
+            "max_stands_per_request": max_stands if isinstance(max_stands, int) else 3,
+        },
+        "aviso_datos": (
+            legal_texts.get("aviso_datos", "")
+            if isinstance(legal_texts, dict)
+            else ""
+        ),
     }
+    if event is not None:
+        payload.update(
+            {
+                "name": event.name,
+                "event_date": event.event_date,
+                "venue": event.venue,
+                "goals": event.goals or {},
+            }
+        )
+    return payload
 
 
 @public_router.get("/rubros")

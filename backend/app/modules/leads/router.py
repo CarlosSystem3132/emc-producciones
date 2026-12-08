@@ -25,6 +25,7 @@ from app.modules.leads import service as leads_service
 from app.modules.leads.models import Activity, Lead
 from app.modules.leads.schemas import (
     ActivityCreate,
+    ConstanciaRecover,
     Discard,
     LeadPatch,
     PublicRequest,
@@ -69,6 +70,25 @@ async def public_constancia(code: str, token: str, db: DbSession) -> Response:
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="constancia-{code}.pdf"'},
     )
+
+
+@public_router.post("/requests/{code}/constancia-link")
+async def public_constancia_link(
+    code: str, payload: ConstanciaRecover, request: Request, db: DbSession
+) -> dict[str, Any]:
+    """Recupera el enlace de la constancia por código (`docs/05` §1.1).
+
+    Para quien cerró la página sin descargarla: devuelve el enlace firmado que
+    sirve `GET /v1/public/requests/{code}/constancia`. No se informa si el código
+    existe: la respuesta es 404 también cuando el correo no coincide.
+    """
+    check_rate_limit(ip=client_ip(request), email=str(payload.correo))
+    url = await leads_service.signed_constancia_for_contact(
+        db, code, str(payload.correo)
+    )
+    if url is None:
+        raise ProblemError(404, "not_found", entity="document")
+    return {"constancia_url": url}
 
 
 # ------------------------------------------------------------- ambas superficies

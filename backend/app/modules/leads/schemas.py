@@ -15,6 +15,16 @@ class PublicRequestStand(BaseModel):
     package_id: int | None = Field(default=None, gt=0)
 
 
+class ConstanciaRecover(BaseModel):
+    """Recuperación de la constancia por código (`docs/05` §1.1).
+
+    Exige el correo de la solicitud además del código: los códigos son
+    consecutivos y la constancia contiene datos de la empresa.
+    """
+
+    correo: EmailStr
+
+
 class PublicRequest(BaseModel):
     empresa: str = Field(min_length=2, max_length=150)
     correo: EmailStr
