@@ -97,11 +97,14 @@ export default function AuditPanel() {
       <ul className="panel-list">
         {rows.map((entry) => (
           <li key={entry.id} className="panel-list-row">
-            <span>{entry.created_at ? new Date(entry.created_at).toLocaleString('es-BO') : ''}</span>
-            <span>{entry.actor_kind === 'sistema' ? 'Sistema' : `Usuario ${entry.actor_user_id ?? '—'}`}</span>
-            <strong>{entry.action}</strong>
-            <span>{entry.entity} {entry.entity_id ?? ''}</span>
-            <small>{entry.diff ? JSON.stringify(entry.diff) : ''}</small>
+            <div className="panel-row-main">
+              <strong>{entry.action} · {entry.entity} {entry.entity_id ?? ''}</strong>
+              <span>
+                {entry.created_at ? new Date(entry.created_at).toLocaleString('es-BO') : ''} ·{' '}
+                {entry.actor_kind === 'sistema' ? 'Sistema' : `Usuario ${entry.actor_user_id ?? '—'}`}
+              </span>
+              {entry.diff && <small className="panel-row-code">{JSON.stringify(entry.diff)}</small>}
+            </div>
           </li>
         ))}
       </ul>

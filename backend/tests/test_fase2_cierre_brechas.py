@@ -200,13 +200,12 @@ async def test_alerta_de_lead_sin_primer_contacto_llega_al_admin(
     created = await internal_router._alert_leads_without_first_contact(db)
 
     assert created >= 2  # ejecutivo + administrador
-    kinds = {
-        row.kind: row.user_id
+    recipients = {
+        row.user_id
         for row in (await db.execute(select(Notification))).scalars().all()
         if row.kind == "lead_sin_primer_contacto"
     }
-    assert seed_users["ejecutivo"] in kinds.values()
-    assert seed_users["admin"] in kinds.values()
+    assert recipients == {seed_users["ejecutivo"], seed_users["admin"]}
 
 
 async def test_notificaciones_solo_son_del_propietario(
@@ -221,7 +220,7 @@ async def test_notificaciones_solo_son_del_propietario(
     db.add(Notification(user_id=other, kind="nuevo_lead_asignado", payload={"lead": "EMC-00002"}))
     await db.commit()
 
-    headers = await auth_headers(client, ADMIN_EMAIL, ADMIN_PASSWORD)
+    headers = await auth_headers(client, EXEC_EMAIL, EXEC_PASSWORD)
     page = (await client.get("/v1/exec/notifications", headers=headers)).json()
     assert [row["kind"] for row in page["items"]] == ["nuevo_lead_asignado"]
     mine = page["items"][0]["id"]

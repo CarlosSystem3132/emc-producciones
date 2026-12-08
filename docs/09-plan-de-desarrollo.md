@@ -45,7 +45,7 @@ Una fase a la vez; no se adelanta alcance de otra.
 | 1. Núcleo comercial | Migración de ajuste (`04`); usuarios y ejecutivos, ajustes, zonas, **administración de stands y paquetes**, regla de precio, máquina de estados con bloqueo atómico y servicio de liberación, venta directa, empresas y contactos, seguimiento por etapas, importación con duplicados, asignación equitativa, auditoría | 10 intentos simultáneos sobre un stand dan 1 éxito; permisos entre ejecutivos; 5 empresas importadas |
 | 2. Sitio y panel del ejecutivo | Sitio conectado a la API (plano de 3 estados, paquetes, formulario flotante corto), constancia PDF, WhatsApp; panel del ejecutivo y del administrador con plano interactivo y ventanas flotantes; workflows `dispatch_outbound`, `tick`, `error_notify`  | 🟡 Implementación local ejecutable; correo probado en Mailpit. Falta probar con stand y ejecutivo asignado; falta SMTP real y despliegue |
 | 3. Documentos e invitaciones | Plantillas EXPOINCO (publicar = aprobar), asistente «Nuevo documento» (precio, descuento, PDF, envío automático por correo), invitaciones automáticas o manuales, lista de exclusión, N1, panel Envíos | Invitación a las 5 empresas sin incidentes; un ejecutivo envía un documento de una plantilla publicada |
-| 4. Chat | Preguntas frecuentes, agente de IA (router de 3 proveedores), panel Chat y FAQ | Evaluación revisada por el administrador; degradación sin IA verificada |
+| 4. Chat | Preguntas frecuentes, agente de IA (router de 3 proveedores), panel Chat y FAQ | Transcripciones revisadas por el administrador; degradación sin IA verificada |
 | 5. Reportes y endurecimiento | Dashboards, reportes CSV, workflow `daily`, seguridad, carga, restauración de respaldo, paso a LLM de pago | Lista de seguridad cerrada; carga objetivo sostenida |
 | 6. Aceptación | Pruebas con el administrador y los 4 ejecutivos, capacitación, congelamiento | Aceptación firmada |
 
@@ -63,7 +63,8 @@ Una fase a la vez; no se adelanta alcance de otra.
 | 0. Fundamentos | ⚠️ Implementación local; despliegue no verificado | `tests/test_auth.py`, `tests/test_health.py`, `tests/test_internal.py`; faltan evidencias de Neon, Render y n8n desplegados |
 | 1. Núcleo comercial | ✅ Implementada local; aceptación de negocio pendiente | Suite completa PostgreSQL: 77 pruebas aprobadas el 6 de diciembre de 2026; carga de prueba no equivale a aceptación del dueño |
 | 2. Sitio y panel del ejecutivo | 🟡 Implementación local; aceptación pendiente | Sitio conectado (stands, paquetes, rubros y solicitud), constancia PDF firmada, `/panel/` con login por rol mediante correo y contraseña, sin cambio obligatorio al primer ingreso; paneles y tres workflows locales. Cierre de brechas en §11 (Configuración, Auditoría, campana, recuperación de contraseña, tablero/alertas, filtros y cuenta regresiva del sitio) |
-| 3. Documentos e invitaciones | 🟡 Implementación local; aceptación pendiente | `tests/test_fase3_documentos.py` y `tests/test_fase3_invitaciones.py` (criterios AF-05 y AF-04, N1 con plantilla publicada y vista previa PDF); suite completa de 117 pruebas en verde. Falta la prueba con las 5 empresas del dueño, SMTP real y despliegue |
+| 3. Documentos e invitaciones | ✅ Implementación local completa; aceptación de correo pendiente | Suite completa PostgreSQL en verde; flujos AF-04/AF-05, plantillas EXPOINCO, PDF, invitación, N1 y panel Envíos. Pendientes: conectar/importar n8n local con Mailpit y probar extremo a extremo; prueba del dueño con 5 empresas, SMTP real y despliegue autorizado |
+| 4. Chat | 🟡 Iniciada; validada localmente | Suite completa PostgreSQL en verde; AF-06, FAQ, proveedores IA, defensa de entrada/salida, panel y widget público montado. Pendientes: claves reales de proveedores y aceptación del administrador |
 
 **Última ejecución registrada (5 de diciembre de 2026, antes de las pruebas
 nuevas de Fase 2):** suite completa en verde sobre PostgreSQL 16 (70 pruebas,
@@ -390,3 +391,173 @@ de pruebas (`docs/08` §10) y `npm run build` del frontend.
    automática. Conviene definir la rampa antes de la Fase 5.
 6. La sección «Respaldos» de Configuración es informativa: el estado del
    respaldo se publica con el workflow `daily` (Fase 5).
+
+## 12. Revisión de Fase 4 (8 de diciembre de 2026)
+
+Auditoría de la Fase 4 (chat, preguntas frecuentes y router de IA) contra
+`docs/03` §1.4 y §3.10, `docs/04` §7 y §8 y `docs/06` AF-06. Alcance verificado:
+`app/modules/chat/`, `app/modules/faq/`, `app/modules/llm_router/`,
+`tests/test_fase4_chat.py`, `frontend/src/components/ChatWidget.tsx` y
+`ChatFaqPanel.tsx`. La superficie de rutas coincide con `docs/04` §6.3 (6 de
+chat, 5 de FAQ y 3 de proveedores de IA) y el modelo con §1.5.
+
+### Defectos corregidos
+
+1. **Roles inválidos en el prompt.** La historia de la conversación se enviaba
+   con los roles internos `usuario`/`asistente`, que la API del proveedor no
+   acepta: con historia real, la llamada al modelo fallaba. Ahora se mapean a
+   `user`/`assistant` (`chat/service.py`, `LLM_ROLES`).
+2. **Mensaje del visitante duplicado en el prompt.** El mensaje se agregaba a la
+   sesión antes de consultar el historial; el autoflush lo incluía en la historia
+   y además se agregaba como mensaje actual. El mensaje ahora se persiste después
+   de construir el prompt.
+3. **Estado público duplicado e inconsistente.** `chat/tools.py` reimplementaba
+   `public_status` y no consideraba los bloqueos vencidos: el chat publicaba
+   «Reservado» donde el sitio público ya mostraba «Disponible». La única fuente es
+   `stands/service.py: public_display_status` (3 estados, `docs/03` §0), usada por
+   el plano público y por las herramientas del chat.
+4. **Falta de defensa ante inyección y filtrado de salida** (`docs/04` §8).
+   Nuevo `app/modules/chat/guard.py`: los mensajes que intentan sobrescribir las
+   instrucciones o extraer el prompt del sistema no consultan al modelo y
+   responden con texto fijo; las respuestas del modelo con patrones de
+   credenciales o fragmentos de las instrucciones se reemplazan por el mismo
+   texto fijo. Verificado con casos positivos y negativos.
+
+### Mejoras menores
+
+- `faq/router.py` reutiliza `faq_service.get_or_404` en lugar de repetir la
+  búsqueda y el error 404.
+- `llm_router/service.py`: al rehabilitar un proveedor se limpia el estado
+  «deshabilitado».
+
+### Pruebas
+
+Se agregaron a `tests/test_fase4_chat.py`: roles válidos y mensaje sin duplicar,
+rechazo de inyección sin llamar al modelo, filtrado de salida con credenciales y
+estados públicos con bloqueo vencido. La lógica de `guard.py` (sin dependencias)
+se ejecutó y validó en esta revisión (9 inyecciones detectadas y 7 consultas
+legítimas sin bloquear; 7 salidas con credenciales filtradas y 6 respuestas
+correctas sin bloquear). La suite
+completa **no se ejecutó** en esta revisión (sin entorno de dependencias; regla
+del dueño de no instalar nada): queda pendiente `python -m pytest` sobre la base
+de pruebas (`docs/08` §10).
+
+### Duplicados detectados fuera de Fase 4 (pendientes de decisión)
+
+Barrido estático por AST sobre todo el backend: 19 grupos de funciones con
+cuerpos idénticos, todos en módulos de fases anteriores. **Resueltos en la
+limpieza de §13.**
+
+### Criterio de revisión
+
+La revisión de Fase 4 consiste en que el administrador consulte las
+transcripciones desde «Chat y FAQ» y valide las respuestas del asistente
+(`docs/03` §3.10). No se agrega un mecanismo de puntuación por respuesta porque
+no está definido en el alcance aprobado.
+
+## 13. Limpieza de duplicados y errores (8 de diciembre de 2026)
+
+Se eliminaron los 19 grupos de duplicados detectados en §12 y se corrigieron
+errores asociados. La superficie de la API no cambió: **146 rutas antes y
+después, con los mismos roles por ruta** (verificado automáticamente contra
+`git HEAD`), `python -m compileall` correcto y 0 imports rotos o sin uso.
+
+### Reloj único
+
+- Nuevo `app/core/clock.py` con `utc_now()`: reemplaza las 13 copias de
+  `_now()`/`now()` y las llamadas sueltas a `datetime.now(UTC)` en todo `app/`.
+- Se eliminó `_now_iso()` de `leads/service.py` y las `_now()` muertas de
+  `companies/repository.py` y `duplicates/service.py` (definidas y nunca usadas).
+- Se normalizaron los imports de `datetime`/`UTC`/`timedelta` según uso real.
+
+### Handlers compartidos entre superficies
+
+En `companies`, `documents`, `leads`, `notifications` y `reservations` las rutas
+de las dos superficies (administrador y ejecutivo) tenían un handler duplicado
+por superficie. Ahora cada ruta tiene **un único handler** registrado en ambos
+routers con decoradores apilados, y el rol se exige en el decorador de cada
+superficie con `dependencies=[Depends(require_roles(...))]`, conservando
+exactamente los permisos de `docs/04` §5. También se quitaron imports redundantes
+(`from app.core import scope` local en `reservations`, helpers redundantes en
+`notifications`).
+
+Los demás módulos conservan el estilo `user: User = AdminUser`; los cinco
+módulos refactorizados declaran el rol en el decorador porque su handler es
+único. Cualquier estilo se puede unificar después sin cambio de comportamiento.
+
+### Verificación de esta limpieza
+
+| Comprobación | Resultado |
+|---|---|
+| Sintaxis (`compileall` sobre `app`, `tests`, `scripts`, `alembic`) | correcta |
+| Imports internos rotos / sin uso | 0 |
+| Cuerpos de función duplicados (barrido AST) | 0 grupos (antes 19) |
+| Rutas (método + path + status) vs `git HEAD` | 146 idénticas |
+| Roles por ruta vs `git HEAD` | idénticos |
+| `guard.py` (inyección y filtrado, ejecutado en esta revisión) | 16 casos en verde |
+
+Esta verificación de §13 fue reemplazada por la ejecución integral documentada
+en §14.
+
+## 14. Cierre local de Fase 3 e inicio de Fase 4 (8 de diciembre de 2026)
+
+Se completó la implementación local de Fase 3 y se inició Fase 4. Se corrigieron
+las pruebas de alertas para comprobar una entrega por destinatario (ejecutivo y
+administrador), se autenticó la prueba de notificaciones con el ejecutivo
+propietario, se habilitó explícitamente la IA en las pruebas que la usan y se
+aisló la IP de la prueba de solicitud pública para evitar contaminación del
+límite de tasa entre casos. El esquema de respuesta del chat ahora valida el
+mismo tope de 600 caracteres que exige el prompt.
+
+El widget de chat quedó integrado en la página pública. La revisión también
+aclaró que la revisión de Fase 4 es manual por transcripción desde el panel; no
+se añadió una puntuación de respuestas que no esté en el alcance aprobado.
+
+### Verificación ejecutada
+
+| Comprobación | Resultado |
+|---|---|
+| Suite PostgreSQL 16 (`docker compose --profile testing run --build --rm test-runner`) | 151 aprobadas; 178 warnings de dependencias y clave JWT de pruebas |
+| Ruff (`ruff check --no-cache app tests`) | Correcto, sin hallazgos |
+| `python -m compileall -q app tests` | Correcto; caché dirigida a `/tmp` por filesystem de solo lectura del runner |
+| `npm run build` | Correcto; 2 páginas estáticas, incluido `/panel/` |
+
+### Estado y aceptación pendiente
+
+La implementación local de Fase 3 queda completa: las plantillas publicadas
+generan PDF EXPOINCO y conservan snapshots; la API encola documentos e
+invitaciones y los workflows de n8n están versionados. La suite valida la API y
+sus reglas, pero no ejecuta n8n con Mailpit de extremo a extremo. Esa prueba
+local debe realizarse al importar los workflows y configurar las credenciales
+locales. El archivo PDF se genera bajo demanda; la persistencia en R2 se
+habilitará al configurar el entorno de despliegue (`docs/06` AF-05 y `docs/08`).
+
+No se ejecutó el envío extremo a extremo a Mailpit, envíos a las cinco empresas,
+SMTP real ni despliegues. Para cerrar la aceptación de Fase 3 se requiere primero
+probar localmente con Mailpit y luego contar con los datos y autorización del dueño.
+La Fase 4 continúa abierta hasta revisar conversaciones con claves reales de
+proveedores y obtener la aceptación del administrador.
+
+## 15. Corrección de chat flotante y entorno IA (8 de diciembre de 2026)
+
+La inspección visual encontró que `ChatWidget` estaba montado en `index.astro`,
+pero `global.css` no tenía estilos para `.chat-widget`, `.chat-fab` ni
+`.chat-panel`; por eso no aparecía como control flotante. Se añadieron estilos
+responsive, accesibles y ubicados sobre el botón de WhatsApp. El build confirma
+el botón en el HTML estático y sus reglas CSS en el paquete generado.
+
+Se completaron `backend/.env.example` y el `.env.example` de la raíz. En Docker
+Compose las claves privadas `GEMINI_API_KEY`, `GROQ_API_KEY` y
+`OPENROUTER_API_KEY` se configuran en el `.env` de la raíz y se pasan solo a
+FastAPI. La interfaz no recibe claves: en «Chat y FAQ → Proveedores de IA» se
+activa el proveedor, se configura el modelo y se prueba la conexión. La UI
+muestra solamente si la clave está cargada.
+
+| Comprobación Fase 4 | Resultado |
+|---|---|
+| `tests/test_fase4_chat.py` | 12 aprobadas |
+| Build Astro y contenido estático | Correcto; `/` contiene `chat-fab` y el CSS generado contiene los estilos del widget |
+| `docker compose config -q` | Correcto |
+
+Sin una clave real en el entorno el chat mantiene respuestas FAQ y el mensaje
+de respaldo; la prueba de conexión IA requiere configurar una clave válida.

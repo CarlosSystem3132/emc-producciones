@@ -7,13 +7,13 @@ dejó de estar disponible, no se registra nada."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import scope
+from app.core.clock import utc_now
 from app.core.errors import ProblemError
 from app.modules.audit import service as audit_service
 from app.modules.companies.models import Company
@@ -28,10 +28,6 @@ from app.modules.stands import service as stands_service
 from app.modules.stands.models import Stand
 from app.modules.stands.service import REASON_VENTA_DIRECTA, write_stand_event
 from app.modules.users.models import User
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
 
 
 async def direct_sale(
@@ -110,8 +106,8 @@ async def direct_sale(
         stage="vendido",
         origin="carga_admin",
         message=notes,
-        last_activity_at=_now(),
-        first_contact_at=_now(),
+        last_activity_at=utc_now(),
+        first_contact_at=utc_now(),
     )
     db.add(lead)
     await db.flush()
@@ -126,8 +122,8 @@ async def direct_sale(
             package_id=package.id if package is not None else None,
             executive_id=executive_id,
             status="vendido",
-            reserved_at=_now(),
-            sold_at=_now(),
+            reserved_at=utc_now(),
+            sold_at=utc_now(),
             total_amount=computed_total if first_reservation is None else None,
             advance_amount=advance_amount,
             currency=snapshot["currency"],
@@ -146,7 +142,7 @@ async def direct_sale(
             reason=REASON_VENTA_DIRECTA,
         )
         stand.status = "vendido"
-        stand.updated_at = _now()
+        stand.updated_at = utc_now()
         stand_ids.append(stand.id)
 
     if total_amount is not None and first_reservation is not None:

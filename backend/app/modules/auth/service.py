@@ -6,11 +6,12 @@ fallidos y refresco rotativo.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import utc_now
 from app.core.config import get_settings
 from app.core.security import (
     AuthError,
@@ -30,10 +31,6 @@ RESET_TOKEN_MINUTES = 30
 
 # Hash de referencia para igualar el coste cuando el correo no existe.
 _DUMMY_HASH = hash_password("emc-dummy-password-timing")
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
 
 
 class LoginDeniedError(Exception):
@@ -57,7 +54,7 @@ async def authenticate(session: AsyncSession, email: str, password: str) -> User
         verify_password(_DUMMY_HASH, password)
         raise LoginDeniedError(401, "invalid_credentials")
 
-    now = _now()
+    now = utc_now()
     if user.locked_until is not None and user.locked_until > now:
         raise LoginDeniedError(403, "account_locked")
     if user.status == STATUS_BLOQUEADO:
@@ -93,7 +90,7 @@ async def issue_tokens(
         RefreshToken(
             user_id=user.id,
             token_hash=token_hash,
-            expires_at=_now() + timedelta(days=settings.refresh_days),
+            expires_at=utc_now() + timedelta(days=settings.refresh_days),
             user_agent=(user_agent or "")[:255] or None,
             ip=(ip or "")[:45] or None,
         )
@@ -112,7 +109,7 @@ async def rotate_refresh(session: AsyncSession, raw_token: str) -> tuple[User, s
         select(RefreshToken).where(RefreshToken.token_hash == token_hash)
     )
     refresh = result.scalar_one_or_none()
-    now = _now()
+    now = utc_now()
     if refresh is None or refresh.revoked_at is not None or refresh.expires_at <= now:
         raise AuthError("invalid_refresh_token")
 
@@ -133,7 +130,7 @@ async def revoke_refresh(session: AsyncSession, raw_token: str | None) -> None:
     )
     refresh = result.scalar_one_or_none()
     if refresh is not None and refresh.revoked_at is None:
-        refresh.revoked_at = _now()
+        refresh.revoked_at = utc_now()
         await session.commit()
 
 
@@ -153,7 +150,7 @@ async def change_password(
     for refresh in result.scalars():
         if refresh.token_hash == keep_hash or refresh.revoked_at is not None:
             continue
-        refresh.revoked_at = _now()
+        refresh.revoked_at = utc_now()
     await session.commit()
 
 
@@ -173,7 +170,7 @@ async def request_password_reset(session: AsyncSession, email: str) -> None:
     if user is None or user.status != STATUS_ACTIVO:
         return
 
-    now = _now()
+    now = utc_now()
     raw, token_hash = generate_refresh_token()
     session.add(
         PasswordResetToken(
@@ -206,7 +203,7 @@ async def request_password_reset(session: AsyncSession, email: str) -> None:
 
 async def reset_password(session: AsyncSession, token: str, new_password: str) -> User:
     """Aplica el restablecimiento: consume el token y revoca las sesiones abiertas."""
-    now = _now()
+    now = utc_now()
     result = await session.execute(
         select(PasswordResetToken).where(
             PasswordResetToken.token_hash == hash_refresh_token(token)

@@ -1,0 +1,1258 @@
+/* =============================================================================
+   Panel comercial (/panel) — administración y ejecutivos.
+   Se importa solo desde src/pages/panel/index.astro, así la página pública no
+   descarga estos estilos. Usa la misma paleta de la web (amarillo + tinta).
+   ============================================================================= */
+
+.panel-shell,
+.panel-login-wrap {
+    --p-bg: #10110f;
+    --p-bar: #191a17;
+    --p-surface: #1a1b18;
+    --p-field: #24241f;
+    --p-line: #393a32;
+    --p-line-strong: #57584e;
+    --p-text: #f4f0e7;
+    --p-soft: #ddd7ca;
+    --p-muted: #b8b3a7;
+    --p-danger: #ff9d8f;
+    --p-radius: 0.6rem;
+    --p-gap: 1rem;
+    color: var(--p-text);
+    background: var(--p-bg);
+    color-scheme: dark;
+}
+
+.panel-shell {
+    min-height: 100vh;
+    min-height: 100dvh;
+}
+
+/* Bloquea el scroll de fondo mientras hay una ventana flotante abierta */
+html:has(.panel-modal-backdrop),
+body:has(.panel-modal-backdrop) {
+    overflow: hidden;
+}
+
+/* ----------------------------------------------------------------- Tipografía */
+.panel-shell :is(h1, h2, h3),
+.panel-login-wrap :is(h1, h2, h3) {
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+}
+
+.panel-content h1 {
+    margin: 0 0 1rem;
+    font-size: clamp(1.7rem, 1.2rem + 1.6vw, 2.4rem);
+}
+
+.panel-content h2 {
+    margin: 1.75rem 0 0.75rem;
+    font-size: clamp(1.2rem, 1rem + 0.8vw, 1.6rem);
+}
+
+.panel-content h3,
+.panel-modal h3 {
+    margin: 0.25rem 0 0;
+    font-size: 1.05rem;
+    letter-spacing: 0.02em;
+}
+
+.panel-content p {
+    margin: 0 0 1rem;
+    color: var(--p-soft);
+    line-height: 1.55;
+}
+
+.panel-content code,
+.panel-modal code {
+    padding: 0.1rem 0.35rem;
+    color: var(--yellow);
+    background: var(--p-field);
+    border-radius: 0.25rem;
+    overflow-wrap: anywhere;
+}
+
+/* Avisos de error / confirmación (p con role="alert" o role="status") */
+.panel-shell p[role="alert"],
+.panel-shell p[role="status"],
+.panel-login-wrap p[role="alert"],
+.panel-login-wrap p[role="status"] {
+    margin: 0 0 1rem;
+    padding: 0.65rem 0.85rem;
+    border-left: 3px solid var(--yellow);
+    border-radius: 0.35rem;
+    background: rgb(250 184 0 / 8%);
+    color: var(--p-text);
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.panel-shell p[role="alert"],
+.panel-login-wrap p[role="alert"] {
+    border-left-color: var(--p-danger);
+    background: rgb(255 157 143 / 10%);
+    color: #ffd0c8;
+}
+
+/* ------------------------------------------------------------------- Controles */
+.panel-shell :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea),
+.panel-login-wrap input {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 2.6rem;
+    padding: 0.55rem 0.7rem;
+    color: var(--p-text);
+    background: var(--p-field);
+    border: 1px solid var(--p-line-strong);
+    border-radius: 0.4rem;
+    font: inherit;
+    font-size: 0.95rem;
+    transition:
+        border-color 0.15s,
+        box-shadow 0.15s;
+}
+
+.panel-shell textarea {
+    min-height: 5rem;
+    resize: vertical;
+}
+
+.panel-shell :is(input, select, textarea):focus,
+.panel-login-wrap input:focus {
+    outline: none;
+    border-color: var(--yellow);
+    box-shadow: 0 0 0 3px var(--yellow-subtle);
+}
+
+.panel-shell :is(input, select, textarea):disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.panel-shell input[type="checkbox"],
+.panel-shell input[type="radio"] {
+    flex: none;
+    width: 1.15rem;
+    height: 1.15rem;
+    accent-color: var(--yellow);
+}
+
+.panel-shell .btn {
+    justify-content: center;
+    min-height: 2.6rem;
+    padding: 0.65rem 1.1rem;
+    border-radius: 0.4rem;
+    font-size: 0.8rem;
+    line-height: 1.2;
+    text-align: center;
+}
+
+.panel-shell .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
+.btn-secondary {
+    color: var(--p-text, #f4f0e7);
+    background: #2a2b25;
+    border: 1px solid var(--p-line-strong, #57584e);
+}
+
+.btn-secondary:hover:not(:disabled) {
+    border-color: var(--yellow);
+    color: var(--yellow);
+}
+
+/* --------------------------------------------------------------------- Acceso */
+.panel-login-wrap {
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 1rem;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 1rem;
+}
+
+.panel-login {
+    display: grid;
+    gap: 1rem;
+    width: min(100%, 26rem);
+    padding: 1.5rem;
+    background: var(--p-surface);
+    border: 1px solid var(--p-line);
+    border-radius: 0.8rem;
+}
+
+.panel-login h1,
+.panel-login h2 {
+    margin: 0;
+    font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+}
+
+.panel-login p {
+    margin: 0;
+}
+
+.panel-login label {
+    display: grid;
+    gap: 0.35rem;
+    color: var(--p-soft);
+    font-size: 0.9rem;
+}
+
+.panel-login .section-tag {
+    justify-self: start;
+    margin-bottom: 0;
+}
+
+/* ------------------------------------------------------------------- Cabecera */
+.panel-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 3.5rem;
+    padding: 0.6rem clamp(0.75rem, 3vw, 2rem);
+    background: var(--p-bar);
+    border-bottom: 1px solid var(--p-line);
+}
+
+.panel-brand-row,
+.panel-user-menu {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-width: 0;
+}
+
+.panel-brand-row {
+    flex: 0 1 auto;
+}
+
+.panel-user-menu {
+    flex: 1 1 auto;
+    justify-content: flex-end;
+}
+
+.panel-topbar a {
+    color: inherit;
+    font-weight: 700;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.panel-topbar a span {
+    color: var(--p-muted);
+    font-weight: 400;
+}
+
+.panel-topbar button {
+    flex: none;
+    min-height: 2.4rem;
+    padding: 0.4rem 0.8rem;
+    color: inherit;
+    background: transparent;
+    border: 1px solid #777;
+    border-radius: 0.4rem;
+    font: inherit;
+    cursor: pointer;
+    transition:
+        border-color 0.15s,
+        color 0.15s;
+}
+
+.panel-topbar button:hover {
+    border-color: var(--yellow);
+    color: var(--yellow);
+}
+
+.panel-user-menu > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.panel-menu-toggle {
+    display: none;
+    width: 2.6rem;
+    padding: 0.45rem !important;
+}
+
+.panel-menu-toggle span {
+    display: block;
+    height: 2px;
+    margin: 4px 0;
+    background: currentColor;
+    transition:
+        transform 0.2s,
+        opacity 0.2s;
+}
+
+.panel-menu-toggle[aria-expanded="true"] span:nth-child(1) {
+    transform: translateY(6px) rotate(45deg);
+}
+
+.panel-menu-toggle[aria-expanded="true"] span:nth-child(2) {
+    opacity: 0;
+}
+
+.panel-menu-toggle[aria-expanded="true"] span:nth-child(3) {
+    transform: translateY(-6px) rotate(-45deg);
+}
+
+/* ----------------------------------------------------------- Estructura / menú */
+.panel-content {
+    display: grid;
+    grid-template-columns: minmax(12rem, 15rem) minmax(0, 1fr);
+    align-items: start;
+    gap: 1.5rem;
+    width: min(100% - 2rem, 100rem);
+    margin: 1.5rem auto 3rem;
+}
+
+.panel-nav {
+    position: sticky;
+    top: 5rem;
+    grid-column: 1;
+    grid-row: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    max-height: calc(100dvh - 6rem);
+    overflow-y: auto;
+    padding: 0.65rem;
+    background: var(--p-bar);
+    border: 1px solid var(--p-line);
+    border-radius: 0.7rem;
+}
+
+.panel-nav button {
+    width: 100%;
+    padding: 0.7rem 0.8rem;
+    color: var(--p-soft);
+    font: inherit;
+    text-align: left;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 0.45rem;
+    cursor: pointer;
+    transition:
+        background 0.15s,
+        color 0.15s;
+}
+
+.panel-nav button:hover {
+    background: var(--p-field);
+    color: #fff;
+}
+
+.panel-nav button.active {
+    color: #0e1015;
+    background: var(--yellow);
+    border-color: var(--yellow);
+    font-weight: 700;
+}
+
+.panel-content > section {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    animation: panelFadeIn 0.22s ease-out;
+}
+
+/* ------------------------------------------------------------ Indicadores (KPI) */
+.panel-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+    gap: var(--p-gap);
+    margin: 1.25rem 0;
+}
+
+.panel-kpis article,
+.panel-card {
+    min-width: 0;
+    padding: 1.25rem;
+    background: var(--p-surface);
+    border: 1px solid var(--p-line);
+    border-radius: 0.8rem;
+}
+
+.panel-kpis article {
+    display: grid;
+    align-content: space-between;
+    gap: 0.6rem;
+}
+
+.panel-kpis span {
+    color: var(--p-muted);
+    font-size: 0.85rem;
+}
+
+.panel-kpis strong {
+    font-size: clamp(1.4rem, 1rem + 1vw, 2rem);
+    line-height: 1.15;
+    overflow-wrap: anywhere;
+}
+
+.panel-card {
+    margin-top: 1.5rem;
+}
+
+/* -------------------------------------------------------------- Plano e inventario */
+.panel-stand-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+    gap: 0.55rem;
+}
+
+.panel-stand {
+    display: grid;
+    gap: 0.35rem;
+    padding: 0.75rem 0.5rem;
+    color: inherit;
+    font: inherit;
+    text-align: center;
+    background: #24432d;
+    border: 1px solid #4a7958;
+    border-radius: 0.4rem;
+    cursor: pointer;
+    transition:
+        transform 0.15s,
+        filter 0.15s;
+}
+
+.panel-stand:hover {
+    transform: translateY(-2px);
+    filter: brightness(1.15);
+}
+
+.panel-stand.bloqueado_temporal {
+    background: #66501b;
+    border-color: #c59b31;
+}
+
+.panel-stand.reservado {
+    background: #233d5a;
+    border-color: #4b75a8;
+}
+
+.panel-stand.vendido {
+    background: #632d28;
+    border-color: #a34b43;
+}
+
+.panel-stand.inhabilitado {
+    background: #454640;
+    border-color: #92938a;
+}
+
+.panel-stand span {
+    font-size: 0.72rem;
+    overflow-wrap: anywhere;
+}
+
+.panel-map-wrap {
+    margin: 1rem 0 1.5rem;
+    padding: 0.5rem;
+    background: #14120f;
+    border: 1px solid var(--p-line);
+    border-radius: var(--p-radius);
+}
+
+.panel-map-wrap .arena-svg-container {
+    position: relative;
+    width: 100%;
+    overflow: auto;
+}
+
+.panel-map-wrap .arena-map-svg {
+    display: block;
+    width: min(100%, 46rem);
+    height: auto;
+    margin: auto;
+}
+
+.panel-map-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+    padding: 0.75rem;
+    font-size: 0.8rem;
+}
+
+.panel-map-legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.panel-map-legend i {
+    display: inline-block;
+    width: 0.75rem;
+    height: 0.75rem;
+    background: var(--yellow);
+    border-radius: 0.15rem;
+}
+
+.panel-map-legend i.reserved {
+    background: #475063;
+}
+
+.panel-map-legend i.sold {
+    background: #a34b43;
+}
+
+.panel-map-legend i.disabled {
+    background: #92938a;
+}
+
+/* ------------------------------------------------------------------- Barras de acción */
+.panel-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: flex-end;
+    margin-bottom: 1.25rem;
+}
+
+.panel-toolbar label:not(.btn) {
+    display: grid;
+    gap: 0.3rem;
+    color: var(--p-soft);
+    font-size: 0.85rem;
+}
+
+.panel-toolbar label.btn {
+    cursor: pointer;
+}
+
+.panel-toolbar label:not(.btn) :is(select, input) {
+    min-width: 10rem;
+}
+
+.panel-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 1.25rem;
+}
+
+.panel-tabs button {
+    min-height: 2.5rem;
+    padding: 0.5rem 0.95rem;
+    color: var(--p-soft);
+    font: inherit;
+    background: #1b1c19;
+    border: 1px solid #41423a;
+    border-radius: 0.5rem;
+    cursor: pointer;
+    transition:
+        background 0.15s,
+        color 0.15s;
+}
+
+.panel-tabs button:hover {
+    border-color: var(--yellow);
+}
+
+.panel-tabs button.active {
+    color: #0e1015;
+    background: var(--yellow);
+    border-color: var(--yellow);
+    font-weight: 700;
+}
+
+/* ---------------------------------------------------------------------- Listas */
+.panel-list {
+    display: grid;
+    gap: 0.55rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.panel-list > p {
+    margin: 0;
+    color: var(--p-muted);
+}
+
+.panel-list > button,
+.panel-list > article,
+.panel-list-row {
+    min-width: 0;
+    padding: 0.9rem 1rem;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    background: var(--p-surface);
+    border: 1px solid var(--p-line);
+    border-radius: 0.5rem;
+}
+
+/* Tarjeta clicable: 3 columnas en pantallas amplias */
+.panel-list > button,
+.panel-list-row > .panel-list-row-main {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    cursor: pointer;
+}
+
+.panel-list > button > *,
+.panel-list-row > .panel-list-row-main > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.panel-list > button {
+    transition:
+        border-color 0.15s,
+        background 0.15s,
+        transform 0.15s;
+}
+
+.panel-list > button:hover {
+    border-color: var(--yellow);
+    background: #20211d;
+    transform: translateY(-1px);
+}
+
+.panel-list small,
+.panel-list-row small {
+    color: var(--p-muted);
+    font-size: 0.8rem;
+    line-height: 1.4;
+}
+
+/* Fila genérica: texto a la izquierda, acciones a la derecha; envuelve en pantallas chicas */
+.panel-list-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem 1rem;
+}
+
+.panel-list-row > .panel-list-row-main {
+    flex: 1 1 18rem;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+}
+
+.panel-row-main {
+    display: grid;
+    flex: 1 1 16rem;
+    gap: 0.2rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.panel-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem;
+}
+
+.panel-row-code {
+    font-family: "JetBrains Mono", monospace;
+    font-size: 0.72rem;
+    color: var(--p-muted);
+    overflow-wrap: anywhere;
+}
+
+.panel-list > article {
+    display: grid;
+    gap: 0.5rem;
+}
+
+.panel-check {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    cursor: pointer;
+}
+
+.panel-list-row > .panel-check {
+    padding: 0.35rem;
+    margin: -0.35rem;
+}
+
+.panel-inline-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: flex-end;
+}
+
+.panel-inline-form label {
+    display: grid;
+    gap: 0.3rem;
+    font-size: 0.85rem;
+    color: var(--p-soft);
+}
+
+.panel-inline-form input {
+    width: 7rem;
+}
+
+/* ---------------------------------------------------------------------- Formularios */
+.panel-form {
+    display: grid;
+    gap: 0.9rem;
+    width: min(100%, 42rem);
+}
+
+.panel-form label,
+.panel-edit-form label {
+    display: grid;
+    gap: 0.35rem;
+    min-width: 0;
+    color: var(--p-soft);
+    font-size: 0.9rem;
+}
+
+.panel-form fieldset {
+    display: grid;
+    gap: 0.65rem;
+    min-width: 0;
+    margin: 0;
+    padding: 0.85rem;
+    border: 1px solid #3a3b33;
+    border-radius: 0.5rem;
+}
+
+.panel-form legend {
+    padding: 0 0.35rem;
+    color: var(--yellow);
+}
+
+.panel-form-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: flex-end;
+}
+
+.panel-form-row > input {
+    flex: 1 1 10rem;
+    width: auto;
+}
+
+.panel-edit-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.8rem;
+    min-width: 0;
+    margin-top: 1rem;
+}
+
+.panel-edit-form > :is(h2, h3, p, div, fieldset, ul, iframe, .panel-hint),
+.panel-edit-form > label:has(textarea) {
+    grid-column: 1 / -1;
+}
+
+.panel-edit-form > button {
+    grid-column: 1 / -1;
+    justify-self: start;
+}
+
+.panel-edit-form .panel-check {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 2.6rem;
+}
+
+.panel-hint {
+    grid-column: 1 / -1;
+    margin: 0;
+    color: var(--p-muted);
+    font-size: 0.85rem;
+}
+
+.panel-notice {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+    align-items: center;
+    padding: 0.65rem 0.85rem;
+    background: var(--p-field);
+    border-left: 3px solid var(--yellow);
+    border-radius: 0.35rem;
+}
+
+/* Asistente de documentos */
+.panel-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 1rem 0;
+    padding: 0;
+    list-style: none;
+    font-size: 0.82rem;
+    color: var(--p-muted);
+}
+
+.panel-steps li {
+    padding: 0.35rem 0.7rem;
+    border: 1px solid #41423a;
+    border-radius: 0.9rem;
+}
+
+.panel-steps li.active {
+    color: #0e1015;
+    background: var(--yellow);
+    border-color: var(--yellow);
+    font-weight: 700;
+}
+
+.panel-steps-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-top: 1rem;
+}
+
+.panel-list > article > .panel-steps-actions,
+.panel-edit-form > .panel-steps-actions {
+    margin-top: 0.25rem;
+}
+
+.panel-line-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+    gap: 0.6rem;
+    align-items: end;
+    padding: 0.75rem;
+    background: #1e1f1b;
+    border: 1px solid var(--p-line);
+    border-radius: 0.5rem;
+}
+
+.panel-pdf-preview {
+    display: block;
+    width: 100%;
+    height: min(70dvh, 42rem);
+    min-height: 18rem;
+    margin-top: 1rem;
+    background: #fff;
+    border: 1px solid var(--p-line-strong);
+    border-radius: 0.4rem;
+}
+
+/* --------------------------------------------------------------- Ventanas flotantes */
+.panel-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: grid;
+    place-items: center;
+    padding: clamp(0.5rem, 2vw, 1.5rem);
+    background: rgb(0 0 0 / 75%);
+    overflow: hidden;
+    animation: panelBackdropIn 0.18s ease-out;
+}
+
+.panel-modal {
+    position: relative;
+    width: min(100%, 42rem);
+    max-height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1.25rem 1.25rem 1.5rem;
+    color: var(--p-text);
+    background: var(--p-surface);
+    border: 1px solid #393a32;
+    border-radius: 0.8rem;
+    box-shadow: 0 24px 60px rgb(0 0 0 / 55%);
+    animation: panelModalIn 0.2s ease-out;
+}
+
+.panel-modal > :is(form, dl, .panel-steps-actions, iframe, .panel-steps) {
+    clear: both;
+}
+
+/* El botón de cierre se queda visible aunque el contenido haga scroll */
+.panel-modal-close {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    float: right;
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    margin: -0.4rem -0.4rem 0 0.5rem;
+    padding: 0;
+    color: inherit;
+    background: rgb(36 36 31 / 92%);
+    border: 1px solid var(--p-line-strong);
+    border-radius: 50%;
+    font-size: 1.5rem;
+    line-height: 1;
+    cursor: pointer;
+    transition:
+        border-color 0.15s,
+        color 0.15s;
+}
+
+.panel-modal-close:hover {
+    border-color: var(--yellow);
+    color: var(--yellow);
+}
+
+.panel-modal h2 {
+    margin: 0.25rem 0 1rem;
+    font-size: clamp(1.3rem, 1.1rem + 0.8vw, 1.7rem);
+}
+
+.panel-modal dl {
+    display: grid;
+    grid-template-columns: minmax(6rem, 9rem) minmax(0, 1fr);
+    gap: 0.65rem 1rem;
+    margin: 0 0 1rem;
+}
+
+.panel-modal dt {
+    color: var(--p-muted);
+}
+
+.panel-modal dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.panel-modal .panel-edit-form + .panel-edit-form,
+.panel-modal .panel-steps-actions + .panel-edit-form {
+    margin-top: 1.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--p-line);
+}
+
+.panel-modal > p {
+    margin: 0 0 1rem;
+    color: var(--p-soft);
+    overflow-wrap: anywhere;
+}
+
+/* ------------------------------------------------------------------ Notificaciones */
+.panel-bell {
+    position: relative;
+    flex: none;
+}
+
+.panel-bell-toggle {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 1.15rem;
+}
+
+.panel-bell-count {
+    min-width: 1.35rem;
+    padding: 0 0.35rem;
+    color: #0e1015;
+    background: var(--yellow);
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-align: center;
+}
+
+.panel-bell-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 0.55rem);
+    z-index: 30;
+    width: min(22rem, calc(100vw - 1.5rem));
+    max-height: min(26rem, calc(100dvh - 5rem));
+    overflow: auto;
+    padding: 0.75rem;
+    color: var(--p-text);
+    background: #1c1d19;
+    border: 1px solid var(--p-line-strong);
+    border-radius: 0.5rem;
+    box-shadow: 0 18px 40px rgb(0 0 0 / 45%);
+    animation: panelModalIn 0.15s ease-out;
+}
+
+.panel-bell-menu p {
+    margin: 0 0 0.5rem;
+    color: var(--p-muted);
+}
+
+.panel-bell-menu header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 0.55rem;
+}
+
+.panel-bell-menu header button {
+    min-height: 0;
+    padding: 0.2rem 0.4rem;
+    color: var(--yellow);
+    background: transparent;
+    border: 0;
+}
+
+.panel-bell-menu ul {
+    display: grid;
+    gap: 0.35rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.panel-bell-menu li button {
+    display: grid;
+    gap: 0.15rem;
+    width: 100%;
+    padding: 0.5rem;
+    color: inherit;
+    text-align: start;
+    background: var(--p-field);
+    border: 1px solid #3a3b33;
+    border-radius: 0.4rem;
+    cursor: pointer;
+}
+
+.panel-bell-menu li.is-unread button {
+    border-color: var(--yellow);
+}
+
+.panel-bell-menu li.is-read button {
+    opacity: 0.75;
+}
+
+.panel-bell-menu li button span,
+.panel-bell-menu li button small {
+    color: var(--p-muted);
+    font-size: 0.78rem;
+    overflow-wrap: anywhere;
+}
+
+/* --------------------------------------------------------------------- Animaciones */
+@keyframes panelFadeIn {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes panelBackdropIn {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes panelModalIn {
+    from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.98);
+    }
+
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@keyframes panelSheetIn {
+    from {
+        transform: translateY(100%);
+    }
+
+    to {
+        transform: none;
+    }
+}
+
+/* ----------------------------------------------------------------------- Responsive */
+@media (max-width: 1100px) {
+    .panel-content {
+        grid-template-columns: minmax(11rem, 13rem) minmax(0, 1fr);
+        gap: 1rem;
+    }
+}
+
+@media (max-width: 760px) {
+    .panel-menu-toggle {
+        display: inline-block;
+    }
+
+    .panel-content {
+        display: block;
+        width: calc(100% - 2rem);
+        margin: 1rem auto 2rem;
+    }
+
+    .panel-content > section {
+        animation: none;
+    }
+
+    .panel-nav {
+        position: static;
+        display: none;
+        max-height: min(65dvh, 32rem);
+        margin-bottom: 1rem;
+    }
+
+    .panel-nav.is-open {
+        display: flex;
+        animation: panelFadeIn 0.18s ease-out;
+    }
+
+    .panel-user-menu > span {
+        max-width: 8rem;
+    }
+
+    .panel-list > button,
+    .panel-list-row > .panel-list-row-main {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.2rem;
+    }
+
+    .panel-edit-form {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .panel-edit-form > button {
+        justify-self: stretch;
+    }
+
+    /* Menú de notificaciones: ancho completo para que nunca se corte por la izquierda */
+    .panel-bell {
+        position: static;
+    }
+
+    .panel-bell-menu {
+        position: fixed;
+        top: 3.75rem;
+        right: 0.75rem;
+        left: 0.75rem;
+        width: auto;
+        max-height: calc(100dvh - 4.75rem);
+    }
+
+    /* Ventanas flotantes como hoja inferior */
+    .panel-modal-backdrop {
+        padding: 0;
+        align-items: end;
+    }
+
+    .panel-modal {
+        width: 100%;
+        max-height: 92dvh;
+        padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+        border-width: 1px 0 0;
+        border-radius: 1rem 1rem 0 0;
+        animation: panelSheetIn 0.24s ease-out;
+    }
+}
+
+@media (max-width: 600px) {
+    .panel-toolbar {
+        gap: 0.5rem;
+    }
+
+    .panel-toolbar > .btn,
+    .panel-toolbar > label.btn {
+        flex: 1 1 calc(50% - 0.25rem);
+    }
+
+    .panel-toolbar > label:not(.btn) {
+        flex: 1 1 100%;
+    }
+
+    .panel-toolbar label:not(.btn) :is(select, input) {
+        min-width: 0;
+    }
+
+    .panel-kpis {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.65rem;
+    }
+
+    .panel-kpis article {
+        padding: 0.9rem;
+    }
+
+    .panel-stand-grid {
+        grid-template-columns: repeat(auto-fill, minmax(5rem, 1fr));
+    }
+
+    .panel-row-actions {
+        width: 100%;
+    }
+
+    .panel-row-actions > .btn,
+    .panel-row-actions > form {
+        flex: 1 1 auto;
+    }
+
+    .panel-modal dl {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.1rem;
+    }
+
+    .panel-modal dd {
+        margin-bottom: 0.6rem;
+    }
+
+    .panel-steps-actions > .btn {
+        flex: 1 1 calc(50% - 0.3rem);
+    }
+}
+
+@media (max-width: 420px) {
+    .panel-topbar a span,
+    .panel-user-menu > span {
+        display: none;
+    }
+
+    .panel-tabs button {
+        flex: 1 1 calc(50% - 0.25rem);
+    }
+}
+
+/* Filas de ajustes (rubros): campo editable que ocupa el espacio libre */
+.panel-row-grow {
+    flex: 1 1 12rem;
+}
+
+.panel-row-order {
+    flex: 0 0 6rem;
+}
+
+/* Separación entre un formulario y el bloque que le sigue (listas, tarjetas) */
+.panel-form {
+    margin-bottom: 1.5rem;
+}

@@ -7,7 +7,6 @@ similitud `pg_trgm` > 0,85 y NIT.
 from __future__ import annotations
 
 import json
-from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -21,10 +20,6 @@ from app.modules.duplicates.models import DuplicateCandidate
 SIMILARITY_THRESHOLD = Decimal("0.85")
 
 Match = tuple[int, Decimal | None, dict[str, Any]]
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
 
 
 async def find_duplicate_signals(

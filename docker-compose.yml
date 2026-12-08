@@ -72,7 +72,7 @@ services:
       N8N_SECURE_COOKIE: "false"
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       API_BASE_URL: http://api:8000
-      INTERNAL_API_KEY: solo-desarrollo-cambiar
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-solo-desarrollo-cambiar}
     ports:
       - "5678:5678"
     volumes:
@@ -86,18 +86,32 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql+asyncpg://emc:emc@db:5432/emc_local
-      JWT_SECRET: solo-desarrollo-cambiar
-      INTERNAL_API_KEY: solo-desarrollo-cambiar
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://emc:emc@db:5432/emc_local}
+      JWT_SECRET: ${JWT_SECRET:-solo-desarrollo-cambiar}
+      INTERNAL_API_KEY: ${INTERNAL_API_KEY:-solo-desarrollo-cambiar}
       LOCAL_SEED_PASSWORD: ${LOCAL_SEED_PASSWORD:-}
       LOCAL_ADMIN_PASSWORD: ${LOCAL_ADMIN_PASSWORD:-}
-      JWT_ACCESS_MINUTES: "15"
-      REFRESH_DAYS: "14"
-      REFRESH_COOKIE_SECURE: "false"
-      N8N_WEBHOOK_BASE_URL: http://n8n:5678/
-      N8N_WEBHOOK_SECRET: solo-desarrollo-cambiar
-      ALLOWED_ORIGINS: http://localhost:4321
-      TZ: America/La_Paz
+      LOCAL_EXECUTIVE_1_PASSWORD: ${LOCAL_EXECUTIVE_1_PASSWORD:-}
+      LOCAL_EXECUTIVE_2_PASSWORD: ${LOCAL_EXECUTIVE_2_PASSWORD:-}
+      JWT_ACCESS_MINUTES: ${JWT_ACCESS_MINUTES:-15}
+      REFRESH_DAYS: ${REFRESH_DAYS:-14}
+      REFRESH_COOKIE_NAME: ${REFRESH_COOKIE_NAME:-emc_refresh}
+      REFRESH_COOKIE_DOMAIN: ${REFRESH_COOKIE_DOMAIN:-}
+      REFRESH_COOKIE_SECURE: ${REFRESH_COOKIE_SECURE:-false}
+      REFRESH_COOKIE_SAMESITE: ${REFRESH_COOKIE_SAMESITE:-lax}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:4321}
+      PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-http://localhost:4321}
+      PANEL_URL: ${PANEL_URL:-http://localhost:4321/panel}
+      API_URL: ${API_URL:-http://localhost:8000}
+      N8N_WEBHOOK_BASE_URL: ${N8N_WEBHOOK_BASE_URL:-http://n8n:5678/}
+      N8N_WEBHOOK_SECRET: ${N8N_WEBHOOK_SECRET:-solo-desarrollo-cambiar}
+      TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
+      SIGNING_SECRET: ${SIGNING_SECRET:-}
+      TEMPLATES_DIR: ${TEMPLATES_DIR:-/srv/templates/layouts/expoinco}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      TZ: ${TZ:-America/La_Paz}
     ports:
       - "8000:8000"
 

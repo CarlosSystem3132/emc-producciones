@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
-from datetime import UTC, datetime
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 from urllib.parse import quote
@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import scope
+from app.core.clock import utc_now
 from app.core.config import get_settings
 from app.core.errors import ProblemError
 from app.modules.audit import service as audit_service
@@ -41,10 +42,6 @@ STAGE_ORDER = (
 OPEN_STAGES = STAGE_ORDER[:-1]
 
 
-def _now() -> datetime:
-    return datetime.now(UTC)
-
-
 def set_stage(lead: Lead, stage: str, *, reason: str | None = None) -> None:
     """Cambia la etapa con las reglas de `docs/05` §4.
 
@@ -64,7 +61,7 @@ def set_stage(lead: Lead, stage: str, *, reason: str | None = None) -> None:
     lead.stage = stage
     if stage == "descartado":
         lead.discard_reason = reason
-    lead.last_activity_at = _now()
+    lead.last_activity_at = utc_now()
 
 
 async def create_lead(
@@ -95,7 +92,7 @@ async def create_lead(
         stage="nuevo",
         origin=origin,
         message=message,
-        last_activity_at=_now(),
+        last_activity_at=utc_now(),
     )
     db.add(lead)
     await db.flush()
@@ -134,7 +131,7 @@ async def register_activity(
         user_id=user_id,
         type=activity_type,
         summary=summary,
-        occurred_at=_now(),
+        occurred_at=utc_now(),
         next_action_at=next_action_at,
     )
     db.add(activity)
@@ -148,10 +145,10 @@ async def register_activity(
 
 async def _first_contact(db: AsyncSession, lead: Lead, *, user_id: int | None) -> Lead:
     if lead.first_contact_at is None:
-        lead.first_contact_at = _now()
+        lead.first_contact_at = utc_now()
     if lead.stage == "nuevo":
         set_stage(lead, "contactado")
-    lead.last_activity_at = _now()
+    lead.last_activity_at = utc_now()
     audit_service.record(
         db, action="lead_primer_contacto", entity="lead", entity_id=lead.id, actor_user_id=user_id
     )
@@ -177,7 +174,7 @@ async def discard(db: AsyncSession, lead: Lead, *, user_id: int | None, reason: 
         stand.status = "disponible"
         stand.hold_expires_at = None
         stand.held_by_lead_id = None
-        stand.updated_at = _now()
+        stand.updated_at = utc_now()
     audit_service.record(
         db, action="lead_descartado", entity="lead", entity_id=lead.id,
         actor_user_id=user_id, diff={"reason": reason},
@@ -197,7 +194,7 @@ async def patch_lead(db: AsyncSession, user: User, lead_id: int, payload: dict[s
     for field in ("message", "next_action_at", "contact_id"):
         if field in payload and payload[field] is not None:
             setattr(lead, field, payload[field])
-    lead.last_activity_at = datetime.now(UTC)
+    lead.last_activity_at = utc_now()
     await db.commit()
     await db.refresh(lead)
     return lead
@@ -246,10 +243,6 @@ async def discard_lead(db: AsyncSession, user: User, lead_id: int, reason: str) 
 # ---------------------------------------------------------------------------
 # Solicitud web (AF-01, `docs/06` §2 / `docs/02` §2)
 # ---------------------------------------------------------------------------
-
-
-def _now_iso() -> str:
-    return datetime.now(UTC).isoformat()
 
 
 def _whatsapp_e164(raw: str) -> str:
@@ -505,7 +498,7 @@ async def create_web_request(
             user_id=None,
             type="sistema",
             summary="Solicitud web recibida",
-            occurred_at=datetime.now(UTC),
+            occurred_at=utc_now(),
         )
     )
     if executive_id is not None:
@@ -606,7 +599,7 @@ async def create_web_request(
 
         db.add(
             IdempotencyKey(
-                key=idempotency_key, response=response, created_at=datetime.now(UTC)
+                key=idempotency_key, response=response, created_at=utc_now()
             )
         )
 

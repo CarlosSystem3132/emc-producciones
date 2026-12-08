@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import html
 import io
-from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -25,6 +24,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import scope
+from app.core.clock import utc_now
 from app.core.errors import ProblemError
 from app.modules.companies.models import Company, Contact
 from app.modules.documents import context as doc_context
@@ -84,43 +84,38 @@ INVITACION_SECTION_IDS = (
 
 INVITACION_DEFAULTS = {
     "titulo_antes": ("texto_formato", "Posicione a"),
-    "titulo_despues": ("texto_formato", "en EXPOINCO Internacional {{ evento.anio }}"),
+    "titulo_despues": ("texto_formato", "en la Expo Inmobiliaria y Construcción EMC El Alto 2027"),
     "intro": (
         "texto_formato",
-        "<strong>EMC Producciones</strong>, corporación boliviano-americana con más de 20 años "
-        "de trayectoria en ferias de gran magnitud y respaldo legal en Estados Unidos mediante "
-        "su <strong>LLC en Florida</strong>, instala su punto de atención estratégica en el "
-        "centro histórico y financiero de Santa Cruz de la Sierra ({{ remitente.direccion }}). "
-        "Su objetivo: atender personalmente y cerrar alianzas con urbanizaciones, desarrolladoras "
-        "inmobiliarias, constructoras y empresas proveedoras de maquinaria pesada, materiales, "
-        "herramientas e insumos.",
+        "<strong>EMC Producciones</strong> organiza la Expo Inmobiliaria y Construcción EMC "
+        "El Alto 2027, los días 21, 22 y 23 de abril de 2027 en El Alto, La Paz, Bolivia. "
+        "La Expo reúne empresas de los sectores inmobiliario, construcción y maquinaria pesada.",
     ),
     "seccion_paquetes": ("texto_formato", "Paquetes de posicionamiento y auspicio"),
-    "seccion_valor": ("texto_formato", "Propuesta de valor para el empresario cruceño"),
-    "valor_1_titulo": ("texto_formato", "Seguridad financiera"),
+    "seccion_valor": ("texto_formato", "Información para expositores"),
+    "valor_1_titulo": ("texto_formato", "Beneficios básicos del stand"),
     "valor_1_texto": (
         "texto_formato",
-        "Tarifa fijada en dólares al tipo de cambio oficial. "
-        "Totalmente equipado: panelería, energía eléctrica, limpieza, seguridad y cenefa.",
+        "Cada stand tiene 9 m². Incluye estructura modular, paneles, cenefa con el nombre "
+        "de la empresa, iluminación LED, toma eléctrica, acreditaciones e inclusión en el directorio web.",
     ),
-    "valor_2_titulo": ("texto_formato", "Conquista de nuevos mercados"),
+    "valor_2_titulo": ("texto_formato", "Paquetes oficiales"),
     "valor_2_texto": (
         "texto_formato",
-        "Acceso directo a miles de inversionistas y compradores reales en la ciudad de mayor "
-        "crecimiento demográfico y dinamismo comercial del occidente boliviano.",
+        "Elige entre Oro, Platino o Diamante. Cada paquete se aplica a un stand individual "
+        "de 9 m² y su precio reemplaza al precio base del stand.",
     ),
-    "valor_3_titulo": ("texto_formato", "Puente directo hacia EE. UU."),
+    "valor_3_titulo": ("texto_formato", "Disponibilidad actualizada"),
     "valor_3_texto": (
         "texto_formato",
-        "Visibilidad binacional y acceso preferencial para las ediciones itinerantes de "
-        "Cochabamba, Santa Cruz y Miami, Florida.",
+        "Consulta el plano actualizado para ver los stands disponibles y selecciona la opción "
+        "que deseas incluir en tu solicitud.",
     ),
-    "cta_titulo": ("texto_formato", "Reserve su ubicación en el plano"),
+    "cta_titulo": ("texto_formato", "Solicita información sobre un stand"),
     "cta_texto": (
         "texto_formato",
-        "Seleccione la ubicación de {{ empresa.razon_social }} en el plano, visite nuestra "
-        "oficina o agende una reunión ejecutiva para asegurar los stands de mayor flujo antes "
-        "del cierre de ubicaciones preferenciales.",
+        "Selecciona un stand disponible en el plano y completa el formulario. Un ejecutivo "
+        "se comunicará contigo para continuar la atención.",
     ),
 }
 
@@ -129,10 +124,6 @@ INVITACION_DEFAULT_BLOCKS = [
     for block_id in INVITACION_SECTION_IDS
     for block_type, content in (INVITACION_DEFAULTS[block_id],)
 ]
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
 
 
 def _fmt_money(value: Decimal | None, currency: str = "$us") -> str:
@@ -196,7 +187,7 @@ async def create_constancia(
         status=STATUS_GENERADO,
         code=code,
         created_by_kind="sistema",
-        created_at=_now(),
+        created_at=utc_now(),
     )
     db.add(document)
     await db.flush()
@@ -237,7 +228,7 @@ async def _constancia_context(db: AsyncSession, snapshot: dict[str, Any]) -> dic
         "documento": {
             "codigo": snapshot.get("codigo", ""),
             "fecha_emision_larga": doc_context.fecha_emision_larga(),
-            "fecha_emision": _now().strftime("%d/%m/%Y"),
+            "fecha_emision": utc_now().strftime("%d/%m/%Y"),
             "validez_hasta": "",
         },
         "asunto": f"{KIND_LABELS[KIND_CONSTANCIA]} de stands — {event['nombre']}",
@@ -571,15 +562,6 @@ async def render_template_preview(
 ) -> tuple[str, bytes]:
     """Vista previa de una plantilla con datos de ejemplo (`docs/03` §3.6)."""
     data = await example_context(db)
-    blocks = templating.normalize_blocks(version.body or [])
-    snapshot = await _build_snapshot(
-        db,
-        template=template,
-        blocks=blocks,
-        data=data,
-        code=str(data["documento"]["codigo"]),
-        lines=[],
-    )
     if template.channel == "correo_texto":
         body = version.body if isinstance(version.body, str) else str(version.body or "")
         subject = templating.render_string(version.subject or "", data, autoescape=False)
@@ -590,6 +572,15 @@ async def render_template_preview(
             "application/json",
             json.dumps({"subject": subject, "body": rendered}, ensure_ascii=False).encode(),
         )
+    blocks = templating.normalize_blocks(version.body or [])
+    snapshot = await _build_snapshot(
+        db,
+        template=template,
+        blocks=blocks,
+        data=data,
+        code=str(data["documento"]["codigo"]),
+        lines=[],
+    )
     return "application/pdf", await _render_snapshot(db, snapshot)
 
 
@@ -690,7 +681,7 @@ async def create_from_template(
         code=code,
         created_by_kind="usuario",
         created_by=user.id,
-        created_at=_now(),
+        created_at=utc_now(),
     )
     db.add(document)
     await db.flush()

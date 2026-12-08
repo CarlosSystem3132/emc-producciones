@@ -24,6 +24,7 @@ from app.modules.faq import service as faq_service
 from app.modules.packages.models import Package
 from app.modules.settings.models import Event
 from app.modules.stands.models import Stand, Zone
+from app.modules.stands.service import public_display_status
 
 #: Máximo de códigos de stand que se entregan al modelo (el plano completo está
 #: en el sitio público y no cabe en un prompt).
@@ -74,7 +75,7 @@ async def listar_stands_disponibles(db: AsyncSession) -> dict[str, Any]:
     por_zona: dict[str, dict[str, int]] = {}
     disponibles: list[str] = []
     for stand, zone_name in rows:
-        publico = public_status(stand)
+        publico = public_display_status(stand)
         por_estado[publico] = por_estado.get(publico, 0) + 1
         zona = por_zona.setdefault(zone_name, {"disponible": 0, "reservado": 0, "vendido": 0})
         zona[publico] += 1
@@ -105,15 +106,6 @@ async def ver_paquetes(db: AsyncSession) -> list[dict[str, Any]]:
         }
         for row in rows
     ]
-
-
-def public_status(stand: Stand) -> str:
-    """Estado público de 3 valores (`docs/03` §0): el bloqueo se publica Reservado."""
-    if stand.status == "vendido":
-        return "vendido"
-    if stand.status in ("bloqueado_temporal", "reservado"):
-        return "reservado"
-    return "disponible"
 
 
 def _money(value: Decimal | None) -> float | None:

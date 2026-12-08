@@ -9,13 +9,14 @@ No hay reglas de negocio aquí: solo lectura y diagnóstico.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import business_hours
+from app.core.clock import utc_now
 from app.modules.internal.models import AutomationRun
 from app.modules.outbound.models import OutboundMessage
 from app.modules.settings.models import SenderAccount
@@ -27,10 +28,6 @@ HEARTBEAT_TOLERANCE_MINUTES = 30
 HEARTBEAT_MAX_AGE_HOURS = 26
 # Un mensaje `en_cola` con más de este retraso indica cola atrasada.
 QUEUE_LAG_MINUTES = 30
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
 
 
 async def last_heartbeat(db: AsyncSession) -> datetime | None:
@@ -46,7 +43,7 @@ async def inside_operational_window(db: AsyncSession) -> bool:
     if schedule is None or not schedule.restricted:
         return True
     tz = business_hours.timezone_or_utc(await get_setting(db, "business.timezone"))
-    local = _now().astimezone(tz)
+    local = utc_now().astimezone(tz)
     if schedule.days and local.isoweekday() not in schedule.days:
         return False
     return schedule.start <= local.time() <= schedule.end
@@ -55,7 +52,7 @@ async def inside_operational_window(db: AsyncSession) -> bool:
 async def automation_health(db: AsyncSession) -> dict[str, Any]:
     """Devuelve `{"status": "ok"|"error", "problems": [...]}`."""
     problems: list[dict[str, Any]] = []
-    now = _now()
+    now = utc_now()
 
     # 1) Latido de n8n.
     heartbeat = await last_heartbeat(db)

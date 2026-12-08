@@ -7,12 +7,13 @@ propias en este módulo.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import utc_now
 from app.modules.companies.models import Company
 from app.modules.leads.models import Lead
 from app.modules.notifications import service as notifications_service
@@ -38,10 +39,6 @@ OPEN_STAGES = (
     "negociacion",
     "reservado",
 )
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
 
 
 def _as_int(value: Any) -> int:
@@ -277,7 +274,7 @@ async def executive_home(db: AsyncSession, user: User) -> dict[str, Any]:
     ).scalar_one_or_none()
     goal = profile.sales_goal if profile is not None else None
 
-    now = _now()
+    now = utc_now()
     today_rows = (
         await db.execute(
             select(Lead.id, Lead.code, Lead.next_action_at, Company.legal_name)

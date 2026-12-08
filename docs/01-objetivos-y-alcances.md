@@ -22,6 +22,7 @@
 | `docs/08` | Entornos y despliegue |
 | `docs/09` | Stack definitivo y fases |
 | `docs/10` | Versiones stack |
+| `docs/11` | Guía de implementación local |
 
 Si falta un dato de negocio, no se inventa: se pregunta.
 

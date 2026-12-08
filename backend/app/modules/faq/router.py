@@ -11,9 +11,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 
 from app.core.deps import DbSession, require_roles
-from app.core.errors import ProblemError
 from app.modules.faq import service as faq_service
-from app.modules.faq.models import FaqItem
 from app.modules.faq.schemas import FaqCreate, FaqPatch, FaqTestIn, faq_out
 from app.modules.users.models import User
 
@@ -56,9 +54,7 @@ async def admin_test_faq(
     faq_id: int, payload: FaqTestIn, db: DbSession, user: User = AdminUser
 ) -> dict[str, Any]:
     """«Probar» (`docs/03` §3.10): ¿resuelve esta entrada la pregunta de ejemplo?"""
-    item = await db.get(FaqItem, faq_id)
-    if item is None:
-        raise ProblemError(404, "not_found", entity="faq")
+    item = await faq_service.get_or_404(db, faq_id)
     matches = await faq_service.search(db, payload.question, limit=5, only_active=False)
     rank = next((match.rank for match in matches if match.id == faq_id), 0.0)
     return {

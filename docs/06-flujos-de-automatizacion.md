@@ -42,7 +42,7 @@ Versión 1.4 · 3 de diciembre de 2026 · Arquitectura: `02`. API interna: `04` 
 6. Asigna ejecutivo (`04` §3) salvo que la empresa ya tenga propietario.
 7. Con stands: bloquea todos en orden ascendente de `id` con el `UPDATE` condicional (todo o nada); si toma un bloqueo vencido, aplica `02` §3. Guarda `lead_items` con `price_snapshot` (`04` §1.8) y escribe `stand_events`.
 8. Escribe `activities` (sistema), `audit_log` y la notificación de panel.
-9. Con stands: crea la constancia (`generado`; el PDF se genera bajo demanda y se guarda en R2) y deja en `outbound_messages` el correo de confirmación y el aviso al ejecutivo (`en_cola`, `scheduled_at = now()`). Sin stands: encola solo el aviso al ejecutivo.
+9. Con stands: crea la constancia (`generado`; el PDF se genera bajo demanda; en local no se persiste en R2) y deja en `outbound_messages` el correo de confirmación y el aviso al ejecutivo (`en_cola`, `scheduled_at = now()`). Sin stands: encola solo el aviso al ejecutivo.
 10. Confirma la transacción, responde 201 con el enlace `wa.me` y avisa a n8n con `outbound-ready`.
 
 **Estados:** stand → Bloqueado temporal; lead → Nuevo.
@@ -102,7 +102,7 @@ Mismas reglas de envío en ambos modos: lote de 8–12, separación aleatoria de
 2. Valida permisos (el ejecutivo solo su cartera) y el descuento: sobre `discount.exec_max_pct` lo rechaza si lo pide un ejecutivo.
 3. Reúne los datos (`04` §1.8) y aplica las ediciones (`07` §6): `block_locked`, `block_unknown`, sintaxis no permitida y variables fuera de la lista blanca se rechazan; faltan variables requeridas → error indicando cuál; contrato con cláusulas vacías → error.
 4. Renderiza con Jinja2 en sandbox; si no cabe en una hoja, `document_overflow`.
-5. Genera el PDF con WeasyPrint (uno a la vez por proceso); guarda el archivo en R2 y el `data_snapshot`. Estado → **generado**.
+5. Genera el PDF con WeasyPrint (uno a la vez por proceso) y conserva el `data_snapshot`. En desarrollo local el PDF se genera bajo demanda y no se persiste en R2; la integración de almacenamiento se habilita al configurar el entorno de despliegue (`docs/08`). Estado → **generado**.
 6. «Descargar PDF»: descarga directa.
 7. «Enviar por correo»: solo si el contacto tiene correo. La API valida exclusión, crea `outbound_messages` (`kind = documento`, `document_id`, `scheduled_at = now()`) y avisa con `outbound-ready`; AF-03 lo envía automáticamente desde el correo de EMC. El panel muestra «Enviando…» hasta el resultado.
 

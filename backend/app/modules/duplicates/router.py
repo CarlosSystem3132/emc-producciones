@@ -5,12 +5,12 @@ Se monta desde `app.main` con el prefijo de rol; la lógica vive en `service.py`
 
 from __future__ import annotations
 
-from datetime import UTC
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 
+from app.core.clock import utc_now
 from app.core.deps import DbSession, require_roles
 from app.core.errors import ProblemError
 from app.core.pagination import page_dict, paginate
@@ -68,9 +68,7 @@ async def admin_resolve_duplicate(
         candidate.status = "distinto"
 
     candidate.resolved_by = user.id
-    from datetime import datetime
-
-    candidate.resolved_at = datetime.now(UTC)
+    candidate.resolved_at = utc_now()
     from app.modules.audit import service as audit_service
 
     audit_service.record(

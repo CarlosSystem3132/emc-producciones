@@ -23,6 +23,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ProblemError
 from app.core.public_guard import check_chat_rate_limit
 from app.modules.chat import tools
+from app.modules.chat.guard import (
+    GUARD_REPLY,
+    filter_reply,
+    is_injection_attempt,
+)
 from app.modules.chat.models import ChatMessage, Conversation
 from app.modules.chat.schemas import (
     ChatConfig,
@@ -42,6 +47,10 @@ DERIVED_ACTIONS = frozenset({"abrir_formulario", "hablar_ejecutivo"})
 
 #: Historia que se envía al modelo; suficiente para el contexto sin crecer.
 HISTORY_TURNS = 6
+
+#: Roles internos del chat hacia los roles que exige la API del proveedor.
+#: Sin este mapeo el proveedor rechaza la conversación por rol desconocido.
+LLM_ROLES = {"usuario": "user", "asistente": "assistant", "sistema": "system"}
 
 _SYSTEM_PROMPT = """Eres el asistente virtual de EMC Producciones, organizadora de la \
 Expo Inmobiliaria y Construcción EMC El Alto 2027.
@@ -100,25 +109,36 @@ async def handle_message(
         raise ProblemError(422, "validation_error", reason="message_too_long")
 
     conversation = await _open_conversation(db, payload.session_id)
+
+    if is_injection_attempt(payload.message):
+        # Defensa ante inyección (`docs/04` §8): no se consulta al modelo y se
+        # responde con el texto fijo, sin revelar el motivo.
+        reply, intent, action = GUARD_REPLY, "otro", "abrir_formulario"
+        provider = model = None
+        tokens = None
+    else:
+        answer = await faq_service.best_answer(db, payload.message)
+        if answer is not None:
+            reply, intent, action = answer.answer, "faq", "ninguna"
+            provider = model = None
+            tokens = None
+        elif config.habilitado:
+            reply, intent, action, provider, model, tokens = await _ask_agent(
+                db, config, conversation, payload.message
+            )
+        else:
+            reply, intent, action = config.mensaje_sin_ia, "otro", "abrir_formulario"
+            provider = model = None
+            tokens = None
+
+    # El mensaje del visitante se agrega después de consultar el historial:
+    # si se agregara antes, el autoflush de la sesión lo incluiría dos veces
+    # en el prompt (una en la historia y otra como mensaje actual).
     db.add(
         ChatMessage(
             conversation_id=conversation.id, role="usuario", content=payload.message
         )
     )
-
-    answer = await faq_service.best_answer(db, payload.message)
-    if answer is not None:
-        reply, intent, action = answer.answer, "faq", "ninguna"
-        provider = model = None
-        tokens = None
-    elif config.habilitado:
-        reply, intent, action, provider, model, tokens = await _ask_agent(
-            db, config, conversation, payload.message
-        )
-    else:
-        reply, intent, action = config.mensaje_sin_ia, "otro", "abrir_formulario"
-        provider = model = None
-        tokens = None
 
     db.add(
         ChatMessage(
@@ -189,9 +209,9 @@ async def _ask_agent(
             ),
         },
         *[
-            {"role": row.role, "content": row.content}
+            {"role": LLM_ROLES[row.role], "content": row.content}
             for row in reversed(history)
-            if row.role in ("usuario", "asistente")
+            if row.role in LLM_ROLES
         ],
         {"role": "user", "content": message},
     ]
@@ -199,6 +219,10 @@ async def _ask_agent(
         reply, provider, model, tokens = await llm_service.complete(db, messages=messages)
     except llm_service.LlmUnavailableError:
         return config.mensaje_sin_ia, "otro", "abrir_formulario", None, None, None
+    filtered = filter_reply(reply.respuesta)
+    if filtered is not None:
+        # Salida filtrada (`docs/04` §8): la respuesta no se muestra.
+        return filtered, "otro", "abrir_formulario", provider, model, tokens
     return reply.respuesta, reply.intencion, reply.accion_ui, provider, model, tokens
 
 

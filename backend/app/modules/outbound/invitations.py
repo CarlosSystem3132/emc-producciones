@@ -13,13 +13,14 @@ sin plantilla no hay contenido que enviar.
 from __future__ import annotations
 
 import random
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import scope
+from app.core.clock import utc_now
 from app.core.errors import ProblemError
 from app.modules.companies.models import Company, Contact
 from app.modules.documents import context as doc_context
@@ -44,10 +45,6 @@ MOTIVO_SIN_PLANTILLA = "sin_plantilla"
 MOTIVO_EN_ESPERA = "en_espera"
 
 FRASE_BAJA_DEFAULT = "Si no desea recibir más información, responda con la palabra NO ENVIAR."
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
 
 
 async def _invitation_template(db: AsyncSession) -> tuple[Template, TemplateVersion] | None:
@@ -165,7 +162,7 @@ async def _schedule_window(db: AsyncSession, index: int):
     sending = (await settings_service.get_setting(db, "invitations.sending")) or {}
     interval = sending.get("interval_minutes") or [20, 40]
     low, high = int(interval[0]), int(interval[1])
-    return _now() + timedelta(minutes=random.randint(low, high) * max(index, 0))
+    return utc_now() + timedelta(minutes=random.randint(low, high) * max(index, 0))
 
 
 async def enqueue_invitation(
@@ -256,7 +253,7 @@ async def schedule_automatic(db: AsyncSession, *, limit: int | None = None) -> i
     batch = sending.get("batch") or [8, 12]
     max_batch = limit if limit is not None else int(batch[-1])
     wait_hours = int(await settings_service.get_numeric_setting(db, "invitations.wait_hours", 24))
-    cutoff = _now() - timedelta(hours=wait_hours)
+    cutoff = utc_now() - timedelta(hours=wait_hours)
 
     found = await _invitation_template(db)
     if found is None:

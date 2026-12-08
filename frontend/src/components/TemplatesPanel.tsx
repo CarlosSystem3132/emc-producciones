@@ -98,7 +98,7 @@ export default function TemplatesPanel() {
       <button className="btn btn-primary" disabled={busy}>Crear borrador</button>
     </form>
     <div className="panel-list">{templates.map((item) => <button key={item.id} onClick={() => void selectTemplate(item)}><strong>{item.name}</strong><span>{item.kind} · {item.channel}</span><small>{item.status} · versión actual #{item.current_version_id ?? '—'}</small></button>)}</div>
-    {selected && <section className="panel-modal" aria-label={`Editar ${selected.name}`}>
+    {selected && <section className="panel-card" aria-label={`Editar ${selected.name}`}>
       <h2>{selected.name}</h2><p>Diseño: EXPOINCO · {selected.layout_ref ?? (selected.kind.includes('invitacion') ? 'invitacion' : 'membrete')}. Publicar una versión la aprueba. Los ejecutivos solo verán plantillas activas.</p>
       <form className="panel-edit-form" onSubmit={saveVersion}>
         <label>Asunto<input value={subject} onChange={(event) => setSubject(event.target.value)} maxLength={200} /></label>

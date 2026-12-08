@@ -21,13 +21,14 @@ hacer `commit`, de modo que un turno de chat es una sola transacción.
 from __future__ import annotations
 
 import os
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
 from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import utc_now
 from app.core.errors import ProblemError
 from app.modules.llm_router.models import LlmProvider
 from app.modules.llm_router.schemas import ChatReply, ProvidersPut, provider_out
@@ -106,12 +107,14 @@ async def save_providers(db: AsyncSession, payload: ProvidersPut) -> list[dict[s
         row.models = dict(item.models)
         if not item.enabled:
             row.status = "deshabilitado"
+        elif row.status == "deshabilitado":
+            row.status = None
     await db.flush()
     return [provider_out(row, has_key=has_api_key(row.name)) for row in rows.values()]
 
 
 def _is_paused(row: LlmProvider) -> bool:
-    return row.paused_until is not None and row.paused_until > datetime.now(UTC)
+    return row.paused_until is not None and row.paused_until > utc_now()
 
 
 async def select_provider(db: AsyncSession) -> LlmProvider | None:
@@ -132,7 +135,7 @@ def _note_failure(db: AsyncSession, row: LlmProvider, *, counts: bool) -> bool:
     count = _failures.get(row.name, 0) + 1
     _failures[row.name] = count
     if count >= PAUSE_AFTER_FAILURES:
-        row.paused_until = datetime.now(UTC) + timedelta(minutes=PAUSE_MINUTES)
+        row.paused_until = utc_now() + timedelta(minutes=PAUSE_MINUTES)
         row.status = "pausado"
         _failures[row.name] = 0
         return True

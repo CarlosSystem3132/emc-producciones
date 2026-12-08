@@ -3,11 +3,11 @@
 from __future__ import annotations
 
 import secrets
-from datetime import UTC, datetime
 
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import utc_now
 from app.core.errors import ProblemError
 from app.core.security import hash_password
 from app.modules.assignment.service import mark_for_reassignment
@@ -103,7 +103,7 @@ async def reset_password(db: AsyncSession, user: User, *, actor_user_id: int | N
     await db.execute(
         update(RefreshToken)
         .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
-        .values(revoked_at=datetime.now(UTC))
+        .values(revoked_at=utc_now())
     )
     audit_service.record(
         db, action="password_restablecida", entity="user", entity_id=user.id,

@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -46,10 +45,6 @@ def normalize_phone(value: str | None) -> str | None:
         return None
     digits = re.sub(r"\D", "", value)
     return digits or None
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
 
 
 async def compute_seguimientos(db: AsyncSession, companies: list[Company]) -> dict[int, str]:

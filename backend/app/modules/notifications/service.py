@@ -5,12 +5,12 @@ Las alertas de sistema se crean para cada administrador.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import utc_now
 from app.modules.notifications.models import Notification
 from app.modules.users.models import User
 
@@ -51,9 +51,7 @@ async def mark_read(
     if row is None or row.user_id != user_id:
         return None
     if row.read_at is None:
-        from datetime import UTC, datetime
-
-        row.read_at = datetime.now(UTC)
+        row.read_at = utc_now()
         await db.commit()
     return row
 
@@ -77,7 +75,7 @@ async def notify_user(
             payload=payload,
             channel="panel",
             dedup_key=dedup_key,
-            sent_at=datetime.now(UTC),
+            sent_at=utc_now(),
         )
     )
     return 1

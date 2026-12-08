@@ -242,7 +242,10 @@ async def test_tick_no_duplica_alerta_de_bloqueo_por_expirar(
     alerts = (
         await db.execute(select(Notification).where(Notification.kind == "bloqueo_por_expirar"))
     ).scalars().all()
-    assert len(alerts) == 1
+    # Una entrega para el ejecutivo y otra para el administrador; ninguna se
+    # duplica aunque el tick vuelva a ejecutarse.
+    assert {row.user_id for row in alerts} == {seed_users["ejecutivo"], seed_users["admin"]}
+    assert len(alerts) == 2
 
 
 async def test_tick_reposiciona_reclamos_vencidos(

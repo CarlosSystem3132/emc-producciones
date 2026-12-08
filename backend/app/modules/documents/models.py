@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, String
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.clock import utc_now
 from app.core.db import Base
 from app.modules.templates.models import TEMPLATE_KINDS
 
@@ -43,6 +44,6 @@ class Document(Base):
     created_by_kind: Mapped[str] = mapped_column(String(20), nullable=False, default="usuario")
     created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
+        DateTime(timezone=True), nullable=False, default=utc_now
     )
     sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

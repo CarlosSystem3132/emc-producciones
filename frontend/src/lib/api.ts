@@ -220,7 +220,7 @@ export const apiDelete = <T,>(path: string, options?: RequestOptions): Promise<T
 export function restoreSession(): Promise<TokenResponse | null> {
   if (sessionRestoreInFlight) return sessionRestoreInFlight;
   const fallbackToken = storedAccessToken();
-  sessionRestoreInFlight = (async () => {
+  const restoring = (async (): Promise<TokenResponse | null> => {
     try {
       const session = await apiPost<TokenResponse>('/v1/auth/refresh');
       setAccessToken(session.access_token);
@@ -238,7 +238,7 @@ export function restoreSession(): Promise<TokenResponse | null> {
       setAccessToken(fallbackToken);
       try {
         const user = await apiGet<UserOut>('/v1/auth/me', { auth: true });
-        return { access_token: fallbackToken, expires_in: 0, user };
+        return { access_token: fallbackToken, token_type: 'bearer', expires_in: 0, user };
       } catch (fallbackError) {
         if (fallbackError instanceof ApiError && fallbackError.status === 401) {
           setAccessToken(null);
@@ -248,7 +248,8 @@ export function restoreSession(): Promise<TokenResponse | null> {
       }
     }
   })().finally(() => { sessionRestoreInFlight = null; });
-  return sessionRestoreInFlight;
+  sessionRestoreInFlight = restoring;
+  return restoring;
 }
 
 /** Página de listas con cursor (`docs/04` §6). */

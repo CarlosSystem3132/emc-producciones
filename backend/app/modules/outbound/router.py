@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import select
 
+from app.core.clock import utc_now
 from app.core.deps import DbSession, require_roles
 from app.core.errors import ProblemError
 from app.core.pagination import page_dict, paginate
@@ -145,7 +145,7 @@ async def test_sender_account(
             "Este es un correo de prueba de la cuenta de envío de EMC Producciones. "
             "Si lo recibió, la cuenta envía correctamente."
         ),
-        idempotency_key=f"prueba-cuenta:{account.id}:{int(datetime.now(UTC).timestamp())}",
+        idempotency_key=f"prueba-cuenta:{account.id}:{int(utc_now().timestamp())}",
     )
     await db.commit()
     await outbound_service.notify_outbound_ready(db)

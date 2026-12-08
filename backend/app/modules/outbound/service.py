@@ -12,13 +12,14 @@ mensaje dos veces.
 from __future__ import annotations
 
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 import httpx
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import utc_now
 from app.core.config import get_settings
 from app.core.errors import ProblemError
 from app.modules.companies.models import Company, Contact
@@ -50,10 +51,6 @@ RETRY_BACKOFF_MINUTES = (5, 15, 45)
 MAX_ATTEMPTS = len(RETRY_BACKOFF_MINUTES) + 1
 # Freno de la cuenta: fallos duros seguidos que la pausan (`docs/06` AF-03 paso 5).
 HARD_FAILURE_LIMIT = 5
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
 
 
 async def enqueue(
@@ -93,7 +90,7 @@ async def enqueue(
         body=body,
         reply_to=reply_to,
         status=STATUS_EN_COLA,
-        scheduled_at=scheduled_at or _now(),
+        scheduled_at=scheduled_at or utc_now(),
         idempotency_key=idempotency_key,
     )
     db.add(message)
@@ -168,7 +165,7 @@ async def suppression_reason(db: AsyncSession, message: OutboundMessage) -> str 
 
 async def _sent_today(db: AsyncSession, account_id: int | None) -> int:
     """Envíos de hoy de **una cuenta** (el tope diario es por cuenta, `docs/03` §3.8)."""
-    day_start = _now().replace(hour=0, minute=0, second=0, microsecond=0)
+    day_start = utc_now().replace(hour=0, minute=0, second=0, microsecond=0)
     stmt = select(func.count(OutboundMessage.id)).where(
         OutboundMessage.status == STATUS_ENVIADO,
         OutboundMessage.sent_at >= day_start,
@@ -212,7 +209,7 @@ async def _brake_account(db: AsyncSession, account: SenderAccount, *, reason: st
         db,
         kind="cuenta_envio_pausada",
         payload={"account_id": account.id, "email": account.email, "reason": reason},
-        dedup_key=f"cuenta_envio_pausada:{account.id}:{reason}:{_now().date().isoformat()}",
+        dedup_key=f"cuenta_envio_pausada:{account.id}:{reason}:{utc_now().date().isoformat()}",
     )
     await db.commit()
 
@@ -267,7 +264,7 @@ async def claim(db: AsyncSession, *, limit: int = 10) -> list[dict[str, Any]]:
     Antes de entregar se aplica exclusión y `do_not_contact`: los que no pasan
     quedan `omitido` o `cancelado` y **no** salen del servidor.
     """
-    now = _now()
+    now = utc_now()
     sender = (
         await db.execute(select(SenderAccount).order_by(SenderAccount.id).limit(1))
     ).scalar_one_or_none()
@@ -337,7 +334,7 @@ async def report_result(
 
     if status == STATUS_ENVIADO:
         message.status = STATUS_ENVIADO
-        message.sent_at = _now()
+        message.sent_at = utc_now()
         message.error = None
         await _on_delivered(db, message)
         await db.commit()
@@ -352,7 +349,7 @@ async def report_result(
         message.claim_token = None
         message.claimed_at = None
         delay = RETRY_BACKOFF_MINUTES[min(message.attempts - 1, len(RETRY_BACKOFF_MINUTES) - 1)]
-        next_attempt = _now() + timedelta(minutes=delay)
+        next_attempt = utc_now() + timedelta(minutes=delay)
         message.scheduled_at = next_attempt
     await db.commit()
 
@@ -404,7 +401,7 @@ async def _on_delivered(db: AsyncSession, message: OutboundMessage) -> None:
     if message.kind == KIND_INVITACION and message.company_id is not None:
         company = await db.get(Company, message.company_id)
         if company is not None and company.invited_at is None:
-            company.invited_at = _now()
+            company.invited_at = utc_now()
 
 
 async def cancel(db: AsyncSession, message: OutboundMessage) -> OutboundMessage:
@@ -442,7 +439,13 @@ async def record_automation_run(
 ) -> None:
     """Latido de n8n (`docs/06` §3.1): con esto la API detecta que n8n se detuvo."""
     db.add(
-        AutomationRun(workflow=workflow, status=status, processed=processed, detail=detail, created_at=_now())
+        AutomationRun(
+            workflow=workflow,
+            status=status,
+            processed=processed,
+            detail=detail,
+            created_at=utc_now(),
+        )
     )
 
 

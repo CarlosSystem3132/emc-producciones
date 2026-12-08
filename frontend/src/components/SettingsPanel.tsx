@@ -192,8 +192,8 @@ export default function SettingsPanel() {
     };
   }, []);
 
-  async function save(sectionToSave: Section, event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function save(sectionToSave: Section, submitEvent: FormEvent<HTMLFormElement>) {
+    submitEvent.preventDefault();
     setBusy(true);
     setError('');
     setNotice('');
@@ -303,18 +303,18 @@ export default function SettingsPanel() {
       <h1>Configuración</h1>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      <nav className="panel-tabs" aria-label="Secciones de configuración">
+      <div className="panel-toolbar">
         {SECTIONS.map((item) => (
           <button
             key={item.id}
             type="button"
-            className={section === item.id ? 'active' : ''}
+            className={section === item.id ? 'btn btn-primary' : 'btn btn-secondary'}
             onClick={() => setSection(item.id)}
           >
             {item.label}
           </button>
         ))}
-      </nav>
+      </div>
       {busy && <p role="status">Guardando…</p>}
 
       {section === 'empresa' && (
@@ -426,10 +426,12 @@ export default function SettingsPanel() {
             {rubros.map((rubro) => (
               <li key={rubro.id} className="panel-list-row">
                 <input
+                  className="panel-row-grow"
+                  aria-label="Nombre del rubro"
                   defaultValue={rubro.name}
                   onBlur={(e) => e.target.value !== rubro.name && void updateRubro(rubro, { name: e.target.value })}
                 />
-                <label>Orden<input type="number" defaultValue={rubro.priority} onBlur={(e) => void updateRubro(rubro, { priority: Number(e.target.value) })} /></label>
+                <label className="panel-row-order">Orden<input type="number" defaultValue={rubro.priority} onBlur={(e) => void updateRubro(rubro, { priority: Number(e.target.value) })} /></label>
                 <button type="button" className="btn btn-secondary" onClick={() => void updateRubro(rubro, { active: !rubro.active })}>
                   {rubro.active ? 'Desactivar' : 'Activar'}
                 </button>
@@ -444,15 +446,19 @@ export default function SettingsPanel() {
           <ul className="panel-list">
             {admins.map((admin) => (
               <li key={admin.id} className="panel-list-row">
-                <strong>{admin.full_name}</strong>
-                <span>{admin.email}</span>
-                <span>Estado: {admin.status}</span>
-                {admin.status === 'activo' ? (
-                  <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void adminAction(admin, 'block')}>Bloquear</button>
-                ) : (
-                  <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void adminAction(admin, 'unblock')}>Desbloquear</button>
-                )}
-                <button type="button" className="btn btn-secondary" disabled={busy || admin.status === 'inactivo'} onClick={() => void adminAction(admin, 'deactivate')}>Desactivar</button>
+                <div className="panel-row-main">
+                  <strong>{admin.full_name}</strong>
+                  <span>{admin.email}</span>
+                  <small>Estado: {admin.status}</small>
+                </div>
+                <div className="panel-row-actions">
+                  {admin.status === 'activo' ? (
+                    <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void adminAction(admin, 'block')}>Bloquear</button>
+                  ) : (
+                    <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void adminAction(admin, 'unblock')}>Desbloquear</button>
+                  )}
+                  <button type="button" className="btn btn-secondary" disabled={busy || admin.status === 'inactivo'} onClick={() => void adminAction(admin, 'deactivate')}>Desactivar</button>
+                </div>
               </li>
             ))}
           </ul>

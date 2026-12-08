@@ -10,13 +10,14 @@ from __future__ import annotations
 import hashlib
 import hmac
 import secrets
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
 import jwt
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 
+from app.core.clock import utc_now
 from app.core.config import get_settings
 
 _password_hasher = PasswordHasher()
@@ -56,7 +57,7 @@ def check_password_policy(password: str) -> str | None:
 
 def create_access_token(user_id: int, role: str) -> str:
     settings = get_settings()
-    now = datetime.now(UTC)
+    now = utc_now()
     payload = {
         "sub": str(user_id),
         "role": role,

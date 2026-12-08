@@ -27,7 +27,10 @@ async def test_solicitud_publica_bloquea_stand_y_es_idempotente(
         "whatsapp": "+59170000002",
         "stands": [{"stand_id": seed_catalog["stand_a"], "package_id": None}],
     }
-    headers = {"Idempotency-Key": "solicitud-web-fase2-001"}
+    headers = {
+        "Idempotency-Key": "solicitud-web-fase2-001",
+        "X-Forwarded-For": "198.51.100.41",
+    }
 
     first = await client.post("/v1/public/requests", json=payload, headers=headers)
     assert first.status_code == 201, first.text

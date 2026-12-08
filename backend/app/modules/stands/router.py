@@ -6,12 +6,12 @@ Se monta desde `app.main` con el prefijo de rol; la lógica vive en `service.py`
 from __future__ import annotations
 
 import hashlib
-from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy import select
 
+from app.core.clock import utc_now
 from app.core.deps import DbSession, require_roles
 from app.core.errors import ProblemError
 from app.core.pagination import page_dict, paginate
@@ -99,7 +99,7 @@ async def admin_create_stand(
         location_label=payload.location_label,
         notes=payload.notes,
         enabled=payload.enabled if payload.enabled is not None else True,
-        updated_at=datetime.now(UTC),
+        updated_at=utc_now(),
     )
     db.add(stand)
     await db.commit()
@@ -128,7 +128,7 @@ async def admin_patch_stand(
     for field, value in data.items():
         setattr(stand, field, value)
     if data:
-        stand.updated_at = datetime.now(UTC)
+        stand.updated_at = utc_now()
         await db.commit()
     return stand_out(stand)
 
@@ -177,7 +177,7 @@ async def admin_bulk_price(
     stands = list((await db.execute(stmt)).scalars())
     for stand in stands:
         stand.price_per_m2 = payload.price_per_m2
-        stand.updated_at = datetime.now(UTC)
+        stand.updated_at = utc_now()
     await db.commit()
     return {"updated": len(stands)}
 

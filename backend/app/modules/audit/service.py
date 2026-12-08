@@ -4,11 +4,11 @@ sensible escribe `audit_log` en la misma transacción que el cambio.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import utc_now
 from app.modules.audit.models import AuditLog
 
 
@@ -31,7 +31,7 @@ def record(
         entity_id=str(entity_id),
         diff=diff,
         ip=ip,
-        created_at=datetime.now(UTC),
+        created_at=utc_now(),
     )
     db.add(entry)
     return entry

@@ -8,13 +8,14 @@ son los documentados en `docs/03` §5 y `docs/07` §8.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import utc_now
 from app.modules.companies.models import Company, Contact, Rubro
 from app.modules.documents.pdf import MESES
 from app.modules.settings import service as settings_service
@@ -31,10 +32,6 @@ LEGAL_NAME_DEFAULT = "EMC Producciones"
 SENDER_AREA = "Dirección Comercial"
 
 
-def now() -> datetime:
-    return datetime.now(UTC)
-
-
 def fmt_money(value: Decimal | None, currency: str = "$us") -> str:
     if value is None:
         return f"{currency} 0.00"
@@ -42,7 +39,7 @@ def fmt_money(value: Decimal | None, currency: str = "$us") -> str:
 
 
 def fecha_emision_larga(issued_at: datetime | None = None) -> str:
-    moment = issued_at or now()
+    moment = issued_at or utc_now()
     return f"{moment.day} de {MESES[moment.month - 1]} de {moment.year}"
 
 
@@ -116,7 +113,7 @@ async def document_context(
     validez_hasta: str = "",
 ) -> dict[str, Any]:
     """`documento.*` (código y fechas de emisión)."""
-    moment = issued_at or now()
+    moment = issued_at or utc_now()
     return {
         "documento": {
             "codigo": code,

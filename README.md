@@ -14,6 +14,10 @@ El frontend público ya fue reconstruido en Astro y se encuentra operativo.
 
 
 ## Contenido
+
+Guía autónoma para configurar una prueba local con correo SMTP y proveedores de IA:
+[GUIA-PRUEBAS-REALES.md](GUIA-PRUEBAS-REALES.md).
+
 El proyecto debe incorporar progresivamente cada una de las fases, cuidando siempre el orden y manteniendo la estructura y codigo limpio.
 Para el seguimiento del desarrollo el proyecto contiene los documentos:
 
@@ -31,6 +35,7 @@ docs/
   08-entornos-y-despliegue.md               local, Render, Neon, Northflank (n8n), R2, Hostinger, variables
   09-plan-de-desarrollo.md                  stack definitivo y plan por fases
   10-skill_versiones-stack-emc-expo-2027.md                  versiones de stack
+  11-guia-de-implementacion.md            guía práctica: local, Docker, migraciones, configuración
 design/
   EXPOINCO_PLANTILLA.html                   HTML de diseño original del dueño (referencia inmutable)
   render_test.py                            prueba de render (Carta y A4, 1 hoja, seguridad)

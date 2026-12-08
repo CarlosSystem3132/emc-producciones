@@ -1,6 +1,11 @@
 """Rutas HTTP del módulo `reservations` (`docs/04` §6).
 
 Se monta desde `app.main` con el prefijo de rol; la lógica vive en `service.py`.
+
+Las rutas disponibles en las dos superficies (administrador y ejecutivo) tienen
+**un único handler** registrado en ambos routers: el rol se exige en el decorador
+de cada superficie (`docs/04` §5: rol por ruta) y el alcance de la cartera lo
+aplica `app.core.scope` dentro del servicio.
 """
 
 from __future__ import annotations
@@ -11,12 +16,13 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 
 from app.core import scope
-from app.core.deps import DbSession, require_roles
+from app.core.deps import DbSession, get_current_user, require_roles
 from app.core.errors import ProblemError
 from app.core.pagination import page_dict, paginate
 from app.modules.leads.schemas import lead_out
 from app.modules.leads.service import get_lead_or_404
 from app.modules.pricing.service import exec_max_discount
+from app.modules.reservations import service as reservations_service
 from app.modules.reservations.models import Reservation
 from app.modules.reservations.schemas import (
     CancelReservation,
@@ -25,13 +31,6 @@ from app.modules.reservations.schemas import (
     ReserveStand,
     SellReservation,
     reservation_out,
-)
-from app.modules.reservations.service import (
-    direct_sale,
-    get_reservation_or_404,
-    release_reservation,
-    reserve_stand,
-    sell_reservation,
 )
 from app.modules.stands import service as stands_service
 from app.modules.stands.models import Stand
@@ -42,13 +41,50 @@ admin_router = APIRouter(prefix="/v1/admin", tags=["admin-reservas"])
 exec_router = APIRouter(prefix="/v1/exec", tags=["exec-reservas"])
 
 
-AdminUser = Depends(require_roles("admin"))
+# ------------------------------------------------------------- ambas superficies
 
 
-@admin_router.get("/reservations")
-async def admin_list_reservations(
+@exec_router.post(
+    "/reservations/{reservation_id}/sell",
+    dependencies=[Depends(require_roles("ejecutivo", "admin"))],
+)
+@admin_router.post(
+    "/reservations/{reservation_id}/sell", dependencies=[Depends(require_roles("admin"))]
+)
+async def sell_reservation(
+    reservation_id: int,
+    payload: SellReservation,
     db: DbSession,
-    user: User = AdminUser,
+    user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    reservation = await reservations_service.sell_reservation(
+        db, user, reservation_id, payload.model_dump()
+    )
+    return reservation_out(reservation)
+
+
+@exec_router.post(
+    "/reservations/{reservation_id}/release",
+    dependencies=[Depends(require_roles("ejecutivo", "admin"))],
+)
+@admin_router.post(
+    "/reservations/{reservation_id}/release", dependencies=[Depends(require_roles("admin"))]
+)
+async def release_reservation(
+    reservation_id: int,
+    payload: ReleaseReservation,
+    db: DbSession,
+    user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    await reservations_service.release_reservation(db, user, reservation_id, payload.model_dump())
+    return {"status": "liberado"}
+
+
+@exec_router.get("/reservations", dependencies=[Depends(require_roles("ejecutivo", "admin"))])
+@admin_router.get("/reservations", dependencies=[Depends(require_roles("admin"))])
+async def list_reservations(
+    db: DbSession,
+    user: User = Depends(get_current_user),
     status: str | None = Query(None),
     cursor: int | None = Query(None),
     limit: int | None = Query(None),
@@ -60,28 +96,20 @@ async def admin_list_reservations(
     return page_dict([reservation_out(r) for r in rows], next_cursor)
 
 
-@admin_router.post("/reservations/{reservation_id}/sell")
-async def admin_sell(
-    reservation_id: int, payload: SellReservation, db: DbSession, user: User = AdminUser
-) -> dict[str, Any]:
-    reservation = await sell_reservation(db, user, reservation_id, payload.model_dump())
-    return reservation_out(reservation)
+# --------------------------------------------------------------- administrador
 
 
-@admin_router.post("/reservations/{reservation_id}/release")
-async def admin_release(
-    reservation_id: int, payload: ReleaseReservation, db: DbSession, user: User = AdminUser
-) -> dict[str, Any]:
-    await release_reservation(db, user, reservation_id, payload.model_dump())
-    return {"status": "liberado"}
-
-
-@admin_router.post("/reservations/{reservation_id}/cancel")
+@admin_router.post(
+    "/reservations/{reservation_id}/cancel", dependencies=[Depends(require_roles("admin"))]
+)
 async def admin_cancel(
-    reservation_id: int, payload: CancelReservation, db: DbSession, user: User = AdminUser
+    reservation_id: int,
+    payload: CancelReservation,
+    db: DbSession,
+    user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
     """Cancela una reserva o una venta registrada (`docs/05` §3.6)."""
-    reservation = await get_reservation_or_404(db, user, reservation_id)
+    reservation = await reservations_service.get_reservation_or_404(db, user, reservation_id)
     stand = await db.get(Stand, reservation.stand_id, with_for_update=True)
     if stand is None:
         raise ProblemError(404, "not_found", entity="stand")
@@ -100,12 +128,16 @@ async def admin_cancel(
     return {"status": "cancelado"}
 
 
-@admin_router.post("/reservations/direct-sale", status_code=201)
+@admin_router.post(
+    "/reservations/direct-sale",
+    status_code=201,
+    dependencies=[Depends(require_roles("admin"))],
+)
 async def admin_register_direct_sale(
-    payload: DirectSale, db: DbSession, user: User = AdminUser
+    payload: DirectSale, db: DbSession, user: User = Depends(get_current_user)
 ) -> dict[str, Any]:
     data = payload.model_dump()
-    lead, reservation, stand_ids = await direct_sale(
+    lead, reservation, stand_ids = await reservations_service.direct_sale(
         db,
         actor=user,
         company_id=data.get("company_id"),
@@ -125,46 +157,21 @@ async def admin_register_direct_sale(
         "stands": stand_ids,
     }
 
-ExecUser = Depends(require_roles("ejecutivo", "admin"))
+
+# ------------------------------------------------------------------- ejecutivo
 
 
-@exec_router.post("/stands/{stand_id}/reserve", status_code=201)
+@exec_router.post(
+    "/stands/{stand_id}/reserve",
+    status_code=201,
+    dependencies=[Depends(require_roles("ejecutivo", "admin"))],
+)
 async def exec_reserve_stand(
-    stand_id: int, payload: ReserveStand, db: DbSession, user: User = ExecUser
+    stand_id: int,
+    payload: ReserveStand,
+    db: DbSession,
+    user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
     """Reserva directa: Disponible → Reservado para una oportunidad propia."""
-    reservation = await reserve_stand(db, user, stand_id, payload.model_dump())
+    reservation = await reservations_service.reserve_stand(db, user, stand_id, payload.model_dump())
     return reservation_out(reservation)
-
-
-@exec_router.post("/reservations/{reservation_id}/sell")
-async def exec_sell(
-    reservation_id: int, payload: SellReservation, db: DbSession, user: User = ExecUser
-) -> dict[str, Any]:
-    reservation = await sell_reservation(db, user, reservation_id, payload.model_dump())
-    return reservation_out(reservation)
-
-
-@exec_router.post("/reservations/{reservation_id}/release")
-async def exec_release(
-    reservation_id: int, payload: ReleaseReservation, db: DbSession, user: User = ExecUser
-) -> dict[str, Any]:
-    await release_reservation(db, user, reservation_id, payload.model_dump())
-    return {"status": "liberado"}
-
-
-@exec_router.get("/reservations")
-async def exec_list_reservations(
-    db: DbSession,
-    user: User = ExecUser,
-    status: str | None = Query(None),
-    cursor: int | None = Query(None),
-    limit: int | None = Query(None),
-) -> dict[str, Any]:
-    from app.core import scope
-
-    stmt = scope.reservations(user, select(Reservation))
-    if status is not None:
-        stmt = stmt.where(Reservation.status == status)
-    rows, next_cursor = await paginate(db, stmt, Reservation, cursor, limit)
-    return page_dict([reservation_out(r) for r in rows], next_cursor)

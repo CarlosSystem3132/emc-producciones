@@ -11,6 +11,7 @@ env/
 .env.*
 !.env.example
 .local-seed.env
+.local-fresh-seed.env
 .local-n8n.env
 
 # Build Astro

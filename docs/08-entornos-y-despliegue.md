@@ -74,19 +74,29 @@ N8N_BLOCK_ENV_ACCESS_IN_NODE=false (solo con acceso restringido a editores confi
 
 **GitHub Actions (secretos):** URL de la base para `pg_dump`, frase de cifrado del respaldo y credenciales de R2.
 
-**Local:** Compose define secretos ficticios solo de desarrollo. La plantilla
-`frontend/.env.example` apunta a `http://localhost:8000` para evitar que las
-pruebas locales llamen a producción. El contenedor `n8n` usa `API_BASE_URL=http://api:8000`
+**Local:** copiar `.env.example` de la raíz a `.env`; Compose lee ese archivo y
+reenvía `GEMINI_API_KEY`, `GROQ_API_KEY` y `OPENROUTER_API_KEY` únicamente a la
+API. Las claves se pueden dejar vacías para usar FAQ y la respuesta de respaldo.
+`backend/.env.example` lista la configuración de FastAPI fuera de Compose. Nunca
+poner claves de IA en `frontend/.env` (`PUBLIC_*` se envía al navegador). La
+plantilla `frontend/.env.example` apunta a `http://localhost:8000` para evitar
+que las pruebas locales llamen a producción. El contenedor `n8n` usa `API_BASE_URL=http://api:8000`
 y `INTERNAL_API_KEY` compartida con la API. Para el correo, crear en n8n una
 credencial SMTP local dirigida al host `mailpit`, puerto `1025`, sin TLS ni
 autenticación. Importar los workflows y asociar esa credencial antes de activarlos.
 
-En el entorno local iniciado el 6 de diciembre de 2026, n8n tiene las tres
+En el entorno local actualizado el 8 de diciembre de 2026, n8n tiene las tres
 automatizaciones de Fase 2 activas (`dispatch_outbound`, `tick` y `error_notify`)
-y las credenciales locales ya asociadas. El propietario local es
+y las credenciales locales ya asociadas a la API y Mailpit. El propietario local es
 `n8n@local.test`; su contraseña generada se conserva en `.local-n8n.env` (ignorado
 por Git). `sender_accounts` contiene el remitente ficticio `emc@local.test` y
 solo entrega correo a Mailpit; no debe reutilizarse para producción.
+
+`docker compose down --volumes` también elimina la cuenta propietaria, los
+workflows, las credenciales cifradas y la clave de cifrado guardados por n8n.
+Después de un reinicio así, crea nuevamente el propietario, importa los tres
+JSON de `n8n/workflows/` y vuelve a crear `EMC Internal API`, `EMC Webhook
+Secret` y `EMC SMTP`; importar el workflow no restaura esos secretos.
 
 **Arranque local** (requiere Docker Desktop activo):
 
@@ -100,19 +110,22 @@ npm run dev
 Abrir el sitio en `http://localhost:4321`, el panel en
 `http://localhost:4321/panel/`, Mailpit en `http://localhost:8025` y n8n en
 `http://localhost:5678`. Después de que la API aplique las migraciones, sembrar
-el catálogo oficial y las cinco cuentas locales (admin y cuatro ejecutivos):
+el catálogo, configuración, FAQ, plantillas y tres cuentas locales (admin y dos
+ejecutivos):
 
 ```powershell
 docker compose exec -it -e EMC_ALLOW_LOCAL_SEED=1 api python -m scripts.seed_local
 ```
 
-La semilla solicita una contraseña inicial sin mostrarla para
-`ejecutivo1@local.test`–`ejecutivo4@local.test`; el administrador local es
-`admin123@emc.com` y recibe la contraseña de `LOCAL_ADMIN_PASSWORD` (si no se
-define, usa la contraseña común). Las cinco cuentas pueden usar sus contraseñas
-desde el primer ingreso; el panel no solicita un cambio obligatorio. La semilla
-registra únicamente cuentas faltantes y catálogo faltante; no sobrescribe
-cambios del administrador. Si existe la cuenta legada `admin@local.test`, la
+La semilla solicita contraseñas sin mostrarlas para las cuentas locales si no se
+definen sus variables. En la configuración local actual crea el administrador
+`admin123@emc.com` y los ejecutivos `hebron.hernan@gmail.com` y
+`Camachoarauzyemily@gmail.com`. Las cuentas pueden usar sus contraseñas desde el
+primer ingreso; el panel no solicita un cambio obligatorio. La semilla registra
+únicamente datos iniciales faltantes; no crea empresas ni sobrescribe cambios
+del administrador. El prompt, las FAQ y los modelos IA quedan configurados; las
+plantillas quedan en borrador para revisión y publicación explícita por el
+administrador. Si existe la cuenta legada `admin@local.test`, la
 semilla la migra una sola vez al nuevo correo y contraseña. El catálogo parte
 de las 52 posiciones de la página, $us 98/m², 9 m² por stand y los tres paquetes
 oficiales. Los primeros 16 stands del plano se clasifican como exteriores y los
@@ -120,7 +133,8 @@ oficiales. Los primeros 16 stands del plano se clasifican como exteriores y los
 `--catalog-only`.
 
 Para ejecutar sin prompt interactivo, crear `.local-seed.env` (archivo ignorado
-por Git) con `LOCAL_SEED_PASSWORD` y `LOCAL_ADMIN_PASSWORD`, y ejecutar:
+por Git) con `LOCAL_ADMIN_PASSWORD`, `LOCAL_EXECUTIVE_1_PASSWORD` y
+`LOCAL_EXECUTIVE_2_PASSWORD`, y ejecutar:
 
 ```powershell
 docker compose --env-file .local-seed.env run --rm --no-deps -e EMC_ALLOW_LOCAL_SEED=1 api python -m scripts.seed_local

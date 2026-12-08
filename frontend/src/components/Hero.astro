@@ -103,21 +103,22 @@ const brands = [
     </div>
   </div>
 
-  <!-- Marquee Ticker de Marcas Participantes (GPU: solo transform) -->
-  <div class="brands-marquee-strip" role="region" aria-label="Empresas líderes participantes">
+  <!-- Marquee de marcas participantes: dos grupos idénticos para un bucle sin saltos -->
+  <div class="brands-marquee-strip">
     <div class="marquee-label"><span>EMPRESAS LÍDERES</span></div>
     <div class="marquee-track-wrap">
       <div class="marquee-track">
-        <div class="marquee-group">
+        <ul class="marquee-group" aria-label="Empresas líderes participantes">
           {brands.map((brand) => (
-            <span class="m-item"><span class="m-dot" aria-hidden="true"></span>{brand}</span>
+            <li class="m-item"><span class="m-dot" aria-hidden="true"></span>{brand}</li>
           ))}
-        </div>
-        <div class="marquee-group" aria-hidden="true">
+        </ul>
+        {/* Copia para el loop infinito: se oculta a lectores de pantalla */}
+        <ul class="marquee-group" aria-hidden="true">
           {brands.map((brand) => (
-            <span class="m-item"><span class="m-dot"></span>{brand}</span>
+            <li class="m-item"><span class="m-dot"></span>{brand}</li>
           ))}
-        </div>
+        </ul>
       </div>
     </div>
   </div>

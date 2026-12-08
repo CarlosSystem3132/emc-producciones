@@ -47,7 +47,7 @@ class ChatReply(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    respuesta: str = Field(min_length=1, max_length=800)
+    respuesta: str = Field(min_length=1, max_length=600)
     intencion: Literal[
         "precios", "paquetes", "disponibilidad", "evento", "contacto", "otro"
     ]

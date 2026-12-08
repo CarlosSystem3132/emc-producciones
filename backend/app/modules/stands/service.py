@@ -8,13 +8,14 @@ la corrección nunca depende de n8n (`docs/02` §3)."""
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import utc_now
 from app.core.errors import ProblemError
 from app.modules.audit import service as audit_service
 from app.modules.companies.models import Contact
@@ -59,19 +60,26 @@ TRANSITIONS: dict[tuple[str, str], tuple[str, ...]] = {
 }
 
 
-def _now() -> datetime:
-    return datetime.now(UTC)
-
-
 def public_status(stand: Stand) -> str:
     """Estado que exponen las lecturas: un bloqueo vencido se muestra disponible."""
     if (
         stand.status == STAND_BLOQUEADO_TEMPORAL
         and stand.hold_expires_at is not None
-        and stand.hold_expires_at <= _now()
+        and stand.hold_expires_at <= utc_now()
     ):
         return STAND_DISPONIBLE
     return stand.status
+
+
+def public_display_status(stand: Stand) -> str:
+    """Los 3 estados públicos del sitio (`docs/03` §0): el bloqueo se publica
+    Reservado y un bloqueo vencido se publica Disponible.
+
+    Única fuente para el plano público y las herramientas del chat
+    (`app.modules.chat.tools`); no se reimplementa por módulo.
+    """
+    status = public_status(stand)
+    return STAND_RESERVADO if status == STAND_BLOQUEADO_TEMPORAL else status
 
 
 async def public_stands_data(db: AsyncSession) -> list[dict[str, Any]]:
@@ -105,10 +113,7 @@ async def public_stands_data(db: AsyncSession) -> list[dict[str, Any]]:
                 "currency": stand.currency,
                 "map_ref": stand.map_ref,
                 "benefits": benefits,
-                "status": (
-                    STAND_RESERVADO if public_status(stand) == STAND_BLOQUEADO_TEMPORAL
-                    else public_status(stand)
-                ),
+                "status": public_display_status(stand),
             }
         )
     return rows
@@ -134,7 +139,7 @@ def write_stand_event(
             actor_id=actor_id,
             lead_id=lead_id,
             reason=reason,
-            created_at=_now(),
+            created_at=utc_now(),
         )
     )
     audit_service.record(
@@ -208,7 +213,7 @@ async def enqueue_n1(db: AsyncSession, lead: Lead, stand: Stand) -> None:
             subject=subject,
             body=body,
             status="en_cola",
-            scheduled_at=_now(),
+            scheduled_at=utc_now(),
             idempotency_key=idempotency_key,
         )
     )
@@ -272,7 +277,7 @@ async def holds_expiring(
     """
     span = await hold_minutes(db)
     remaining = max(span - minutes, 0)
-    threshold = _now() + timedelta(minutes=remaining)
+    threshold = utc_now() + timedelta(minutes=remaining)
     rows = (
         await db.execute(
             select(Stand, Lead)
@@ -280,7 +285,7 @@ async def holds_expiring(
             .where(
                 Stand.status == STAND_BLOQUEADO_TEMPORAL,
                 Stand.hold_expires_at.is_not(None),
-                Stand.hold_expires_at > _now(),
+                Stand.hold_expires_at > utc_now(),
                 Stand.hold_expires_at <= threshold,
             )
         )
@@ -303,7 +308,7 @@ async def hold_stand(
     el caso de uso que llama (`create_lead` / AF-01), de modo que el bloqueo de
     varios stands es todo o nada (`docs/02` §2).
     """
-    now = _now()
+    now = utc_now()
     stand = await db.get(Stand, stand_id, with_for_update=True)
     if stand is None or not stand.enabled:
         raise ProblemError(404, "not_found", entity="stand")
@@ -424,7 +429,7 @@ async def reserve_stand(
         db, lead, stand, package, is_admin=is_admin, exec_max_pct=exec_max_pct,
         discount_pct=discount_pct, final_price=final_price,
     )
-    now = _now()
+    now = utc_now()
     reservation = Reservation(
         lead_id=lead.id,
         stand_id=stand.id,
@@ -474,7 +479,7 @@ async def sell_reservation(
     if advance_amount is not None and advance_amount > 0 and not proof_key:
         raise ProblemError(422, "validation_error", reason="proof_required")
 
-    now = _now()
+    now = utc_now()
     reservation.status = "vendido"
     reservation.sold_at = now
     reservation.total_amount = total_amount
@@ -511,7 +516,7 @@ async def release_reservation(
     _check_transition(stand.status, STAND_DISPONIBLE, "admin" if is_admin else "ejecutivo")
     from app.modules.leads.service import set_stage
 
-    now = _now()
+    now = utc_now()
     reservation.status = "cancelado"
     stand.status = STAND_DISPONIBLE
     stand.hold_expires_at = None
@@ -539,7 +544,7 @@ async def cancel_sale(
     _check_transition(stand.status, STAND_DISPONIBLE, "admin")
     from app.modules.leads.service import set_stage
 
-    now = _now()
+    now = utc_now()
     reservation.status = "cancelado"
     stand.status = STAND_DISPONIBLE
     stand.hold_expires_at = None
@@ -559,7 +564,7 @@ async def release_expired_holds(db: AsyncSession) -> int:
 
     Devuelve la cantidad liberada. No depende de n8n para la lectura correcta.
     """
-    now = _now()
+    now = utc_now()
     result = await db.execute(
         select(Stand)
         .where(Stand.status == STAND_BLOQUEADO_TEMPORAL, Stand.hold_expires_at <= now)
@@ -594,7 +599,7 @@ async def disable_stand(db: AsyncSession, stand: Stand, *, actor_id: int) -> Non
     if await _active_reservation(db, stand.id) is not None:
         raise ProblemError(409, "has_active_reservation")
     stand.enabled = False
-    stand.updated_at = _now()
+    stand.updated_at = utc_now()
     audit_service.record(
         db, action="stand_disabled", entity="stand", entity_id=stand.id, actor_user_id=actor_id
     )
@@ -619,7 +624,7 @@ async def manual_transition(
     role = "admin" if is_admin else "ejecutivo"
     _check_transition(stand.status, to_status, role)
 
-    now = _now()
+    now = utc_now()
     from_status = stand.status
     reservation = await _active_reservation(db, stand.id)
     lead = None

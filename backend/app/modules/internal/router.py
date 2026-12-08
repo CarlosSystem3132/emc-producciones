@@ -10,7 +10,7 @@ delgados: no hay reglas de negocio aquí, solo delegar y registrar.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, Response, status
@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, update
 
 from app.core import business_hours
+from app.core.clock import utc_now
 from app.core.deps import DbSession, require_internal_key
 from app.modules.documents import service as documents_service
 from app.modules.internal import service as internal_service
@@ -59,14 +60,10 @@ class SystemAlertRequest(BaseModel):
     message: str
 
 
-def _now() -> datetime:
-    return datetime.now(UTC)
-
-
 async def _record(db: DbSession, workflow: str, processed: int, detail: Any = None) -> None:
     db.add(
         AutomationRun(
-            workflow=workflow, status="ok", processed=processed, detail=detail, created_at=_now()
+            workflow=workflow, status="ok", processed=processed, detail=detail, created_at=utc_now()
         )
     )
     await db.commit()
@@ -165,7 +162,7 @@ async def _check_automation_health(db: DbSession) -> list[dict[str, Any]]:
             db,
             kind="alerta_sistema",
             payload={"workflow": "tick", "check": problem["check"], "detail": problem["detail"]},
-            dedup_key=f"salud:{problem['check']}:{_now().date().isoformat()}",
+            dedup_key=f"salud:{problem['check']}:{utc_now().date().isoformat()}",
         )
     return problems
 
@@ -224,7 +221,7 @@ async def _alert_leads_without_first_contact(db: DbSession) -> int:
     hours = int(await get_numeric_setting(db, "alerts.new_lead_hours", 4))
     schedule = business_hours.parse_schedule(await get_setting(db, "business.hours"))
     tz = business_hours.timezone_or_utc(await get_setting(db, "business.timezone"))
-    now = _now()
+    now = utc_now()
 
     # Superconjunto seguro: las horas laborales nunca superan a las de reloj.
     candidates = (
@@ -268,7 +265,7 @@ async def _requeue_stale_claims(db: DbSession) -> int:
         .where(
             OutboundMessage.status == outbound_service.STATUS_ENVIANDO,
             OutboundMessage.claimed_at.is_not(None),
-            OutboundMessage.claimed_at <= _now() - timedelta(minutes=STALE_CLAIM_MINUTES),
+            OutboundMessage.claimed_at <= utc_now() - timedelta(minutes=STALE_CLAIM_MINUTES),
         )
         .values(status=outbound_service.STATUS_EN_COLA, claim_token=None, claimed_at=None)
         .returning(OutboundMessage.id)
