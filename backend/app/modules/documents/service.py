@@ -85,17 +85,43 @@ INVITACION_SECTION_IDS = (
 INVITACION_DEFAULTS = {
     "titulo_antes": ("texto_formato", "Posicione a"),
     "titulo_despues": ("texto_formato", "en EXPOINCO Internacional {{ evento.anio }}"),
-    "intro": ("texto_formato", "<strong>EMC Producciones</strong>, corporación boliviano-americana con más de 20 años de trayectoria en ferias de gran magnitud y respaldo legal en Estados Unidos mediante su <strong>LLC en Florida</strong>, instala su punto de atención estratégica en el centro histórico y financiero de Santa Cruz de la Sierra ({{ remitente.direccion }}). Su objetivo: atender personalmente y cerrar alianzas con urbanizaciones, desarrolladoras inmobiliarias, constructoras y empresas proveedoras de maquinaria pesada, materiales, herramientas e insumos."),
+    "intro": (
+        "texto_formato",
+        "<strong>EMC Producciones</strong>, corporación boliviano-americana con más de 20 años "
+        "de trayectoria en ferias de gran magnitud y respaldo legal en Estados Unidos mediante "
+        "su <strong>LLC en Florida</strong>, instala su punto de atención estratégica en el "
+        "centro histórico y financiero de Santa Cruz de la Sierra ({{ remitente.direccion }}). "
+        "Su objetivo: atender personalmente y cerrar alianzas con urbanizaciones, desarrolladoras "
+        "inmobiliarias, constructoras y empresas proveedoras de maquinaria pesada, materiales, "
+        "herramientas e insumos.",
+    ),
     "seccion_paquetes": ("texto_formato", "Paquetes de posicionamiento y auspicio"),
     "seccion_valor": ("texto_formato", "Propuesta de valor para el empresario cruceño"),
     "valor_1_titulo": ("texto_formato", "Seguridad financiera"),
-    "valor_1_texto": ("texto_formato", "Tarifa fijada en dólares al tipo de cambio oficial. Totalmente equipado: panelería, energía eléctrica, limpieza, seguridad y cenefa."),
+    "valor_1_texto": (
+        "texto_formato",
+        "Tarifa fijada en dólares al tipo de cambio oficial. "
+        "Totalmente equipado: panelería, energía eléctrica, limpieza, seguridad y cenefa.",
+    ),
     "valor_2_titulo": ("texto_formato", "Conquista de nuevos mercados"),
-    "valor_2_texto": ("texto_formato", "Acceso directo a miles de inversionistas y compradores reales en la ciudad de mayor crecimiento demográfico y dinamismo comercial del occidente boliviano."),
+    "valor_2_texto": (
+        "texto_formato",
+        "Acceso directo a miles de inversionistas y compradores reales en la ciudad de mayor "
+        "crecimiento demográfico y dinamismo comercial del occidente boliviano.",
+    ),
     "valor_3_titulo": ("texto_formato", "Puente directo hacia EE. UU."),
-    "valor_3_texto": ("texto_formato", "Visibilidad binacional y acceso preferencial para las ediciones itinerantes de Cochabamba, Santa Cruz y Miami, Florida."),
+    "valor_3_texto": (
+        "texto_formato",
+        "Visibilidad binacional y acceso preferencial para las ediciones itinerantes de "
+        "Cochabamba, Santa Cruz y Miami, Florida.",
+    ),
     "cta_titulo": ("texto_formato", "Reserve su ubicación en el plano"),
-    "cta_texto": ("texto_formato", "Seleccione la ubicación de {{ empresa.razon_social }} en el plano, visite nuestra oficina o agende una reunión ejecutiva para asegurar los stands de mayor flujo antes del cierre de ubicaciones preferenciales."),
+    "cta_texto": (
+        "texto_formato",
+        "Seleccione la ubicación de {{ empresa.razon_social }} en el plano, visite nuestra "
+        "oficina o agende una reunión ejecutiva para asegurar los stands de mayor flujo antes "
+        "del cierre de ubicaciones preferenciales.",
+    ),
 }
 
 INVITACION_DEFAULT_BLOCKS = [

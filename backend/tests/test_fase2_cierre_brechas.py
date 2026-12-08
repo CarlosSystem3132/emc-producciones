@@ -213,7 +213,11 @@ async def test_notificaciones_solo_son_del_propietario(
     client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
 ) -> None:
     other = await seed_user(db, email="otro@emc.com", password="otra-clave-123", role=ROLE_EJECUTIVO)
-    db.add(Notification(user_id=seed_users["ejecutivo"], kind="nuevo_lead_asignado", payload={"lead": "EMC-00001"}))
+    db.add(
+        Notification(
+            user_id=seed_users["ejecutivo"], kind="nuevo_lead_asignado", payload={"lead": "EMC-00001"}
+        )
+    )
     db.add(Notification(user_id=other, kind="nuevo_lead_asignado", payload={"lead": "EMC-00002"}))
     await db.commit()
 

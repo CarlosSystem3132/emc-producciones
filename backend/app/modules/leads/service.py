@@ -299,7 +299,11 @@ async def _correo_confirmacion(
     evento = await doc_context.event_context(db)
     nombre_evento = evento["nombre"]
     org = await get_setting(db, "org.profile")
-    remitente = str((org or {}).get("legal_name") or "EMC Producciones") if isinstance(org, dict) else "EMC Producciones"
+    remitente = (
+        str((org or {}).get("legal_name") or "EMC Producciones")
+        if isinstance(org, dict)
+        else "EMC Producciones"
+    )
     legal = await get_setting(db, "legal.texts")
     leyenda = str((legal or {}).get("leyenda_constancia") or "").strip() if isinstance(legal, dict) else ""
 
@@ -327,11 +331,17 @@ async def create_web_request(
     *,
     payload: dict[str, Any],
     idempotency_key: str | None,
+    origin: str = "web",
+    created_by: int | None = None,
 ) -> dict[str, Any]:
     """AF-01: solicitud web con o sin stands (`docs/06` §2, `docs/02` §2).
 
     Transacción única: si algún stand no se puede bloquear, no se guarda nada
     y se responde 409. La respuesta queda bajo `Idempotency-Key` (`docs/04` §6).
+
+    `origin` es el origen del lead (`docs/04` §1.3): `web`, `whatsapp` o `chat`.
+    Con `conversation_id` se vincula la conversación del chat que la originó
+    (AF-06, `docs/06` §2).
     """
     from app.modules.assignment.service import assign_lead
     from app.modules.companies import repository as companies_repo
@@ -343,6 +353,9 @@ async def create_web_request(
     from app.modules.packages.models import Package
     from app.modules.stands.models import Stand
     from app.modules.users.models import ExecutiveProfile, User
+
+    if origin not in {"web", "whatsapp", "chat"}:
+        raise ProblemError(422, "validation_error", field="origin")
 
     if idempotency_key:
         from app.modules.leads.models import IdempotencyKey
@@ -409,8 +422,8 @@ async def create_web_request(
             db,
             legal_name=legal_name,
             country=country,
-            origin="web",
-            created_by=None,
+            origin=origin,
+            created_by=created_by,
             rubro_id=rubro_id,
             contact={
                 "email": email, "whatsapp_e164": whatsapp,
@@ -456,13 +469,23 @@ async def create_web_request(
         db,
         company=company,
         contact=contact,
-        origin="web",
+        origin=origin,
         message=None,
         executive_id=None,
         stands=stands or None,
         hold_minutes=hold_minutes,
         commit=False,
     )
+
+    # AF-06 (`docs/06` §2): al crearse el lead se vincula la conversación.
+    conversation_id = payload.get("conversation_id")
+    if conversation_id is not None:
+        from app.modules.chat.models import Conversation
+
+        conversation = await db.get(Conversation, int(conversation_id))
+        if conversation is not None:
+            conversation.lead_id = lead.id
+            conversation.status = "derivada"
 
     # 3) Asignación equitativa salvo que la empresa ya tenga propietario (§3).
     executive_id = await assign_lead(
@@ -506,16 +529,18 @@ async def create_web_request(
         )
 
     executive_profile_obj: object | None = executive_profile
-    asunto, cuerpo = await _correo_confirmacion(
-        db,
-        codigo_doc=document.code if document is not None else lead.code,
-        company=company,
-        contact=contact,
-        executive_profile=executive_profile_obj,
-        executive_user=executive_user,
-        hold_minutes=hold_minutes,
-    )
-    if contact.email:
+    # AF-01 (`docs/06` §2): el correo de confirmación con la constancia adjunta
+    # solo se encola cuando hay stands; sin stands solo se avisa al ejecutivo.
+    if contact.email and document is not None:
+        asunto, cuerpo = await _correo_confirmacion(
+            db,
+            codigo_doc=document.code,
+            company=company,
+            contact=contact,
+            executive_profile=executive_profile_obj,
+            executive_user=executive_user,
+            hold_minutes=hold_minutes,
+        )
         await outbound_service.enqueue(
             db,
             kind="constancia",
@@ -526,7 +551,7 @@ async def create_web_request(
             company_id=company.id,
             contact_id=contact.id,
             lead_id=lead.id,
-            document_id=document.id if document is not None else None,
+            document_id=document.id,
         )
     executive_email = (
         getattr(executive_profile, "public_email", None)

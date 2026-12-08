@@ -4,6 +4,7 @@ import { apiGet, apiPatch, apiPost, apiPut, ApiError, fetchAllPages, restoreSess
 import type { Company, DashboardData, ExecutiveHome, ExecutiveOut, InviteResult, Lead, Package, Reservation, Rubro, Stand, TokenResponse, UserOut, Zone } from '../lib/types';
 import DocumentsPanel from './DocumentsPanel';
 import DuplicatesPanel from './DuplicatesPanel';
+import ChatFaqPanel from './ChatFaqPanel';
 import ImportCompaniesPanel from './ImportCompaniesPanel';
 import NotificationsBell, { notificationLabel } from './NotificationsBell';
 import OutboundPanel from './OutboundPanel';
@@ -12,7 +13,7 @@ import AuditPanel from './AuditPanel';
 import StandMap from './StandMap';
 import TemplatesPanel from './TemplatesPanel';
 
-type PanelTab = 'inicio' | 'empresas' | 'importar' | 'duplicados' | 'stands' | 'paquetes' | 'oportunidades' | 'reservas' | 'ejecutivos' | 'plantillas' | 'documentos' | 'envios' | 'configuracion' | 'auditoria' | 'perfil';
+type PanelTab = 'inicio' | 'empresas' | 'importar' | 'duplicados' | 'stands' | 'paquetes' | 'oportunidades' | 'reservas' | 'ejecutivos' | 'plantillas' | 'documentos' | 'envios' | 'chat' | 'configuracion' | 'auditoria' | 'perfil';
 
 /** Menú de paneles (`docs/03` §3 y §4). */
 const TAB_LABELS: Record<PanelTab, string> = {
@@ -28,6 +29,7 @@ const TAB_LABELS: Record<PanelTab, string> = {
   plantillas: 'Plantillas',
   documentos: 'Documentos',
   envios: 'Envíos',
+  chat: 'Chat y FAQ',
   configuracion: 'Configuración',
   auditoria: 'Auditoría',
   perfil: 'Mi perfil',
@@ -712,7 +714,7 @@ export default function PanelApp() {
       </header>
       <div className="panel-content">
         <nav id="panel-navigation" className={`panel-nav${menuOpen ? ' is-open' : ''}`} aria-label="Navegación del panel">
-          {(['inicio', 'empresas', 'importar', ...(user.role === 'admin' ? ['duplicados' as const] : []), 'stands', ...(user.role === 'admin' ? ['paquetes' as const, 'ejecutivos' as const, 'plantillas' as const] : []), 'oportunidades', 'reservas', 'documentos', ...(user.role === 'admin' ? ['envios' as const, 'configuracion' as const, 'auditoria' as const] : []), 'perfil'] as PanelTab[]).map((item) => (
+          {(['inicio', 'empresas', 'importar', ...(user.role === 'admin' ? ['duplicados' as const] : []), 'stands', ...(user.role === 'admin' ? ['paquetes' as const, 'ejecutivos' as const, 'plantillas' as const] : []), 'oportunidades', 'reservas', 'documentos', ...(user.role === 'admin' ? ['envios' as const, 'chat' as const, 'configuracion' as const, 'auditoria' as const] : []), 'perfil'] as PanelTab[]).map((item) => (
             <button key={item} className={tab === item ? 'active' : ''} aria-current={tab === item ? 'page' : undefined} onClick={() => { setTab(item); setMenuOpen(false); setError(''); setNotice(''); }}>
               {TAB_LABELS[item]}
             </button>
@@ -786,6 +788,7 @@ export default function PanelApp() {
         )}
         {tab === 'plantillas' && user.role === 'admin' && <TemplatesPanel />}
         {tab === 'envios' && user.role === 'admin' && <OutboundPanel />}
+        {tab === 'chat' && user.role === 'admin' && <ChatFaqPanel />}
         {tab === 'inicio' && <section>
           <h1>Hola, {user.full_name}</h1>
           <div className="panel-kpis">

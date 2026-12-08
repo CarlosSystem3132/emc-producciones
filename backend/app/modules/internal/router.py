@@ -20,8 +20,8 @@ from sqlalchemy import select, update
 from app.core import business_hours
 from app.core.deps import DbSession, require_internal_key
 from app.modules.documents import service as documents_service
-from app.modules.internal.models import AutomationRun
 from app.modules.internal import service as internal_service
+from app.modules.internal.models import AutomationRun
 from app.modules.leads.models import Lead
 from app.modules.notifications.service import notify_admins, notify_user
 from app.modules.outbound import invitations as invitations_service

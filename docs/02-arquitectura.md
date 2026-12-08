@@ -130,13 +130,13 @@ que la superficie de `docs/04` §6.3 y §6.4 no depende de la distribución inte
 | `templates` | models | 3 |
 | `documents` | models | 3 |
 | `outbound` | models | 2–3 |
-| `chat` | models | 4 |
-| `faq` | models | 4 |
-| `llm_router` | models | 4 |
+| `chat` | models · schemas · service · tools · router | 4 |
+| `faq` | models · schemas · service · router | 4 |
+| `llm_router` | models · schemas · service · router | 4 |
 | `reports` | — (aún no existe) | 5 |
 
-Un módulo nace cuando su fase lo necesita: los de Fases 3–5 existen hoy solo con
-`models.py`, porque el esquema de datos ya los define (`docs/04` §1.4 y §1.5).
+Un módulo nace cuando su fase lo necesita: `reports` existe hoy sin código,
+porque el esquema de datos aún no lo define (`docs/04` §1.4 y §1.5).
 
 `internal/` solo tiene routers delgados que llaman a los servicios existentes;
 hoy responden `501 not_implemented` hasta que su fase los implemente.

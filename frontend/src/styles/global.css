@@ -6675,3 +6675,329 @@ section[id] {
     will-change: auto !important;
   }
 }
+
+/* ------------------------------------------------------------------ Chat público (docs/03 §1.4) */
+
+.chat-widget {
+    z-index: 998;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 12px;
+    display: flex;
+    position: fixed;
+    bottom: 24px;
+    right: 96px;
+}
+
+.chat-fab {
+    color: #0d0d0d;
+    background: #f5b301;
+    border-radius: 50%;
+    justify-content: center;
+    align-items: center;
+    width: 56px;
+    height: 56px;
+    font-size: 24px;
+    line-height: 1;
+    transition:
+        transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+        box-shadow 0.25s,
+        background 0.2s;
+    display: flex;
+    border: 0;
+    cursor: pointer;
+    box-shadow: 0 6px 20px #f5b3015c;
+}
+
+.chat-fab:hover {
+    background: #ffc93c;
+    transform: scale(1.08) translateY(-2px);
+    box-shadow: 0 10px 28px #f5b30180;
+}
+
+.chat-panel {
+    width: min(370px, calc(100vw - 32px));
+    max-height: min(72vh, 620px);
+    color: #f4f0e7;
+    background: #16171a;
+    border: 1px solid #3a3a3a;
+    border-radius: 14px;
+    flex-direction: column;
+    overflow: hidden;
+    display: flex;
+    box-shadow: 0 18px 50px #0009;
+}
+
+.chat-head {
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 14px;
+    background: #3a3a3a;
+    display: flex;
+}
+
+.chat-head strong {
+    font-size: 15px;
+    display: block;
+}
+
+.chat-head span {
+    color: #f5b301;
+    font-size: 12px;
+}
+
+.chat-icon-btn {
+    color: #f4f0e7;
+    background: transparent;
+    border: 1px solid #ffffff2e;
+    border-radius: 8px;
+    padding: 4px 9px;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.chat-icon-btn:hover {
+    background: #ffffff1a;
+}
+
+.chat-transcript {
+    gap: 10px;
+    padding: 14px;
+    overflow-y: auto;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+}
+
+.chat-line {
+    max-width: 86%;
+    margin: 0;
+    padding: 9px 12px;
+    border-radius: 12px;
+    font-size: 14px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.chat-line-usuario {
+    align-self: flex-end;
+    color: #0d0d0d;
+    background: #f5b301;
+    border-bottom-right-radius: 4px;
+}
+
+.chat-line-asistente {
+    align-self: flex-start;
+    color: #f4f0e7;
+    background: #26272b;
+    border-bottom-left-radius: 4px;
+}
+
+.chat-line-sistema {
+    align-self: center;
+    color: #b9b4a7;
+    background: transparent;
+    font-size: 12px;
+}
+
+.chat-typing {
+    opacity: 0.7;
+    font-style: italic;
+}
+
+.chat-suggestions {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 14px 10px;
+    display: flex;
+}
+
+.chat-suggestions button {
+    color: #f4f0e7;
+    background: transparent;
+    border: 1px solid #4a4b45;
+    border-radius: 999px;
+    padding: 5px 11px;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.chat-suggestions button:hover {
+    border-color: #f5b301;
+    color: #f5b301;
+}
+
+.chat-suggestions .chat-leave-data {
+    color: #0d0d0d;
+    background: #f5b301;
+    border-color: #f5b301;
+}
+
+.chat-composer {
+    gap: 8px;
+    padding: 0 14px 10px;
+    display: flex;
+}
+
+.chat-composer textarea {
+    color: #f4f0e7;
+    background: #26272b;
+    border: 1px solid #3a3a3a;
+    border-radius: 10px;
+    flex: 1;
+    padding: 8px 10px;
+    font: inherit;
+    font-size: 14px;
+    resize: none;
+}
+
+.chat-composer .btn {
+    align-self: flex-end;
+}
+
+.chat-notice,
+.chat-error {
+    margin: 0;
+    padding: 0 14px 12px;
+    color: #b9b4a7;
+    font-size: 11px;
+}
+
+.chat-error {
+    color: #ff9d8a;
+}
+
+.chat-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+@media (width<=600px) {
+    .chat-widget {
+        bottom: 84px;
+        right: 18px;
+    }
+
+    .chat-fab {
+        width: 50px;
+        height: 50px;
+        font-size: 21px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .chat-fab {
+        transition: none;
+    }
+}
+
+/* ---------------------------------------------- Chat y FAQ, panel (docs/03 §3.10) */
+
+.panel-chat-rows {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.panel-faq-row,
+.panel-provider-row {
+  display: grid;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.85rem 1rem;
+  background: #1a1b18;
+  border: 1px solid #393a32;
+  border-radius: 0.45rem;
+  min-width: 0;
+}
+
+.panel-faq-row {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.panel-provider-row {
+  grid-template-columns: minmax(0, 1fr) auto auto minmax(0, 1.2fr) minmax(0, 1fr) auto;
+}
+
+.panel-faq-row > button,
+.panel-provider-row > button {
+  background: transparent;
+  border: 1px solid #4a4b45;
+  border-radius: 0.4rem;
+  color: inherit;
+  padding: 0.45rem 0.9rem;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.panel-faq-row > button:hover,
+.panel-provider-row > button:hover {
+  border-color: #f5b301;
+  color: #f5b301;
+}
+
+.panel-faq-row > button:disabled,
+.panel-provider-row > button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.panel-faq-row strong,
+.panel-provider-row strong,
+.panel-provider-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.panel-provider-row span {
+  color: #b8b3a7;
+  font-size: 0.85rem;
+}
+
+.panel-provider-row label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: #b8b3a7;
+}
+
+.panel-provider-row input {
+  background: #10110f;
+  border: 1px solid #393a32;
+  border-radius: 0.4rem;
+  color: #f4f0e7;
+  padding: 0.45rem 0.6rem;
+  font: inherit;
+  min-width: 0;
+}
+
+.panel-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: inherit;
+  font-size: 0.9rem;
+}
+
+.panel-check input {
+  width: 1.05rem;
+  height: 1.05rem;
+  accent-color: #f5b301;
+}
+
+@media (width<=900px) {
+  .panel-faq-row,
+  .panel-provider-row {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+}

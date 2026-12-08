@@ -544,3 +544,107 @@ export interface InviteResult {
   invitadas: number;
   omitidas: Array<{ company_id: number; motivo: string }>;
 }
+
+// ---------------------------------------------------------------------- Chat (Fase 4)
+
+/** Acción de interfaz que propone el chat (`docs/03` §1.4, `docs/06` AF-06). */
+export type ChatAction =
+  | 'abrir_formulario'
+  | 'ver_plano'
+  | 'ver_paquetes'
+  | 'hablar_ejecutivo'
+  | 'ninguna';
+
+export interface ChatReplyOut {
+  respuesta: string;
+  intencion: string;
+  accion_ui: ChatAction;
+  conversation_id: number;
+  derivada: boolean;
+  sugerencias: string[];
+}
+
+export interface FaqItemOut {
+  id: number;
+  question: string;
+  answer: string;
+  keywords: string[];
+  language: string;
+  active: boolean;
+}
+
+export interface FaqTestResult {
+  id: number;
+  matched: boolean;
+  rank: number;
+  answer: string;
+  best: { id: number; question: string } | null;
+}
+
+export interface LlmProviderOut {
+  id: number;
+  name: 'gemini' | 'groq' | 'openrouter';
+  enabled: boolean;
+  priority: number;
+  models: Record<string, string>;
+  status: string | null;
+  paused_until: string | null;
+  has_key: boolean;
+}
+
+export interface LlmProviderTestResult {
+  id: number;
+  name: string;
+  ok: boolean;
+  detail: string;
+}
+
+export interface ChatReglas {
+  tono: string;
+  temas_permitidos: string[];
+  temas_prohibidos: string[];
+  datos_nunca_revela: string[];
+}
+
+export interface ChatLimites {
+  max_caracteres: number;
+  mensajes_por_ip: number;
+  ventana_minutos: number;
+}
+
+export interface ChatConfig {
+  habilitado: boolean;
+  prompt: string;
+  reglas: ChatReglas;
+  limites: ChatLimites;
+  mensaje_sin_ia: string;
+}
+
+export interface ChatMessageOut {
+  id: number;
+  role: 'usuario' | 'asistente' | 'sistema';
+  content: string;
+  provider: string | null;
+  model: string | null;
+  created_at: string | null;
+}
+
+export interface ConversationOut {
+  id: number;
+  created_at: string | null;
+  intent: string | null;
+  status: 'abierta' | 'derivada' | 'cerrada';
+  lead_id: number | null;
+  lead_code: string | null;
+  mensajes: number;
+  ultimo: string;
+  messages?: ChatMessageOut[];
+}
+
+export interface ToLeadIn {
+  empresa: string;
+  correo: string;
+  rubro: string;
+  pais: string;
+  whatsapp: string;
+}

@@ -22,6 +22,11 @@ class PublicRequest(BaseModel):
     pais: str = Field(pattern="^(Bolivia|Perú|Brasil|Argentina|Otro)$")
     whatsapp: str = Field(min_length=8, max_length=30)
     stands: list[PublicRequestStand] = Field(default_factory=list, max_length=3)
+    #: Origen del lead (`docs/04` §1.3): el sitio envía `web`, el botón flotante
+    #: `whatsapp` y el chat `chat`.
+    origin: str = Field(default="web", pattern="^(web|whatsapp|chat)$")
+    #: Conversación del chat que originó la solicitud (AF-06, `docs/06` §2).
+    conversation_id: int | None = Field(default=None, gt=0)
     web: str | None = None
     turnstile_token: str | None = None
 

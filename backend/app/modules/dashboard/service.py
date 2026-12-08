@@ -19,7 +19,14 @@ from app.modules.notifications import service as notifications_service
 from app.modules.notifications.models import Notification
 from app.modules.reservations.models import Reservation
 from app.modules.settings.models import Event
-from app.modules.stands.models import STAND_BLOQUEADO_TEMPORAL, STAND_DISPONIBLE, STAND_RESERVADO, STAND_VENDIDO, Stand, Zone
+from app.modules.stands.models import (
+    STAND_BLOQUEADO_TEMPORAL,
+    STAND_DISPONIBLE,
+    STAND_RESERVADO,
+    STAND_VENDIDO,
+    Stand,
+    Zone,
+)
 from app.modules.users.models import ExecutiveProfile, User
 
 # Estados de una oportunidad abierta (`docs/05` §4).
@@ -65,8 +72,12 @@ async def occupancy(db: AsyncSession) -> dict[str, Any]:
         amount = int(count)
         total += amount
         by_status[status] = by_status.get(status, 0) + amount
-        zone_slot = by_zone.setdefault(zone_name, {"disponible": 0, "reservado": 0, "vendido": 0, "total": 0})
-        type_slot = by_type.setdefault(stand_type, {"disponible": 0, "reservado": 0, "vendido": 0, "total": 0})
+        zone_slot = by_zone.setdefault(
+            zone_name, {"disponible": 0, "reservado": 0, "vendido": 0, "total": 0}
+        )
+        type_slot = by_type.setdefault(
+            stand_type, {"disponible": 0, "reservado": 0, "vendido": 0, "total": 0}
+        )
         bucket = (
             "vendido" if status == STAND_VENDIDO
             else "reservado" if status in (STAND_RESERVADO, STAND_BLOQUEADO_TEMPORAL)
@@ -84,7 +95,11 @@ async def occupancy(db: AsyncSession) -> dict[str, Any]:
         if isinstance(raw_goal, (int, float)):
             goal = int(raw_goal)
 
-    occupied = by_status.get(STAND_RESERVADO, 0) + by_status.get(STAND_BLOQUEADO_TEMPORAL, 0) + by_status.get(STAND_VENDIDO, 0)
+    occupied = (
+        by_status.get(STAND_RESERVADO, 0)
+        + by_status.get(STAND_BLOQUEADO_TEMPORAL, 0)
+        + by_status.get(STAND_VENDIDO, 0)
+    )
     return {
         "total": total,
         "by_status": by_status,

@@ -11,6 +11,7 @@ import Expansion from '../components/Expansion.astro';
 import Sponsors from '../components/Sponsors.astro';
 import ContactFooter from '../components/ContactFooter.astro';
 import BrochureModal from '../components/BrochureModal.tsx';
+import ChatWidget from '../components/ChatWidget.tsx';
 import PublicRequestModal from '../components/PublicRequestModal.tsx';
 ---
 
@@ -64,6 +65,7 @@ import PublicRequestModal from '../components/PublicRequestModal.tsx';
 
   <BrochureModal client:load />
   <PublicRequestModal client:load />
+  <ChatWidget client:load />
   <script>
     document.getElementById('openRequestFormBtn')?.addEventListener('click', () => {
       window.dispatchEvent(new CustomEvent('emc:open-request-form', { detail: { source: 'whatsapp' } }));

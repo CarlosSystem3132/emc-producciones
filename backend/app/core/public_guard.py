@@ -6,7 +6,8 @@ y límite de tasa por IP y correo.
 - Honeypot: el campo oculto `web` debe llegar vacío.
 - Límite de tasa: memoria del proceso (la API corre en una sola instancia;
   no hay workers, `AGENTS.md` regla 4). 5 intentos por ventana de 10 minutos
-  por IP y por correo.
+  por IP y por correo; el chat público usa su propia ventana (20 mensajes por IP
+  cada 10 minutos, `docs/04` §7).
 """
 
 from __future__ import annotations
@@ -22,18 +23,20 @@ from app.core.errors import ProblemError
 TURNSTILE_URL = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 RATE_LIMIT_ATTEMPTS = 5
 RATE_LIMIT_WINDOW_SECONDS = 600
+CHAT_RATE_ATTEMPTS = 20
+CHAT_RATE_WINDOW_SECONDS = 600
 
 
 class _SlidingWindow:
     def __init__(self) -> None:
         self._hits: dict[str, deque[float]] = {}
 
-    def allow(self, key: str) -> bool:
+    def allow(self, key: str, *, attempts: int, window_seconds: int) -> bool:
         now = time.monotonic()
         bucket = self._hits.setdefault(key, deque())
-        while bucket and bucket[0] <= now - RATE_LIMIT_WINDOW_SECONDS:
+        while bucket and bucket[0] <= now - window_seconds:
             bucket.popleft()
-        if len(bucket) >= RATE_LIMIT_ATTEMPTS:
+        if len(bucket) >= attempts:
             return False
         bucket.append(now)
         return True
@@ -48,13 +51,33 @@ def check_honeypot(value: str | None) -> None:
         raise ProblemError(422, "validation_error", reason="invalid_request")
 
 
-def check_rate_limit(*, ip: str | None, email: str | None) -> None:
-    keys = [f"ip:{ip}"] if ip else []
+def check_rate_limit(
+    *,
+    ip: str | None,
+    email: str | None = None,
+    attempts: int = RATE_LIMIT_ATTEMPTS,
+    window_seconds: int = RATE_LIMIT_WINDOW_SECONDS,
+    prefix: str = "public",
+) -> None:
+    keys = [f"{prefix}:ip:{ip}"] if ip else []
     if email:
-        keys.append(f"correo:{email.lower()}")
+        keys.append(f"{prefix}:correo:{email.lower()}")
     for key in keys:
-        if not _window.allow(key):
+        if not _window.allow(key, attempts=attempts, window_seconds=window_seconds):
             raise ProblemError(429, "rate_limited")
+
+
+def check_chat_rate_limit(
+    ip: str | None,
+    *,
+    attempts: int = CHAT_RATE_ATTEMPTS,
+    window_seconds: int = CHAT_RATE_WINDOW_SECONDS,
+) -> None:
+    """Capacidad del chat público (`docs/04` §7): 20 mensajes por IP cada 10 min."""
+    check_rate_limit(
+        ip=ip, attempts=attempts, window_seconds=window_seconds, prefix="chat"
+    )
+
 
 
 async def verify_turnstile(token: str | None, ip: str | None) -> None:

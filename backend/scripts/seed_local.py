@@ -268,7 +268,9 @@ async def seed_users(password: str, admin_password: str) -> list[str]:
                 legacy = await db.scalar(select(User).where(User.email == "admin@local.test"))
                 if legacy is not None:
                     if legacy.role != role:
-                        raise SystemExit("La cuenta admin@local.test existe con un rol distinto; se detiene la semilla.")
+                        raise SystemExit(
+                            "La cuenta admin@local.test existe con un rol distinto; se detiene la semilla."
+                        )
                     legacy.email = email
                     legacy.full_name = name
                     legacy.password_hash = hash_password(admin_password)

@@ -15,8 +15,8 @@ from sqlalchemy import select
 from app.core.deps import DbSession, require_roles
 from app.core.errors import ProblemError
 from app.core.pagination import page_dict, paginate
-from app.modules.notifications.models import Notification
 from app.modules.notifications import service as notifications_service
+from app.modules.notifications.models import Notification
 from app.modules.users.models import User
 
 admin_router = APIRouter(prefix="/v1/admin", tags=["admin-notificaciones"])

@@ -59,8 +59,9 @@ async def public_create_request(
     await verify_turnstile(payload.turnstile_token, client_ip(request))
     return await create_web_request(
         db,
-        payload=payload.model_dump(exclude={"web", "turnstile_token"}),
+        payload=payload.model_dump(exclude={"web", "turnstile_token", "origin"}),
         idempotency_key=request.headers.get("Idempotency-Key"),
+        origin=payload.origin,
     )
 
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
 
@@ -22,8 +22,8 @@ ExecUser = Depends(require_roles("ejecutivo", "admin"))
 async def admin_dashboard(
     db: DbSession,
     user: User = AdminUser,
-    since: datetime | None = Query(None),
-    until: datetime | None = Query(None),
+    since: Annotated[datetime | None, Query()] = None,
+    until: Annotated[datetime | None, Query()] = None,
 ) -> dict[str, Any]:
     """Tarjetas del Inicio del administrador (`docs/03` §3.1)."""
     return await dashboard_service.admin_dashboard(db, user, since=since, until=until)

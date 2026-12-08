@@ -67,7 +67,7 @@ def parse_schedule(value: object) -> Schedule | None:
 def _parse_days(raw: object) -> set[int]:
     if not raw:
         return set()
-    tokens = [token.strip().lower() for token in str(raw).replace("–", "-").split(",")]
+    tokens = [token.strip().lower() for token in str(raw).replace("\u2013", "-").split(",")]
     days: set[int] = set()
     for token in tokens:
         if not token:

@@ -150,13 +150,22 @@ Las alertas son filas de `notifications` con `dedup_key`; las de sistema se crea
 ### 1.5 Chat
 
 ```
-conversations  id PK, session_id, lead_id NULL, intent, status CHECK (abierta|derivada|cerrada)
+conversations  id PK, session_id, lead_id NULL, intent, status CHECK (abierta|derivada|cerrada),
+               created_at, updated_at
 chat_messages  id PK, conversation_id FK, role CHECK (usuario|asistente|sistema), content,
-               provider NULL, model NULL, tokens NULL
+               provider NULL, model NULL, tokens NULL, created_at   -- sin updated_at
 faq_items      id PK, question, answer, keywords text[], language DEFAULT 'es', active, search tsvector
 llm_providers  id PK, name CHECK (gemini|groq|openrouter), enabled, priority, models jsonb,
                status, paused_until NULL
 ```
+
+`conversations` y `chat_messages` llevan `created_at` porque el panel lista las
+conversaciones con su fecha y muestra la transcripción en orden (`docs/03` §3.10);
+los mensajes no se editan, así que no llevan `updated_at` (mismo criterio que
+`audit_log`, §1.1). `faq_items.search` se calcula al guardar con
+`to_tsvector('spanish', …)` desde `faq/service.py`. `llm_providers.models` guarda
+los nombres de modelo por tarea (`{"chat": "…"}`): son configuración, no código
+(§7).
 
 ### 1.6 Índices mínimos
 
@@ -250,7 +259,7 @@ Prefijo `/v1`. Errores `application/problem+json` con `code` estable. Paginació
 | GET | `/stands` | Código, zona, tipo, área, precio, beneficios básicos y estado público (`disponible`, `reservado`, `vendido`), con ETag |
 | GET | `/packages` | Paquetes activos con descripción, precio y beneficios |
 | GET | `/event` | Datos públicos del evento |
-| POST | `/requests` | Cuerpo: `empresa`, `correo`, `rubro`, `pais`, `whatsapp` y, opcional, stands con opción de compra. Crea empresa, contacto y lead; asigna; bloquea si hay stands; devuelve código, expiración, ejecutivo y enlaces (`constancia`, `wa.me`) |
+| POST | `/requests` | Cuerpo: `empresa`, `correo`, `rubro`, `pais`, `whatsapp`, opcional `origin` (`web`\|`whatsapp`\|`chat`, por defecto `web`), opcional `conversation_id` (vincula la conversación del chat, AF-06) y, opcional, stands con opción de compra. Crea empresa, contacto y lead; asigna; bloquea si hay stands; devuelve código, expiración, ejecutivo y enlaces (`constancia`, `wa.me`) |
 | GET | `/requests/{code}/constancia` | PDF por URL firmada |
 | POST | `/chat` | Mensaje del chat; devuelve respuesta y acción de interfaz |
 
@@ -278,7 +287,7 @@ revoca los refrescos del usuario.
 | Plantillas | CRUD `/templates`, `/templates/{id}/versions`, `POST /templates/{id}/publish`, `/preview`, `GET/PUT /layouts/{id}/theme` |
 | Documentos | `GET /documents`, `POST /documents`, `POST /documents/{id}/send`, `/void`, `GET /documents/{id}/download` |
 | Envíos | `GET /outbound`, `POST /outbound/{id}/cancel`, `GET/POST/DELETE /suppression` |
-| Chat | CRUD `/faq`, `GET/PUT /chat/config`, `GET/PUT /llm/providers`, `POST /llm/providers/{id}/test`, `GET /conversations`, `GET /conversations/{id}`, `POST /conversations/{id}/to-lead` |
+| Chat | CRUD `/faq` y `POST /faq/{id}/test` («Probar»), `GET/PUT /chat/config`, `GET/PUT /llm/providers`, `POST /llm/providers/{id}/test`, `GET /conversations`, `GET /conversations/{id}`, `POST /conversations/{id}/to-lead` |
 | Notificaciones | `GET /notifications` (filtro `unread`), `POST /notifications/{id}/read` — las suyas, para la campana |
 | Otros | `GET /dashboard`, `GET /alerts`, `GET /reports/{tipo}`, `/reports/{tipo}/export`, `GET /audit`, `GET /alerts` |
 

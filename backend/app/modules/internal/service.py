@@ -40,7 +40,7 @@ async def last_heartbeat(db: AsyncSession) -> datetime | None:
 
 
 async def inside_operational_window(db: AsyncSession) -> bool:
-    """`automation.window` (`docs/04` §1.1): lunes a sábado 08:00–20:00 por defecto."""
+    """`automation.window` (`docs/04` §1.1): lunes a sábado 08:00-20:00 por defecto."""
     window = await get_setting(db, "automation.window")
     schedule = business_hours.parse_schedule(window)
     if schedule is None or not schedule.restricted:
