@@ -1,19 +1,20 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { apiGet, apiPatch, apiPost, apiPut, ApiError, fetchAllPages, restoreSession, setAccessToken } from '../lib/api';
-import type { Company, DashboardData, ExecutiveHome, ExecutiveOut, InviteResult, Lead, Package, Reservation, Rubro, Stand, StandEvent, TokenResponse, UserOut, Zone } from '../lib/types';
+import { apiGet, apiPatch, apiPost, apiPut, apiUpload, ApiError, fetchAllPages, restoreSession, setAccessToken } from '../lib/api';
+import type { AuditEntry, Company, CompanyCreateResult, Contact, DashboardData, ExecutiveHome, ExecutiveOut, FileUploadOut, InviteResult, Lead, OutboundMessageOut, Package, Reservation, Rubro, Stand, StandEvent, TokenResponse, UserOut, Zone } from '../lib/types';
 import DocumentsPanel from './DocumentsPanel';
 import DuplicatesPanel from './DuplicatesPanel';
 import ChatFaqPanel from './ChatFaqPanel';
 import ImportCompaniesPanel from './ImportCompaniesPanel';
 import NotificationsBell, { notificationLabel } from './NotificationsBell';
 import OutboundPanel from './OutboundPanel';
+import ReportsPanel from './ReportsPanel';
 import SettingsPanel from './SettingsPanel';
 import AuditPanel from './AuditPanel';
 import StandMap from './StandMap';
 import TemplatesPanel from './TemplatesPanel';
 
-type PanelTab = 'inicio' | 'empresas' | 'importar' | 'duplicados' | 'stands' | 'paquetes' | 'oportunidades' | 'reservas' | 'ejecutivos' | 'plantillas' | 'documentos' | 'envios' | 'chat' | 'configuracion' | 'auditoria' | 'perfil';
+type PanelTab = 'inicio' | 'empresas' | 'importar' | 'duplicados' | 'stands' | 'paquetes' | 'oportunidades' | 'reservas' | 'ejecutivos' | 'plantillas' | 'documentos' | 'envios' | 'chat' | 'reportes' | 'configuracion' | 'auditoria' | 'perfil';
 
 /** Menú de paneles (`docs/03` §3 y §4). */
 const TAB_LABELS: Record<PanelTab, string> = {
@@ -30,6 +31,7 @@ const TAB_LABELS: Record<PanelTab, string> = {
   documentos: 'Documentos',
   envios: 'Envíos',
   chat: 'Chat y FAQ',
+  reportes: 'Reportes',
   configuracion: 'Configuración',
   auditoria: 'Auditoría',
   perfil: 'Mi perfil',
@@ -65,6 +67,27 @@ export default function PanelApp() {
   const [wizardCompany, setWizardCompany] = useState<number | null>(null);
   const [selectedCompanies, setSelectedCompanies] = useState<number[]>([]);
   const [stageFilter, setStageFilter] = useState('');
+  /** Filtros en chips de Empresas (`docs/03` §3.2) y vista lista/tablero. */
+  const [companyView, setCompanyView] = useState<'lista' | 'tablero'>('lista');
+  const [execFilter, setExecFilter] = useState('');
+  const [rubroFilter, setRubroFilter] = useState('');
+  const [countryFilter, setCountryFilter] = useState('');
+  const [originFilter, setOriginFilter] = useState('');
+  const [contactFilter, setContactFilter] = useState('');
+  const [noContactFilter, setNoContactFilter] = useState('');
+  const [bulkNoContactOpen, setBulkNoContactOpen] = useState(false);
+  /** Ventana de la empresa (`docs/03` §3.2 y §4.2): pestañas y datos de apoyo. */
+  const [companyTab, setCompanyTab] = useState<'resumen' | 'seguimiento' | 'stands' | 'documentos' | 'envios' | 'historial'>('resumen');
+  const [companyContacts, setCompanyContacts] = useState<Contact[]>([]);
+  const [companyOutbound, setCompanyOutbound] = useState<OutboundMessageOut[]>([]);
+  const [companyHistory, setCompanyHistory] = useState<AuditEntry[]>([]);
+  /** Reportes (`docs/03` §3.11): filtro de ejecutivo («Ver desempeño»). */
+  const [reportExecutiveId, setReportExecutiveId] = useState<number | null>(null);
+  /** Inicio (`docs/03` §3.1): filtro de fechas de ventas. */
+  const [dashSince, setDashSince] = useState('');
+  const [dashUntil, setDashUntil] = useState('');
+  /** Paquetes (`docs/03` §3.4): «Reordenar» con arrastre. */
+  const [dragPackageId, setDragPackageId] = useState<number | null>(null);
   const [reassignTarget, setReassignTarget] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -78,6 +101,19 @@ export default function PanelApp() {
   const [recovering, setRecovering] = useState(false);
   const [summary, setSummary] = useState<DashboardData | null>(null);
   const [homeSummary, setHomeSummary] = useState<ExecutiveHome | null>(null);
+
+  async function loadDashboard(sinceValue = dashSince, untilValue = dashUntil, currentUser: UserOut | null = user) {
+    if (currentUser?.role !== 'admin') return;
+    try {
+      const params = new URLSearchParams();
+      if (sinceValue) params.set('since', `${sinceValue}T00:00:00Z`);
+      if (untilValue) params.set('until', `${untilValue}T23:59:59Z`);
+      const query = params.toString();
+      setSummary(await apiGet<DashboardData>(`/v1/admin/dashboard${query ? `?${query}` : ''}`, { auth: true }));
+    } catch {
+      // El panel sigue funcionando con los datos ya cargados.
+    }
+  }
 
   async function loadPanel(current: UserOut) {
     const prefix = current.role === 'admin' ? '/v1/admin' : '/v1/exec';
@@ -113,7 +149,7 @@ export default function PanelApp() {
     // Inicio (`docs/03` §3.1 y §4.1): metas y alertas calculadas por la API.
     try {
       if (current.role === 'admin') {
-        setSummary(await apiGet<DashboardData>('/v1/admin/dashboard', { auth: true }));
+        await loadDashboard('', '', current);
       } else {
         setHomeSummary(await apiGet<ExecutiveHome>('/v1/exec/home', { auth: true }));
       }
@@ -300,7 +336,7 @@ export default function PanelApp() {
     setBusy(true);
     setError('');
     try {
-      const created = await apiPost<Company>(`${user.role === 'admin' ? '/v1/admin' : '/v1/exec'}/companies`, {
+      const created = await apiPost<CompanyCreateResult>(`${user.role === 'admin' ? '/v1/admin' : '/v1/exec'}/companies`, {
         legal_name: String(form.get('legal_name')).trim(),
         country: String(form.get('country')).trim(),
         department: String(form.get('department') ?? '').trim() || null,
@@ -316,7 +352,11 @@ export default function PanelApp() {
       }, { auth: true });
       setCompanies((rows) => [created, ...rows]);
       setCreatingCompany(false);
-      setSelected(created);
+      openCompany(created);
+      // `docs/03` §4.2: si la empresa ya existe, el duplicado va a revisión del administrador.
+      if (created.duplicate_candidates?.length) {
+        setNotice('Posible duplicado enviado a revisión del administrador.');
+      }
     } catch (reason) {
       setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo crear la empresa.');
     } finally {
@@ -519,10 +559,29 @@ export default function PanelApp() {
     try {
       const prefix = user.role === 'admin' ? '/v1/admin' : '/v1/exec';
       if (action === 'sell') {
+        // `docs/03` §3.5.1 y §4.3: comprobante (PDF/imagen) y contrato (PDF) a R2 (`docs/08`).
+        const proofFile = form.get('proof_file');
+        const contractFile = form.get('contract_file');
+        let proofKey = String(form.get('proof_key') ?? '').trim() || null;
+        let contractKey = String(form.get('contract_key') ?? '').trim() || null;
+        if (proofFile instanceof File && proofFile.size > 0) {
+          proofKey = (await apiUpload<FileUploadOut>(`${prefix}/files`, proofFile, { purpose: 'comprobante' })).key;
+        }
+        if (contractFile instanceof File && contractFile.size > 0) {
+          contractKey = (await apiUpload<FileUploadOut>(`${prefix}/files`, contractFile, { purpose: 'contrato' })).key;
+        }
         await apiPost(`${prefix}/reservations/${reservation.id}/sell`, {
           total_amount: Number(form.get('total_amount')),
           advance_amount: String(form.get('advance_amount') ?? '') ? Number(form.get('advance_amount')) : null,
-          notes: String(form.get('notes') ?? '').trim() || null,
+          // `docs/03` §4.3: moneda y comprobante (obligatorio con anticipo).
+          currency: String(form.get('currency') ?? '').trim() || null,
+          proof_key: proofKey,
+          contract_key: contractKey,
+          // `docs/03` §4.3: el monto es editable con motivo (queda en las notas).
+          notes: [
+            String(form.get('notes') ?? '').trim(),
+            String(form.get('adjust_reason') ?? '').trim() ? `Monto ajustado: ${String(form.get('adjust_reason')).trim()}` : '',
+          ].filter(Boolean).join(' · ') || null,
         }, { auth: true });
       } else {
         // `docs/05` §3.5–3.6: el motivo es obligatorio y la etapa destino la elige el usuario.
@@ -570,6 +629,17 @@ export default function PanelApp() {
     if (!window.confirm(`¿Registrar la venta directa por ${total.toFixed(2)}?`)) return;
     setBusy(true); setError('');
     try {
+      // `docs/03` §3.5.1: comprobante (PDF/imagen) y contrato firmado (PDF) a R2.
+      const proofFile = form.get('proof_file');
+      const contractFile = form.get('contract_file');
+      let proofKey: string | null = null;
+      let contractKey: string | null = null;
+      if (proofFile instanceof File && proofFile.size > 0) {
+        proofKey = (await apiUpload<FileUploadOut>('/v1/admin/files', proofFile, { purpose: 'comprobante' })).key;
+      }
+      if (contractFile instanceof File && contractFile.size > 0) {
+        contractKey = (await apiUpload<FileUploadOut>('/v1/admin/files', contractFile, { purpose: 'contrato' })).key;
+      }
       await apiPost('/v1/admin/reservations/direct-sale', {
         company_id: companyId,
         company: companyId ? undefined : {
@@ -581,6 +651,11 @@ export default function PanelApp() {
         executive_id: Number(form.get('executive_id')),
         total_amount: total,
         advance_amount: form.get('advance_amount') ? Number(form.get('advance_amount')) : null,
+        // `docs/03` §3.5.1: moneda y fecha de la venta.
+        currency: String(form.get('currency') ?? '').trim() || null,
+        sale_date: String(form.get('sale_date') ?? '') ? new Date(`${String(form.get('sale_date'))}T12:00:00`).toISOString() : null,
+        proof_key: proofKey,
+        contract_key: contractKey,
         items,
         notes: [
           String(form.get('notes') ?? '').trim(),
@@ -605,6 +680,145 @@ export default function PanelApp() {
       setSelectedCompanies([]); setNotice('Cartera reasignada.'); await loadPanel(user!);
     } catch (reason) { setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo reasignar la cartera.'); }
     finally { setBusy(false); }
+  }
+
+  /** `docs/03` §3.2, `docs/06` AF-09: acción masiva «Marcar No contactar» (con motivo). */
+  async function bulkDoNotContact(reason: string) {
+    if (!selectedCompanies.length) return;
+    setBusy(true); setError('');
+    try {
+      const prefix = user?.role === 'admin' ? '/v1/admin' : '/v1/exec';
+      const result = await apiPost<{ marked: number }>(
+        `${prefix}/companies/bulk-do-not-contact`,
+        { company_ids: selectedCompanies, reason: reason.trim() || null },
+        { auth: true },
+      );
+      setNotice(`Marcadas «No contactar»: ${result.marked}. Entraron a la lista de exclusión y se cancelaron sus envíos pendientes.`);
+      setSelectedCompanies([]);
+      setBulkNoContactOpen(false);
+      await loadPanel(user!);
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.translation.message : 'No se pudieron marcar las empresas.');
+    } finally { setBusy(false); }
+  }
+
+  /** `docs/06` AF-09: «Marcar No contactar» individual con motivo (`docs/03` §4.2). */
+  async function markCompanyDoNotContact(company: Company, reason: string) {
+    if (!user || !window.confirm(`¿Marcar «No contactar» a ${company.legal_name}? Entrará a la lista de exclusión.`)) return;
+    setBusy(true); setError('');
+    try {
+      const prefix = user.role === 'admin' ? '/v1/admin' : '/v1/exec';
+      await apiPost(`${prefix}/companies/${company.id}/do-not-contact`, { reason: reason.trim() || null }, { auth: true });
+      setNotice('Empresa marcada «No contactar».');
+      await loadPanel(user);
+    } catch (reason2) {
+      setError(reason2 instanceof ApiError ? reason2.translation.message : 'No se pudo marcar la empresa.');
+    } finally { setBusy(false); }
+  }
+
+  /** «Contacté por WhatsApp» (`docs/03` §3.2 y §4.2): marca el primer contacto. */
+  async function markFirstContact(lead: Lead) {
+    if (!user) return;
+    setBusy(true); setError('');
+    try {
+      const prefix = user.role === 'admin' ? '/v1/admin' : '/v1/exec';
+      const updated = await apiPost<Lead>(`${prefix}/leads/${lead.id}/first-contact`, undefined, { auth: true });
+      setLeads((rows) => rows.map((row) => row.id === updated.id ? updated : row));
+      setNotice('Primer contacto registrado.');
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo registrar el primer contacto.');
+    } finally { setBusy(false); }
+  }
+
+  /** Abre la ventana de la empresa con sus pestañas (`docs/03` §3.2, §4.2). */
+  function openCompany(company: Company) {
+    setError('');
+    setCompanyTab('resumen');
+    setCompanyContacts([]);
+    setCompanyOutbound([]);
+    setCompanyHistory([]);
+    setSelected(company);
+  }
+
+  /** Carga los datos de la pestaña activa de la ventana de la empresa. */
+  async function loadCompanyTab(companyId: number, tab: typeof companyTab) {
+    if (!user) return;
+    const prefix = user.role === 'admin' ? '/v1/admin' : '/v1/exec';
+    try {
+      if (tab === 'seguimiento') {
+        const page = await apiGet<{ items: Contact[] }>(`${prefix}/companies/${companyId}/contacts`, { auth: true });
+        setCompanyContacts(page.items);
+      } else if (tab === 'envios') {
+        const page = user.role === 'admin'
+          ? await apiGet<{ items: OutboundMessageOut[] }>(`/v1/admin/outbound?company_id=${companyId}&limit=50`, { auth: true })
+          : await apiGet<{ items: OutboundMessageOut[] }>(`/v1/exec/companies/${companyId}/outbound`, { auth: true });
+        setCompanyOutbound(page.items);
+      } else if (tab === 'historial') {
+        const page = await apiGet<{ items: AuditEntry[] }>(`${prefix}/companies/${companyId}/history`, { auth: true });
+        setCompanyHistory(page.items);
+      }
+    } catch {
+      if (tab === 'seguimiento') setCompanyContacts([]);
+      if (tab === 'envios') setCompanyOutbound([]);
+      if (tab === 'historial') setCompanyHistory([]);
+    }
+  }
+
+  /** «Reservar para un cliente» (`docs/03` §4.3 y `docs/05` §2.4). */
+  async function reserveForClient(event: FormEvent<HTMLFormElement>, standId: number) {
+    event.preventDefault();
+    if (!user) return;
+    const form = new FormData(event.currentTarget);
+    setBusy(true); setError('');
+    try {
+      const created = await apiPost<Reservation>(`/v1/exec/stands/${standId}/reserve`, {
+        lead_id: Number(form.get('lead_id')),
+        package_id: Number(form.get('package_id')) || null,
+      }, { auth: true });
+      setReservations((rows) => [created, ...rows]);
+      await loadPanel(user);
+      setNotice('Stand reservado para el cliente.');
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo reservar el stand.');
+    } finally { setBusy(false); }
+  }
+
+  /** `docs/03` §3.4: «Reordenar» paquetes (arrastre o flechas). */
+  async function movePackage(draggedId: number, targetIndex: number) {
+    const ordered = [...packages].sort((a, b) => a.sort_order - b.sort_order);
+    const fromIndex = ordered.findIndex((item) => item.id === draggedId);
+    if (fromIndex < 0 || targetIndex < 0 || fromIndex === targetIndex) return;
+    const next = [...ordered];
+    const [moved] = next.splice(fromIndex, 1);
+    next.splice(targetIndex, 0, moved);
+    setPackages(next.map((item, index) => ({ ...item, sort_order: index })));
+    setBusy(true); setError('');
+    try {
+      const response = await apiPost<{ items: Package[] }>(
+        '/v1/admin/packages/reorder',
+        { order: next.map((item) => item.id) },
+        { auth: true },
+      );
+      setPackages((rows) => rows.map((row) => response.items.find((item) => item.id === row.id) ?? row));
+      setNotice('Orden de paquetes actualizado.');
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo reordenar los paquetes.');
+      await loadPanel(user!);
+    } finally { setBusy(false); }
+  }
+
+  /** `docs/03` §3.4: «Archivar» en lugar de eliminar un paquete. */
+  async function archivePackage(pkg: Package) {
+    if (!window.confirm(`¿Archivar el paquete ${pkg.name}? Dejará de ofrecerse en el sitio y puede reactivarse.`)) return;
+    setBusy(true); setError('');
+    try {
+      const updated = await apiPatch<Package>(`/v1/admin/packages/${pkg.id}`, { active: false }, { auth: true });
+      setPackages((rows) => rows.map((row) => row.id === updated.id ? updated : row));
+      setSelected(updated);
+      setNotice('Paquete archivado.');
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo archivar el paquete.');
+    } finally { setBusy(false); }
   }
 
   /** `docs/03` §3.3: crear un stand en el inventario. */
@@ -715,12 +929,19 @@ export default function PanelApp() {
     const form = new FormData(event.currentTarget);
     setBusy(true); setError(''); setNotice('');
     try {
+      // `docs/03` §4.5: foto de perfil como archivo (R2, `docs/08`); si no se
+      // adjunta, se conserva la referencia guardada.
+      const avatarFile = form.get('avatar_file');
+      let avatarKey = selfProfile?.profile?.avatar_key ?? null;
+      if (avatarFile instanceof File && avatarFile.size > 0) {
+        avatarKey = (await apiUpload<FileUploadOut>('/v1/exec/files', avatarFile, { purpose: 'avatar' })).key;
+      }
       const updated = await apiPut<ExecutiveOut>('/v1/exec/profile', {
         display_name: String(form.get('display_name') ?? '').trim() || null,
         job_title: String(form.get('job_title') ?? '').trim() || null,
         experience: String(form.get('experience') ?? '').trim() || null,
         public_email: String(form.get('public_email') ?? '').trim() || null,
-        avatar_key: String(form.get('avatar_key') ?? '').trim() || null,
+        avatar_key: avatarKey,
       }, { auth: true });
       setSelfProfile(updated); setNotice('Perfil actualizado.');
     } catch (reason) { setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo guardar el perfil.'); }
@@ -861,6 +1082,48 @@ export default function PanelApp() {
     if (found) return found.profile?.display_name ?? found.full_name;
     return user && company.owner_executive_id === user.id ? user.full_name : 'Sin ejecutivo';
   };
+  /** Empresas visibles con los filtros en chips (`docs/03` §3.2). */
+  const visibleCompanies = companies.filter((company) =>
+    (!stageFilter || company.seguimiento === stageFilter)
+    && (!execFilter || (execFilter === 'sin' ? !company.owner_executive_id : String(company.owner_executive_id) === execFilter))
+    && (!rubroFilter || String(company.rubro_id ?? '') === rubroFilter)
+    && (!countryFilter || company.country === countryFilter)
+    && (!originFilter || company.origin === originFilter)
+    && (!contactFilter || company.contact_status === contactFilter)
+    && (!noContactFilter || (noContactFilter === 'si' ? company.do_not_contact : !company.do_not_contact)),
+  );
+  /** Paquetes en orden (`docs/03` §3.4: «Reordenar»). */
+  const orderedPackages = [...packages].sort((a, b) => a.sort_order - b.sort_order);
+  /** Países presentes en la cartera (filtro de Empresas y de Reportes). */
+  const companyCountries = [...new Set(companies.map((company) => company.country))].sort();
+  /** `docs/03` §3.1: «Exportar resumen» (CSV) del Inicio. */
+  const exportSummary = () => {
+    if (!summary) return;
+    const quote = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`;
+    const rows: (string | number | null | undefined)[][] = [
+      ['Resumen EMC', new Date().toLocaleString('es-BO')],
+      ['Desde', dashSince || '—', 'Hasta', dashUntil || '—'],
+      [],
+      ['Ocupación por estado'], ['Estado', 'Stands'],
+      ...Object.entries(summary.occupancy.by_status).map(([status, count]) => [status, count]),
+      ['Ocupación por zona'], ['Zona', 'Disponibles', 'Reservados', 'Vendidos', 'Total'],
+      ...Object.entries(summary.occupancy.by_zone).map(([zone, slot]) => [zone, slot.disponible, slot.reservado, slot.vendido, slot.total]),
+      ['Ocupación por tipo'], ['Tipo', 'Disponibles', 'Reservados', 'Vendidos', 'Total'],
+      ...Object.entries(summary.occupancy.by_type).map(([type, slot]) => [type, slot.disponible, slot.reservado, slot.vendido, slot.total]),
+      [],
+      ['Ventas', summary.sales.sales, summary.sales.amount, summary.sales.advance],
+      ['Embudo'], ['Etapa', 'Oportunidades'],
+      ...Object.entries(summary.funnel).map(([stage, count]) => [stage, count]),
+      ['Carga por ejecutivo'], ['Ejecutivo', 'Abiertas', 'Ventas'],
+      ...summary.load_by_executive.map((row) => [row.full_name, row.open_leads, row.sales]),
+      ['Duplicados pendientes', summary.duplicates_pending],
+      ['Sin actividad', summary.inactive.count, `> ${summary.inactive.days} días`],
+      ...summary.inactive.items.map((item) => [item.lead_code, item.company, item.last_activity_at]),
+    ];
+    const csv = rows.map((row) => row.map(quote).join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }));
+    const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'resumen-inicio-emc.csv'; anchor.click(); URL.revokeObjectURL(url);
+  };
   const exportCompanies = () => {
     const quote = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`;
     const csv = [['empresa', 'pais', 'ciudad', 'seguimiento', 'origen', 'no_contactar'], ...companies.map((company) => [company.legal_name, company.country, company.city, company.seguimiento, company.origin, company.do_not_contact ? 'sí' : 'no'])]
@@ -887,9 +1150,9 @@ export default function PanelApp() {
       </header>
       <div className="panel-content">
         <nav id="panel-navigation" className={`panel-nav${menuOpen ? ' is-open' : ''}`} aria-label="Navegación del panel">
-          {(['inicio', 'empresas', 'importar', ...(user.role === 'admin' ? ['duplicados' as const] : []), 'stands', ...(user.role === 'admin' ? ['paquetes' as const, 'ejecutivos' as const, 'plantillas' as const] : []), 'oportunidades', 'reservas', 'documentos', ...(user.role === 'admin' ? ['envios' as const, 'chat' as const, 'configuracion' as const, 'auditoria' as const] : []), 'perfil'] as PanelTab[]).map((item) => (
+          {(['inicio', 'empresas', 'importar', ...(user.role === 'admin' ? ['duplicados' as const] : []), 'stands', ...(user.role === 'admin' ? ['paquetes' as const, 'ejecutivos' as const, 'plantillas' as const] : []), 'oportunidades', 'reservas', 'documentos', 'reportes', ...(user.role === 'admin' ? ['envios' as const, 'chat' as const, 'configuracion' as const, 'auditoria' as const] : []), 'perfil'] as PanelTab[]).map((item) => (
             <button key={item} className={tab === item ? 'active' : ''} aria-current={tab === item ? 'page' : undefined} onClick={() => { setTab(item); setMenuOpen(false); setError(''); setNotice(''); }}>
-              {TAB_LABELS[item]}
+              {item === 'reportes' && user.role !== 'admin' ? 'Mis reportes' : TAB_LABELS[item]}
             </button>
           ))}
         </nav>
@@ -909,38 +1172,74 @@ export default function PanelApp() {
             >
               Invitar seleccionadas ({selectedCompanies.length})
             </button>
+            <button
+              className="btn btn-secondary"
+              disabled={busy || selectedCompanies.length === 0}
+              onClick={() => { setError(''); setBulkNoContactOpen(true); }}
+            >
+              Marcar No contactar ({selectedCompanies.length})
+            </button>
             {user.role === 'admin' && <>
               <label>Reasignar a<select value={reassignTarget} onChange={(event) => setReassignTarget(event.target.value)}><option value="">Elegir ejecutivo</option>{executives.filter((row) => row.status === 'activo').map((row) => <option key={row.id} value={row.id}>{row.profile?.display_name ?? row.full_name}</option>)}</select></label>
               <button className="btn btn-secondary" disabled={busy || !selectedCompanies.length || !reassignTarget} onClick={() => void bulkReassignCompanies()}>Reasignar seleccionadas</button>
             </>}
-            <label>Seguimiento<select value={stageFilter} onChange={(event) => setStageFilter(event.target.value)}><option value="">Todas las etapas</option>{['sin_seguimiento', 'invitada', 'nuevo', 'contactado', 'interesado', 'propuesta_enviada', 'negociacion', 'reservado', 'vendido', 'descartado'].map((stage) => <option key={stage} value={stage}>{stage.replaceAll('_', ' ')}</option>)}</select></label>
+            <label>Vista<select value={companyView} onChange={(event) => setCompanyView(event.target.value as 'lista' | 'tablero')}><option value="lista">Lista</option><option value="tablero">Tablero por etapa</option></select></label>
           </div>
-          <div className="panel-list">{companies.filter((company) => !stageFilter || company.seguimiento === stageFilter).map((company) => (
-            <div key={company.id} className="panel-list-row">
-              <label className="panel-check">
-                <input
-                  type="checkbox"
-                  checked={selectedCompanies.includes(company.id)}
-                  onChange={(event) =>
-                    setSelectedCompanies((rows) =>
-                      event.target.checked ? [...rows, company.id] : rows.filter((id) => id !== company.id),
-                    )
-                  }
-                />
-              </label>
-              <button onClick={() => { setError(''); setSelected(company); }}>
-                <strong>{company.legal_name}</strong>
-                <span>
-                  {rubros.find((item) => item.id === company.rubro_id)?.name ?? 'Sin rubro'} · {executiveNameOf(company)} ·{' '}
-                  {company.country}{company.city ? ` · ${company.city}` : ''}
-                </span>
-                <small>
-                  {company.seguimiento?.replaceAll('_', ' ') ?? 'Sin seguimiento'} · Última actividad: {lastActivityOf(company.id)} ·{' '}
-                  {company.contact_status === 'con_contacto' ? 'Contacto ✓' : 'Sin contacto —'}{company.do_not_contact ? ' · No contactar' : ''}
-                </small>
-              </button>
+          {/* Filtros en chips (`docs/03` §3.2). */}
+          <div className="panel-chips">
+            <label>Seguimiento<select value={stageFilter} onChange={(event) => setStageFilter(event.target.value)}><option value="">Todas las etapas</option>{['sin_seguimiento', 'invitada', 'nuevo', 'contactado', 'interesado', 'propuesta_enviada', 'negociacion', 'reservado', 'vendido', 'descartado'].map((stage) => <option key={stage} value={stage}>{stage.replaceAll('_', ' ')}</option>)}</select></label>
+            <label>Ejecutivo<select value={execFilter} onChange={(event) => setExecFilter(event.target.value)}><option value="">Todos</option><option value="sin">Sin ejecutivo</option>{executives.map((row) => <option key={row.id} value={row.id}>{row.profile?.display_name ?? row.full_name}</option>)}</select></label>
+            <label>Rubro<select value={rubroFilter} onChange={(event) => setRubroFilter(event.target.value)}><option value="">Todos</option>{rubros.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
+            <label>País<select value={countryFilter} onChange={(event) => setCountryFilter(event.target.value)}><option value="">Todos</option>{companyCountries.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
+            <label>Origen<select value={originFilter} onChange={(event) => setOriginFilter(event.target.value)}><option value="">Todos</option>{['carga_ejecutivo', 'carga_admin', 'web', 'chat', 'whatsapp'].map((origin) => <option key={origin} value={origin}>{origin.replaceAll('_', ' ')}</option>)}</select></label>
+            <label>Contacto<select value={contactFilter} onChange={(event) => setContactFilter(event.target.value)}><option value="">Todos</option><option value="con_contacto">Con contacto</option><option value="sin_contacto">Sin contacto</option></select></label>
+            <label>No contactar<select value={noContactFilter} onChange={(event) => setNoContactFilter(event.target.value)}><option value="">Todos</option><option value="si">Solo «No contactar»</option><option value="no">Excluir «No contactar»</option></select></label>
+            <button type="button" className="btn btn-link" onClick={() => { setStageFilter(''); setExecFilter(''); setRubroFilter(''); setCountryFilter(''); setOriginFilter(''); setContactFilter(''); setNoContactFilter(''); }}>Limpiar filtros</button>
+          </div>
+          {companyView === 'tablero' ? (
+            <div className="panel-board">
+              {['sin_seguimiento', 'invitada', 'nuevo', 'contactado', 'interesado', 'propuesta_enviada', 'negociacion', 'reservado', 'vendido', 'descartado'].map((stage) => {
+                const items = visibleCompanies.filter((company) => (company.seguimiento ?? 'sin_seguimiento') === stage);
+                return <section key={stage} className="panel-board-col">
+                  <h2>{stage.replaceAll('_', ' ')} <span>({items.length})</span></h2>
+                  {items.map((company) => (
+                    <button key={company.id} onClick={() => openCompany(company)}>
+                      <strong>{company.legal_name}</strong>
+                      <small>{executiveNameOf(company)} · {company.country}</small>
+                    </button>
+                  ))}
+                  {items.length === 0 && <p className="panel-hint">Sin empresas.</p>}
+                </section>;
+              })}
             </div>
-          ))}{companies.length === 0 && <p>No hay empresas en tu cartera.</p>}</div>
+          ) : (
+            <div className="panel-list">{visibleCompanies.map((company) => (
+              <div key={company.id} className="panel-list-row">
+                <label className="panel-check">
+                  <input
+                    type="checkbox"
+                    checked={selectedCompanies.includes(company.id)}
+                    onChange={(event) =>
+                      setSelectedCompanies((rows) =>
+                        event.target.checked ? [...rows, company.id] : rows.filter((id) => id !== company.id),
+                      )
+                    }
+                  />
+                </label>
+                <button onClick={() => openCompany(company)}>
+                  <strong>{company.legal_name}</strong>
+                  <span>
+                    {rubros.find((item) => item.id === company.rubro_id)?.name ?? 'Sin rubro'} · {executiveNameOf(company)} ·{' '}
+                    {company.country}{company.city ? ` · ${company.city}` : ''}
+                  </span>
+                  <small>
+                    {company.seguimiento?.replaceAll('_', ' ') ?? 'Sin seguimiento'} · Última actividad: {lastActivityOf(company.id)} ·{' '}
+                    {company.contact_status === 'con_contacto' ? 'Contacto ✓' : 'Sin contacto —'}{company.do_not_contact ? ' · No contactar' : ''}
+                  </small>
+                </button>
+              </div>
+            ))}{visibleCompanies.length === 0 && <p>No hay empresas con los filtros elegidos.</p>}</div>
+          )}
         </section>}
         {tab === 'importar' && <ImportCompaniesPanel user={user} executives={executives} onDone={() => loadPanel(user)} />}
         {tab === 'duplicados' && user.role === 'admin' && <DuplicatesPanel companies={companies} onDone={() => loadPanel(user)} />}
@@ -968,6 +1267,17 @@ export default function PanelApp() {
         )}
         {tab === 'plantillas' && user.role === 'admin' && <TemplatesPanel />}
         {tab === 'envios' && user.role === 'admin' && <OutboundPanel />}
+        {tab === 'reportes' && (user.role === 'admin'
+          ? (
+            <ReportsPanel
+              mode="admin"
+              executives={executives}
+              rubros={rubros}
+              executiveId={reportExecutiveId}
+              onExecutiveIdChange={setReportExecutiveId}
+            />
+          )
+          : <ReportsPanel mode="ejecutivo" />)}
         {tab === 'chat' && user.role === 'admin' && <ChatFaqPanel />}
         {tab === 'inicio' && <section>
           <h1>Hola, {user.full_name}</h1>
@@ -992,14 +1302,37 @@ export default function PanelApp() {
             </>}
           </div>
           <p>Inventario actualizado desde el sistema comercial. Bloqueos activos: {held}.</p>
-          <h2>Alertas y acciones pendientes</h2>
+          {/* `docs/03` §4.1: «Hoy» (próximas acciones y vencidas) y alertas de inactividad. */}
+          {user.role === 'ejecutivo' && homeSummary && <>
+            <h2>Hoy</h2>
+            <div className="panel-list">
+              {homeSummary.today.map((item) => (
+                <button key={item.lead_id} onClick={() => { const lead = leads.find((row) => row.id === item.lead_id); if (lead) setSelected(lead); }}>
+                  <strong>{item.lead_code}</strong>
+                  <span>{item.company} · {item.next_action_at ? new Date(item.next_action_at).toLocaleString('es-BO') : '—'}{item.overdue ? ' · vencida' : ''}</span>
+                </button>
+              ))}
+              {homeSummary.today.length === 0 && <p>Sin acciones programadas para hoy.</p>}
+            </div>
+            <h2>Sin actividad ({homeSummary.inactive.count})</h2>
+            <div className="panel-list">
+              {homeSummary.inactive.items.map((item) => (
+                <button key={item.lead_id} onClick={() => { const lead = leads.find((row) => row.id === item.lead_id); if (lead) setSelected(lead); }}>
+                  <strong>{item.lead_code}</strong>
+                  <span>{item.company} · última actividad {item.last_activity_at ? new Date(item.last_activity_at).toLocaleDateString('es-BO') : '—'} (más de {homeSummary.inactive.days} días)</span>
+                </button>
+              ))}
+              {homeSummary.inactive.count === 0 && <p>Sin oportunidades inactivas.</p>}
+            </div>
+          </>}
+          <h2>Alertas y acciones pendientes ({newLeads.length + dueLeads.length + expiringStands.length})</h2>
           <div className="panel-list">
             {newLeads.map((lead) => <button key={`new-${lead.id}`} onClick={() => setSelected(lead)}><strong>Lead sin primer contacto</strong><span>{lead.code}</span></button>)}
             {dueLeads.map((lead) => <button key={`due-${lead.id}`} onClick={() => setSelected(lead)}><strong>Acción de seguimiento vencida</strong><span>{lead.code}</span></button>)}
             {expiringStands.map((stand) => <button key={`hold-${stand.id}`} onClick={() => { setTab('stands'); setSelected(stand); }}><strong>Stand por expirar</strong><span>{stand.code} · {stand.hold_expires_at ? new Date(stand.hold_expires_at).toLocaleTimeString('es-BO') : ''}</span></button>)}
             {newLeads.length === 0 && dueLeads.length === 0 && expiringStands.length === 0 && <p>No hay alertas comerciales activas.</p>}
           </div>
-          {(summary || homeSummary) && <><h2>Alertas del sistema</h2><div className="panel-list">
+          {(summary || homeSummary) && <><h2>Alertas del sistema ({(user.role === 'admin' ? summary : homeSummary)?.alerts?.count ?? 0})</h2><div className="panel-list">
             {((user.role === 'admin' ? summary : homeSummary)?.alerts?.items ?? []).slice(0, 8).map((item) => (
               <button key={item.id} onClick={() => setTab('configuracion')}>
                 <strong>{notificationLabel(item.kind)}</strong>
@@ -1008,7 +1341,40 @@ export default function PanelApp() {
             ))}
             {((user.role === 'admin' ? summary : homeSummary)?.alerts?.items ?? []).length === 0 && <p>Sin alertas del sistema.</p>}
           </div></>}
-          {user.role === 'admin' && <><h2>Embudo</h2><div className="panel-list">{['nuevo', 'contactado', 'interesado', 'propuesta_enviada', 'negociacion', 'reservado', 'vendido', 'descartado'].map((stage) => <article key={stage}><strong>{stage.replaceAll('_', ' ')}</strong><span>{leads.filter((lead) => lead.stage === stage).length}</span></article>)}</div></>}
+          {user.role === 'admin' && <><h2>Embudo</h2><div className="panel-list">{['nuevo', 'contactado', 'interesado', 'propuesta_enviada', 'negociacion', 'reservado', 'vendido', 'descartado'].map((stage) => <article key={stage}><strong>{stage.replaceAll('_', ' ')}</strong><span>{leads.filter((lead) => lead.stage === stage).length}</span></article>)}</div>
+          {/* `docs/03` §3.1: filtro de fechas, exportar resumen, zona/tipo, carga y alertas con contador. */}
+          <div className="panel-toolbar">
+            <label>Desde<input type="date" value={dashSince} onChange={(event) => setDashSince(event.target.value)} /></label>
+            <label>Hasta<input type="date" value={dashUntil} onChange={(event) => setDashUntil(event.target.value)} /></label>
+            <button className="btn btn-secondary" onClick={() => void loadDashboard()}>Aplicar filtro</button>
+            <button className="btn btn-secondary" disabled={!summary} onClick={exportSummary}>Exportar resumen</button>
+          </div>
+          {summary && <>
+            <h2>Ocupación por zona</h2>
+            <div className="panel-list">
+              {Object.entries(summary.occupancy.by_zone).map(([zone, slot]) => <article key={zone}><strong>{zone}</strong><span>{slot.disponible} disp. · {slot.reservado} res. · {slot.vendido} vend. · {slot.total} total</span></article>)}
+            </div>
+            <h2>Ocupación por tipo</h2>
+            <div className="panel-list">
+              {Object.entries(summary.occupancy.by_type).map(([type, slot]) => <article key={type}><strong>{type}</strong><span>{slot.disponible} disp. · {slot.reservado} res. · {slot.vendido} vend. · {slot.total} total</span></article>)}
+            </div>
+            <h2>Carga por ejecutivo</h2>
+            <div className="panel-list">
+              {summary.load_by_executive.map((row) => <article key={row.user_id}><strong>{row.full_name}</strong><span>{row.open_leads} oportunidades abiertas · {row.sales} ventas</span></article>)}
+              {summary.load_by_executive.length === 0 && <p>Sin ejecutivos registrados.</p>}
+            </div>
+            <h2>Duplicados pendientes ({summary.duplicates_pending})</h2>
+            <div className="panel-list">
+              <button onClick={() => setTab('duplicados')}><strong>Revisar cola de duplicados</strong><span>{summary.duplicates_pending} pares pendientes</span></button>
+              {summary.duplicates_pending === 0 && <p>Sin duplicados pendientes.</p>}
+            </div>
+            <h2>Sin actividad ({summary.inactive.count})</h2>
+            <div className="panel-list">
+              {summary.inactive.items.map((item) => <button key={item.lead_id} onClick={() => { const lead = leads.find((row) => row.id === item.lead_id); if (lead) setSelected(lead); }}><strong>{item.lead_code}</strong><span>{item.company} · última actividad {item.last_activity_at ? new Date(item.last_activity_at).toLocaleDateString('es-BO') : '—'} (más de {summary.inactive.days} días)</span></button>)}
+              {summary.inactive.count === 0 && <p>Sin oportunidades inactivas.</p>}
+            </div>
+          </>}
+          </>}
         </section>}
         {tab === 'perfil' && user.role === 'ejecutivo' && <section>
           <h1>Mi perfil</h1>{error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
@@ -1017,7 +1383,7 @@ export default function PanelApp() {
             <label>Cargo<input name="job_title" defaultValue={selfProfile?.profile?.job_title ?? ''} maxLength={120} /></label>
             <label>Experiencia<textarea name="experience" defaultValue={selfProfile?.profile?.experience ?? ''} /></label>
             <label>Correo público<input name="public_email" type="email" defaultValue={selfProfile?.profile?.public_email ?? ''} /></label>
-            <label>Referencia de foto<input name="avatar_key" defaultValue={selfProfile?.profile?.avatar_key ?? ''} maxLength={255} /></label>
+            <label>Foto de perfil (PNG o JPG, máx. 10 MB)<input name="avatar_file" type="file" accept=".png,.jpg,.jpeg,.webp" /></label>
             <p>El WhatsApp lo modifica el administrador desde Ejecutivos.</p>
             <button className="btn btn-primary" disabled={busy}>Guardar perfil</button>
           </form>
@@ -1045,13 +1411,29 @@ export default function PanelApp() {
         {tab === 'paquetes' && user.role === 'admin' && <section>
           <h1>Paquetes comerciales</h1>
           {error && <p role="alert">{error}</p>}
+          {notice && <p role="status">{notice}</p>}
           <div className="panel-toolbar"><button className="btn btn-primary" onClick={() => { setError(''); setCreatingPackage(true); }}>Crear paquete</button></div>
-          <div className="panel-list">{packages.map((item) => (
-            <button key={item.id} onClick={() => { setError(''); setSelected(item); }}>
-              <strong>{item.name}</strong><span>{item.currency} {Number(item.price).toLocaleString('es-BO')}</span>
-              <small>{item.active ? 'Activo' : 'Inactivo'} · {item.applies_to}{item.description ? ` · ${item.description}` : ''}</small>
-            </button>
-          ))}{packages.length === 0 && <p>No hay paquetes cargados.</p>}</div>
+          <p className="panel-hint">Arrastra los paquetes o usa las flechas para «Reordenar» (§3.4).</p>
+          <div className="panel-list">{orderedPackages.map((item, index) => (
+            <div
+              key={item.id}
+              className={`panel-list-row panel-drag-row${dragPackageId === item.id ? ' is-dragging' : ''}`}
+              draggable
+              onDragStart={() => setDragPackageId(item.id)}
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={() => { if (dragPackageId !== null) { void movePackage(dragPackageId, index); setDragPackageId(null); } }}
+              onDragEnd={() => setDragPackageId(null)}
+            >
+              <button onClick={() => { setError(''); setSelected(item); }}>
+                <strong>{item.name}</strong><span>{item.currency} {Number(item.price).toLocaleString('es-BO')}</span>
+                <small>{item.active ? 'Activo' : 'Archivado'} · {item.applies_to}{item.description ? ` · ${item.description}` : ''}</small>
+              </button>
+              <div className="panel-row-actions">
+                <button type="button" className="btn btn-secondary" disabled={busy || index === 0} onClick={() => void movePackage(item.id, index - 1)} aria-label={`Subir ${item.name}`}>↑</button>
+                <button type="button" className="btn btn-secondary" disabled={busy || index === orderedPackages.length - 1} onClick={() => void movePackage(item.id, index + 1)} aria-label={`Bajar ${item.name}`}>↓</button>
+              </div>
+            </div>
+          ))}{orderedPackages.length === 0 && <p>No hay paquetes cargados.</p>}</div>
         </section>}
         {tab === 'oportunidades' && <section>
           <h1>Oportunidades</h1>
@@ -1096,16 +1478,17 @@ export default function PanelApp() {
               <dt>Cuenta regresiva</dt><dd>{selected.status === 'bloqueado_temporal' && selected.hold_expires_at
                 ? `Bloqueo hasta ${new Date(selected.hold_expires_at).toLocaleString('es-BO')}`
                 : '—'}</dd>
-              <dt>Empresa</dt><dd>{(() => {
+              {/* `docs/03` §4.3: los datos del cliente solo en stands propios (ejecutivo). */}
+              {(() => {
                 const reservation = reservations.find((row) => row.stand_id === selected.id && row.status !== 'cancelado');
+                const visible = user.role === 'admin' || (reservation !== undefined && reservation.executive_id === user.id);
+                if (!visible) return null;
                 const lead = reservation ? leads.find((row) => row.id === reservation.lead_id) : null;
-                return lead ? companies.find((company) => company.id === lead.company_id)?.legal_name ?? `Empresa #${lead.company_id}` : '—';
-              })()}</dd>
-              <dt>Ejecutivo</dt><dd>{(() => {
-                const reservation = reservations.find((row) => row.stand_id === selected.id && row.status !== 'cancelado');
-                if (!reservation) return '—';
-                return executives.find((item) => item.id === reservation.executive_id)?.full_name ?? reservation.executive_id ?? '—';
-              })()}</dd>
+                return <>
+                  <dt>Empresa</dt><dd>{lead ? companies.find((company) => company.id === lead.company_id)?.legal_name ?? `Empresa #${lead.company_id}` : '—'}</dd>
+                  <dt>Ejecutivo</dt><dd>{reservation ? executives.find((item) => item.id === reservation.executive_id)?.full_name ?? reservation.executive_id ?? '—' : '—'}</dd>
+                </>;
+              })()}
             </dl>
             <details className="panel-history">
               <summary>Historial</summary>
@@ -1114,6 +1497,15 @@ export default function PanelApp() {
                 <li key={item.id}>{new Date(item.created_at).toLocaleString('es-BO')} · {item.from_status ?? '—'} → {item.to_status}{item.reason ? ` · ${item.reason}` : ''}</li>
               ))}</ul>
             </details>
+            {/* `docs/03` §4.3 y `docs/05` §2.4: «Reservar para un cliente» (stand disponible y oportunidad propia). */}
+            {user.role === 'ejecutivo' && selected.enabled && selected.status === 'disponible' && (
+              <form className="panel-edit-form" onSubmit={(event) => void reserveForClient(event, selected.id)}>
+                <h3>Reservar para un cliente</h3>
+                <label>Oportunidad propia<select name="lead_id" required defaultValue="">{leads.filter((lead) => lead.executive_id === user.id && !['vendido', 'descartado'].includes(lead.stage)).map((lead) => <option key={lead.id} value={lead.id}>{lead.code} · {companies.find((company) => company.id === lead.company_id)?.legal_name ?? lead.company_id}</option>)}</select></label>
+                <label>Paquete<select name="package_id"><option value="">Beneficios básicos</option>{packages.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.currency} {item.price}</option>)}</select></label>
+                <button className="btn btn-primary" disabled={busy || !leads.some((lead) => lead.executive_id === user.id && !['vendido', 'descartado'].includes(lead.stage))}>Reservar para un cliente</button>
+              </form>
+            )}
             {error && <p role="alert">{error}</p>}
             {user.role === 'admin' && <form className="panel-edit-form" onSubmit={saveStand}>
               <label>Código<input name="code" defaultValue={selected.code} required maxLength={20} /></label>
@@ -1148,6 +1540,10 @@ export default function PanelApp() {
               <label className="panel-check"><input type="checkbox" name="active" defaultChecked={selected.active} /> Activo</label>
               <button className="btn btn-primary" disabled={busy}>Guardar paquete</button>
             </form>
+            {/* `docs/03` §3.4: «Archivar» en lugar de eliminar; con ventas solo se desactiva. */}
+            {selected.active && <div className="panel-steps-actions">
+              <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void archivePackage(selected)}>Archivar paquete</button>
+            </div>}
           </> : 'stage' in selected ? <>
             <span className="section-tag">Oportunidad</span><h2>{(selected as Lead).code}</h2>
             <dl><dt>Etapa</dt><dd>{(selected as Lead).stage}</dd><dt>Empresa</dt><dd>{(selected as Lead).company_id}</dd><dt>Última actividad</dt><dd>{(selected as Lead).last_activity_at ? new Date((selected as Lead).last_activity_at!).toLocaleString('es-BO') : '—'}</dd></dl>
@@ -1191,6 +1587,7 @@ export default function PanelApp() {
             </form>
             <div className="panel-steps-actions">
               <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => void resetExecutivePassword()}>Restablecer contraseña</button>
+              <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => { setReportExecutiveId((selected as ExecutiveOut).id); setSelected(null); setTab('reportes'); }}>Ver desempeño</button>
               {(selected as ExecutiveOut).status === 'bloqueado'
                 ? <button className="btn btn-secondary" type="button" disabled={busy} onClick={() => void changeExecutiveStatus('unblock')}>Desbloquear</button>
                 : (selected as ExecutiveOut).status === 'activo'
@@ -1209,42 +1606,136 @@ export default function PanelApp() {
               <label>Ejecutivo destino<select name="target_executive" required defaultValue=""><option value="">Elegir ejecutivo</option>{executives.filter((row) => row.id !== (selected as ExecutiveOut).id).map((row) => <option key={row.id} value={row.id}>{row.profile?.display_name ?? row.full_name}</option>)}</select></label>
               <button className="btn btn-secondary" disabled={busy}>Reasignar cartera</button>
             </form>
-          </> : 'legal_name' in selected ? <>
-            <span className="section-tag">Empresa</span><h2>{(selected as Company).legal_name}</h2>
-            <dl><dt>Seguimiento</dt><dd>{(selected as Company).seguimiento?.replaceAll('_', ' ') ?? 'Sin seguimiento'}</dd><dt>Origen</dt><dd>{(selected as Company).origin ?? '—'}</dd><dt>Ejecutivo</dt><dd>{(selected as Company).owner_executive_id ?? 'Sin asignar'}</dd></dl>
-            {error && <p role="alert">{error}</p>}
-            <div className="panel-steps-actions">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                disabled={busy}
-                onClick={() => inviteCompanies([(selected as Company).id])}
-              >
-                Invitar
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  setWizardCompany((selected as Company).id);
-                  setTab('documentos');
-                  setSelected(null);
-                }}
-              >
-                Generar documento
-              </button>
-            </div>
-            <form className="panel-edit-form" onSubmit={saveCompany}>
-              <label>Razón social<input name="legal_name" defaultValue={(selected as Company).legal_name} required maxLength={200} /></label>
-              <label>País<input name="country" defaultValue={(selected as Company).country} required maxLength={60} /></label>
-              <label>Departamento<input name="department" defaultValue={(selected as Company).department ?? ''} maxLength={80} /></label>
-              <label>Ciudad<input name="city" defaultValue={(selected as Company).city ?? ''} maxLength={80} /></label>
-              <label>Rubro<select name="rubro_id" defaultValue={(selected as Company).rubro_id ?? ''}><option value="">Sin rubro</option>{rubros.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-              <label>NIT<input name="tax_id" defaultValue={(selected as Company).tax_id ?? ''} maxLength={40} /></label>
-              <label>Sitio web<input name="website" type="url" defaultValue={(selected as Company).website ?? ''} maxLength={200} /></label>
-              <button className="btn btn-primary" disabled={busy}>Guardar empresa</button>
-            </form>
-          </> : <>
+          </> : 'legal_name' in selected ? (() => {
+            // Ventana flotante de la empresa (`docs/03` §3.2 y §4.2): pestañas.
+            const company = selected as Company;
+            const companyLeads = leads.filter((lead) => lead.company_id === company.id);
+            const companyReservations = reservations.filter((row) => companyLeads.some((lead) => lead.id === row.lead_id));
+            const tabLabel = { resumen: 'Resumen', seguimiento: 'Seguimiento', stands: 'Stands', documentos: 'Documentos', envios: 'Envíos', historial: 'Historial' } as const;
+            return <>
+              <span className="section-tag">Empresa</span><h2>{company.legal_name}</h2>
+              <dl><dt>Seguimiento</dt><dd>{company.seguimiento?.replaceAll('_', ' ') ?? 'Sin seguimiento'}</dd><dt>Origen</dt><dd>{company.origin ?? '—'}</dd><dt>Ejecutivo</dt><dd>{company.owner_executive_id ?? 'Sin asignar'}</dd></dl>
+              {error && <p role="alert">{error}</p>}
+              <div className="panel-toolbar">
+                {(Object.keys(tabLabel) as (keyof typeof tabLabel)[]).map((item) => (
+                  <button key={item} type="button" className={companyTab === item ? 'btn btn-primary' : 'btn btn-secondary'} onClick={() => { setCompanyTab(item); void loadCompanyTab(company.id, item); }}>{tabLabel[item]}</button>
+                ))}
+              </div>
+              {companyTab === 'resumen' && <>
+                <div className="panel-steps-actions">
+                  <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => inviteCompanies([company.id])}>Invitar</button>
+                  <button type="button" className="btn btn-primary" onClick={() => { setWizardCompany(company.id); setTab('documentos'); setSelected(null); }}>Generar documento</button>
+                </div>
+                {!company.do_not_contact && <form className="panel-line-row" onSubmit={(event) => { event.preventDefault(); void markCompanyDoNotContact(company, String(new FormData(event.currentTarget).get('reason') ?? '')); }}>
+                  <label>Motivo de «No contactar»<input name="reason" maxLength={200} /></label>
+                  <button type="submit" className="btn btn-secondary" disabled={busy}>Marcar No contactar</button>
+                </form>}
+                <form className="panel-edit-form" onSubmit={saveCompany}>
+                  <h3>Completar datos</h3>
+                  <p className="panel-hint">Agrega los datos faltantes que el cliente no dio en el formulario.</p>
+                  <label>Razón social<input name="legal_name" defaultValue={company.legal_name} required maxLength={200} /></label>
+                  <label>País<input name="country" defaultValue={company.country} required maxLength={60} /></label>
+                  <label>Departamento<input name="department" defaultValue={company.department ?? ''} maxLength={80} /></label>
+                  <label>Ciudad<input name="city" defaultValue={company.city ?? ''} maxLength={80} /></label>
+                  <label>Rubro<select name="rubro_id" defaultValue={company.rubro_id ?? ''}><option value="">Sin rubro</option>{rubros.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+                  <label>NIT<input name="tax_id" defaultValue={company.tax_id ?? ''} maxLength={40} /></label>
+                  <label>Sitio web<input name="website" type="url" defaultValue={company.website ?? ''} maxLength={200} /></label>
+                  <button className="btn btn-primary" disabled={busy}>Guardar / Completar datos</button>
+                </form>
+              </>}
+              {companyTab === 'seguimiento' && <>
+                <h3>Contactos</h3>
+                <div className="panel-list">
+                  {companyContacts.map((contact) => (
+                    <article key={contact.id}>
+                      <strong>{contact.full_name ?? 'Contacto'}</strong>
+                      <span>{contact.position ?? '—'}{contact.is_primary ? ' · Principal' : ''}</span>
+                      <small>
+                        {contact.whatsapp_e164 && <a href={`https://wa.me/${contact.whatsapp_e164.replace('+', '')}`} target="_blank" rel="noreferrer">WhatsApp</a>}
+                        {contact.whatsapp_e164 && contact.phone ? ' · ' : ''}
+                        {contact.phone && <a href={`tel:${contact.phone}`}>Llamar</a>}
+                        {(contact.whatsapp_e164 || contact.phone) && contact.email ? ' · ' : ''}
+                        {contact.email && <a href={`mailto:${contact.email}`}>Correo{contact.email_valid ? '' : ' (inválido)'}</a>}
+                      </small>
+                    </article>
+                  ))}
+                  {companyContacts.length === 0 && <p>Sin contactos registrados.</p>}
+                </div>
+                <h3>Oportunidades</h3>
+                <div className="panel-list">
+                  {companyLeads.map((lead) => (
+                    <article key={lead.id}>
+                      <strong>{lead.code}</strong>
+                      <span>{lead.stage.replaceAll('_', ' ')} · última actividad {lead.last_activity_at ? new Date(lead.last_activity_at).toLocaleDateString('es-BO') : '—'}</span>
+                      <div className="panel-steps-actions">
+                        <button type="button" className="btn btn-secondary" onClick={() => setSelected(lead)}>Abrir seguimiento</button>
+                        {!lead.first_contact_at && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void markFirstContact(lead)}>Contacté por WhatsApp</button>}
+                      </div>
+                    </article>
+                  ))}
+                  {companyLeads.length === 0 && <p>Sin oportunidades.</p>}
+                </div>
+              </>}
+              {companyTab === 'stands' && <>
+                <h3>Stands y reservas</h3>
+                <div className="panel-list">
+                  {companyReservations.map((row) => (
+                    <button key={row.id} onClick={() => setSelected(row)}>
+                      <strong>{stands.find((stand) => stand.id === row.stand_id)?.code ?? `Stand #${row.stand_id}`}</strong>
+                      <span>{row.status === 'vendido' ? 'Vendido' : row.status === 'cancelado' ? 'Cancelado' : 'Reservado'}</span>
+                      <small>{row.currency ?? '$us'} {row.total_amount ?? '—'}</small>
+                    </button>
+                  ))}
+                  {companyReservations.length === 0 && <p>Sin stands reservados.</p>}
+                </div>
+                {user.role !== 'admin' && companyLeads.length > 0 && (
+                  <form className="panel-edit-form" onSubmit={(event) => {
+                    event.preventDefault();
+                    const standId = Number(new FormData(event.currentTarget).get('stand_id'));
+                    if (standId) void reserveForClient(event, standId);
+                  }}>
+                    <h3>Reservar stand para esta empresa</h3>
+                    <label>Oportunidad<select name="lead_id" required defaultValue="">{companyLeads.filter((lead) => !['vendido', 'descartado'].includes(lead.stage)).map((lead) => <option key={lead.id} value={lead.id}>{lead.code}</option>)}</select></label>
+                    <label>Stand disponible<select name="stand_id" required defaultValue="">{stands.filter((stand) => stand.enabled && stand.status === 'disponible').map((stand) => <option key={stand.id} value={stand.id}>{stand.code} · {stand.location_label ?? stand.type}</option>)}</select></label>
+                    <label>Paquete<select name="package_id"><option value="">Beneficios básicos</option>{packages.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.currency} {item.price}</option>)}</select></label>
+                    <button className="btn btn-primary" disabled={busy}>Reservar para un cliente</button>
+                  </form>
+                )}
+              </>}
+              {companyTab === 'documentos' && <>
+                <p>Genera una constancia, propuesta, contrato o invitación con el asistente de cuatro pasos.</p>
+                <div className="panel-steps-actions">
+                  <button type="button" className="btn btn-primary" onClick={() => { setWizardCompany(company.id); setTab('documentos'); setSelected(null); }}>Generar documento</button>
+                </div>
+              </>}
+              {companyTab === 'envios' && <>
+                <h3>Invitaciones y correos</h3>
+                <div className="panel-list">
+                  {companyOutbound.map((item) => (
+                    <article key={item.id}>
+                      <strong>{item.kind}</strong>
+                      <span>{item.status}</span>
+                      <small>{item.to_address} · {item.subject}{item.sent_at ? ` · ${new Date(item.sent_at).toLocaleString('es-BO')}` : ''}</small>
+                    </article>
+                  ))}
+                  {companyOutbound.length === 0 && <p>Sin envíos registrados.</p>}
+                </div>
+              </>}
+              {companyTab === 'historial' && <>
+                <h3>Historial (auditoría)</h3>
+                <div className="panel-list">
+                  {companyHistory.map((item) => (
+                    <article key={item.id}>
+                      <strong>{item.action}</strong>
+                      <span>{item.entity} #{item.entity_id}</span>
+                      <small>{item.created_at ? new Date(item.created_at).toLocaleString('es-BO') : ''} · {item.actor_kind}</small>
+                    </article>
+                  ))}
+                  {companyHistory.length === 0 && <p>Sin registros de auditoría.</p>}
+                </div>
+              </>}
+            </>;
+          })() : <>
             <span className="section-tag">Reserva</span>
             <h2>Stand {stands.find((stand) => stand.id === (selected as Reservation).stand_id)?.code ?? (selected as Reservation).stand_id}</h2>
             <dl><dt>Estado</dt><dd>{(selected as Reservation).status}</dd><dt>Oportunidad</dt><dd>{leads.find((lead) => lead.id === (selected as Reservation).lead_id)?.code ?? (selected as Reservation).lead_id}</dd><dt>Monto</dt><dd>{(selected as Reservation).currency ?? '$us'} {(selected as Reservation).total_amount ?? 'Por confirmar'}</dd></dl>
@@ -1254,6 +1745,11 @@ export default function PanelApp() {
                 <h3>Registrar venta</h3>
                 <label>Monto total<input name="total_amount" type="number" min="0.01" step="0.01" defaultValue={(selected as Reservation).total_amount ?? ''} required /></label>
                 <label>Anticipo<input name="advance_amount" type="number" min="0" step="0.01" /></label>
+                <label>Moneda<input name="currency" defaultValue={(selected as Reservation).currency ?? '$us'} maxLength={8} /></label>
+                <label>Comprobante (PDF o imagen, máx. 10 MB; obligatorio con anticipo)<input name="proof_file" type="file" accept=".pdf,image/*" /></label>
+                <label>Contrato firmado (PDF; puede subirse después)<input name="contract_file" type="file" accept=".pdf" /></label>
+                <label>Referencia del comprobante (solo si no adjunta archivo)<input name="proof_key" maxLength={255} /></label>
+                <label>Motivo si ajusta el monto<input name="adjust_reason" maxLength={200} /></label>
                 <label>Notas<textarea name="notes" /></label>
                 <button className="btn btn-primary" disabled={busy}>Confirmar venta</button>
               </form>
@@ -1353,6 +1849,10 @@ export default function PanelApp() {
               <label>Motivo del ajuste del monto<input value={directSaleReason} onChange={(event) => setDirectSaleReason(event.target.value)} maxLength={200} required /></label>
             )}
             <label>Anticipo<input name="advance_amount" type="number" min="0" step="0.01" /></label>
+            <label>Moneda<input name="currency" defaultValue="$us" maxLength={8} /></label>
+            <label>Fecha de la venta<input name="sale_date" type="date" /></label>
+            <label>Comprobante (PDF o imagen, máx. 10 MB)<input name="proof_file" type="file" accept=".pdf,image/*" /></label>
+            <label>Contrato firmado (PDF)<input name="contract_file" type="file" accept=".pdf" /></label>
             <label>Notas<textarea name="notes" maxLength={500} /></label>
             <button className="btn btn-primary" disabled={busy}>{busy ? 'Registrando…' : 'Confirmar venta'}</button>
           </form>
@@ -1405,6 +1905,22 @@ export default function PanelApp() {
             <label>Orden<input name="sort_order" type="number" min="0" step="1" defaultValue="0" /></label>
             <label className="panel-check"><input type="checkbox" name="active" defaultChecked /> Activo</label>
             <button className="btn btn-primary" disabled={busy}>{busy ? 'Creando…' : 'Crear paquete'}</button>
+          </form>
+        </section>
+      </div>}
+      {bulkNoContactOpen && <div className="panel-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setBulkNoContactOpen(false); }}>
+        <section className="panel-modal" role="dialog" aria-modal="true" aria-labelledby="bulk-no-contact-title">
+          <button className="panel-modal-close" onClick={() => setBulkNoContactOpen(false)} aria-label="Cerrar">×</button>
+          <span className="section-tag">Empresas</span><h2 id="bulk-no-contact-title">Marcar «No contactar»</h2>
+          <p>Se marcarán {selectedCompanies.length} empresas: entran a la lista de exclusión y se cancelan sus envíos pendientes (`docs/06` AF-09).</p>
+          {error && <p role="alert">{error}</p>}
+          <form className="panel-edit-form" onSubmit={(event) => {
+            event.preventDefault();
+            const reason = String(new FormData(event.currentTarget).get('reason') ?? '');
+            void bulkDoNotContact(reason);
+          }}>
+            <label>Motivo<input name="reason" maxLength={200} /></label>
+            <button className="btn btn-primary" disabled={busy}>{busy ? 'Marcando…' : 'Confirmar'}</button>
           </form>
         </section>
       </div>}

@@ -146,6 +146,8 @@ async def admin_register_direct_sale(
         executive_id=data.get("executive_id"),
         total_amount=data.get("total_amount"),
         advance_amount=data.get("advance_amount"),
+        currency=data.get("currency"),
+        sale_date=data.get("sale_date"),
         proof_key=data.get("proof_key"),
         contract_key=data.get("contract_key"),
         notes=data.get("notes"),

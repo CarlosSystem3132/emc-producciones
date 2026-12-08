@@ -146,7 +146,7 @@ async def _render_invitation(
         **doc_context.company_context(company, contact, rubro_name=rubro),
         **doc_context.executive_context(executive, profile),
     }
-    body_template = version.body if isinstance(version.body, str) else str(version.body or "")
+    body_template = templating.normalize_plain_text(version.body) or ""
     subject = templating.render_string(version.subject or "", data, autoescape=False)
     body = templating.render_string(body_template, data, autoescape=False)
 

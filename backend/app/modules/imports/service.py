@@ -20,6 +20,65 @@ RESULT_OK = "ok"
 RESULT_DUPLICADO = "duplicado"
 RESULT_ERROR = "error"
 
+#: Tamaño máximo de la carga (`docs/03` §3.2): 5 MB.
+MAX_IMPORT_BYTES = 5 * 1024 * 1024
+
+
+def parse_upload(filename: str, data: bytes) -> tuple[list[str], list[list[str]]]:
+    """Lee un `.csv` o `.xlsx` y devuelve encabezados y filas (`docs/03` §3.2).
+
+    El mapeo de columnas lo hace el panel con estos encabezados; aquí solo se
+    extrae la tabla. El `.xlsx` usa `openpyxl` (hoja activa).
+    """
+    if len(data) > MAX_IMPORT_BYTES:
+        raise ProblemError(422, "file_too_large")
+    if not data:
+        raise ProblemError(422, "unsupported_file")
+    lowered = (filename or "").lower()
+    if lowered.endswith(".xlsx"):
+        return _parse_xlsx(data)
+    if lowered.endswith(".csv"):
+        return _parse_csv(data)
+    raise ProblemError(422, "unsupported_file")
+
+
+def _parse_csv(data: bytes) -> tuple[list[str], list[list[str]]]:
+    import csv
+    import io
+
+    text = data.decode("utf-8-sig", errors="replace")
+    reader = csv.reader(io.StringIO(text))
+    table = [[cell.strip() for cell in row] for row in reader if any(cell.strip() for cell in row)]
+    return _split_header(table)
+
+
+def _parse_xlsx(data: bytes) -> tuple[list[str], list[list[str]]]:
+    import io
+
+    try:
+        import openpyxl
+    except ImportError as exc:  # pragma: no cover - dependencia declarada en requirements
+        raise ProblemError(422, "unsupported_file") from exc
+    try:
+        workbook = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    except Exception as exc:  # zip/XML inválido
+        raise ProblemError(422, "unsupported_file") from exc
+    sheet = workbook.active
+    table = [
+        ["" if value is None else str(value).strip() for value in row]
+        for row in sheet.iter_rows(values_only=True)
+    ]
+    table = [row for row in table if any(cell for cell in row)]
+    return _split_header(table)
+
+
+def _split_header(table: list[list[str]]) -> tuple[list[str], list[list[str]]]:
+    if not table:
+        raise ProblemError(422, "validation_error", reason="empty_import_file")
+    headers = table[0]
+    rows = [row + [""] * (len(headers) - len(row)) for row in table[1:]]
+    return headers, rows
+
 # Columnas de la plantilla de importación (`docs/03` §3.2): empresa, rubro,
 # nombre del contacto, cargo, correo, WhatsApp, teléfono, ciudad y país.
 TEMPLATE_COLUMNS = (

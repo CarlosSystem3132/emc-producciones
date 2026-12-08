@@ -64,6 +64,20 @@ _ALLOWED_TAGS = frozenset({"p", "br", "strong", "em", "b", "i", "ul", "ol", "li"
 _DROPPED_WITH_CONTENT = frozenset({"script", "style"})
 
 
+def normalize_plain_text(body: Any) -> str | None:
+    """Devuelve texto plano; acepta el formato histórico `{parrafos: [...]}`."""
+    if isinstance(body, str):
+        return body
+    if (
+        isinstance(body, dict)
+        and set(body) == {"parrafos"}
+        and isinstance(body["parrafos"], list)
+        and all(isinstance(paragraph, str) for paragraph in body["parrafos"])
+    ):
+        return "\n\n".join(body["parrafos"])
+    return None
+
+
 def validate_text(text: str) -> None:
     """Rechaza `{% %}` y variables fuera de la lista blanca (`docs/07` §6.3)."""
     if "{%" in text or "{#" in text or "%}" in text:

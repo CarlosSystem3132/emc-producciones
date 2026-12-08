@@ -1256,3 +1256,96 @@ body:has(.panel-modal-backdrop) {
 .panel-form {
     margin-bottom: 1.5rem;
 }
+
+/* ------------------------- Empresas: filtros en chips y tablero (§3.2) ------------------------- */
+
+.panel-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem 1rem;
+    align-items: end;
+    margin: 0.8rem 0 1rem;
+    padding: 0.75rem;
+    border: 1px solid #e6e0d2;
+    border-radius: 10px;
+    background: #fdfbf6;
+}
+
+.panel-chips label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.85rem;
+}
+
+.panel-chips select {
+    min-width: 9rem;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid #d8d0bf;
+    border-radius: 8px;
+    background: #fff;
+}
+
+.panel-board {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 0.8rem;
+    align-items: start;
+}
+
+.panel-board-col {
+    border: 1px solid #e6e0d2;
+    border-radius: 10px;
+    background: #fdfbf6;
+    padding: 0.6rem;
+    min-height: 6rem;
+}
+
+.panel-board-col h2 {
+    font-size: 0.85rem;
+    margin: 0 0 0.5rem;
+    text-transform: capitalize;
+}
+
+.panel-board-col h2 span {
+    color: #8a8375;
+    font-weight: 500;
+}
+
+.panel-board-col > button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    margin-bottom: 0.45rem;
+    padding: 0.5rem 0.6rem;
+    border: 1px solid #e6e0d2;
+    border-radius: 8px;
+    background: #fff;
+    cursor: pointer;
+}
+
+.panel-board-col > button small {
+    display: block;
+    color: #8a8375;
+}
+
+/* ------------------------- Paquetes: «Reordenar» con arrastre (§3.4) ------------------------- */
+
+.panel-drag-row {
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.panel-drag-row.is-dragging {
+    opacity: 0.5;
+}
+
+.panel-row-actions {
+    display: flex;
+    gap: 0.35rem;
+    margin-left: auto;
+}
+
+.panel-row-actions .btn {
+    padding: 0.3rem 0.6rem;
+}

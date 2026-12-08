@@ -468,6 +468,7 @@ async def sell_reservation(
     is_admin: bool,
     total_amount: Decimal,
     advance_amount: Decimal | None = None,
+    currency: str | None = None,
     proof_key: str | None = None,
     contract_key: str | None = None,
     notes: str | None = None,
@@ -484,6 +485,7 @@ async def sell_reservation(
     reservation.sold_at = now
     reservation.total_amount = total_amount
     reservation.advance_amount = advance_amount
+    reservation.currency = currency or reservation.currency
     reservation.proof_key = proof_key
     reservation.contract_key = contract_key
     reservation.notes = notes or reservation.notes

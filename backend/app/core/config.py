@@ -69,6 +69,12 @@ class Settings:
     signing_secret: str
     templates_dir: str
 
+    # Almacenamiento de archivos (R2/S3, `docs/08` §5). Vacío = sin configurar.
+    s3_endpoint: str
+    s3_bucket: str
+    s3_key: str
+    s3_secret: str
+
     @classmethod
     def from_env(cls) -> Settings:
         missing = [name for name in _REQUIRED if not os.environ.get(name)]
@@ -104,6 +110,10 @@ class Settings:
             turnstile_secret=os.environ.get("TURNSTILE_SECRET", ""),
             signing_secret=os.environ.get("SIGNING_SECRET", ""),
             templates_dir=os.environ.get("TEMPLATES_DIR", _default_templates_dir()),
+            s3_endpoint=os.environ.get("S3_ENDPOINT", "").rstrip("/"),
+            s3_bucket=os.environ.get("S3_BUCKET", ""),
+            s3_key=os.environ.get("S3_KEY", ""),
+            s3_secret=os.environ.get("S3_SECRET", ""),
         )
 
 

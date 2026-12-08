@@ -258,9 +258,10 @@ Prefijo `/v1`. Errores `application/problem+json` con `code` estable. Paginació
 |---|---|---|
 | GET | `/stands` | Código, zona, tipo, área, precio, beneficios básicos y estado público (`disponible`, `reservado`, `vendido`), con ETag |
 | GET | `/packages` | Paquetes activos con descripción, precio y beneficios |
-| GET | `/event` | Datos públicos del evento |
+| GET | `/event` | Datos públicos del evento, incluido `limits.max_stands_per_request` (`hold.max_stands`) y `aviso_datos` (texto legal configurable por el administrador) |
 | POST | `/requests` | Cuerpo: `empresa`, `correo`, `rubro`, `pais`, `whatsapp`, opcional `origin` (`web`\|`whatsapp`\|`chat`, por defecto `web`), opcional `conversation_id` (vincula la conversación del chat, AF-06) y, opcional, stands con opción de compra. Crea empresa, contacto y lead; asigna; bloquea si hay stands; devuelve código, expiración, ejecutivo y enlaces (`constancia`, `wa.me`) |
 | GET | `/requests/{code}/constancia` | PDF por URL firmada |
+| POST | `/requests/{code}/constancia-link` | Recupera la constancia por código **y correo de la solicitud** (límite de tasa; 404 idéntico exista o no el código) |
 | POST | `/chat` | Mensaje del chat; devuelve respuesta y acción de interfaz |
 
 ### 6.2 Autenticación (`/v1/auth`)
@@ -278,18 +279,19 @@ revoca los refrescos del usuario.
 |---|---|
 | Usuarios y ejecutivos | `GET/POST /users`, `PATCH /users/{id}`, `POST /users/{id}/block`, `/unblock`, `/deactivate`, `/reset-password`; `GET /executives` (carga y métricas), `PATCH /executives/{id}/profile`; `POST /assignment/redistribute` |
 | Ajustes | `GET/PUT /settings/{key}`, `GET/POST /rubros`, `PATCH /rubros/{id}`, `GET/PUT /event`, `GET /sender-accounts`, `PUT /sender-accounts/{id}`, `POST /sender-accounts/{id}/test` |
-| Inventario | CRUD `/stands`, `POST /stands/{id}/transition`, `GET /stands/{id}/events`, `POST /stands/bulk-price`, CRUD `/packages`, `/zones` |
-| Empresas | `GET/POST /companies` (filtro `seguimiento`), `PATCH /companies/{id}`, `POST /companies/{id}/do-not-contact`, `POST /companies/bulk-reassign`, `POST /companies/invite` |
-| Importación | `POST /imports`, `GET /imports/{id}`, `POST /imports/{id}/confirm`, `GET /imports/template` |
+| Inventario | CRUD `/stands`, `POST /stands/{id}/transition`, `GET /stands/{id}/events`, `POST /stands/bulk-price`, CRUD `/zones`; `GET/POST /packages`, `PATCH/DELETE /packages/{id}`, `POST /packages/reorder` («Reordenar») |
+| Empresas | `GET/POST /companies` (filtro `seguimiento`), `PATCH /companies/{id}`, `GET /companies/{id}/contacts`, `GET /companies/{id}/history`, `POST /companies/{id}/do-not-contact`, `POST /companies/bulk-do-not-contact` (AF-09), `POST /companies/bulk-reassign`, `POST /companies/invite` |
+| Importación | `POST /imports`, `POST /imports/parse` (extrae encabezados y filas de `.csv` o `.xlsx` para el mapeo de columnas), `GET /imports/{id}`, `POST /imports/{id}/confirm`, `GET /imports/template` |
 | Duplicados | `GET /duplicates`, `POST /duplicates/{id}/resolve` (`vincular`, `distinto`, `fusionar`, `revision`) |
 | Oportunidades | `GET /leads`, `GET /leads/{id}`, `POST /leads/{id}/reassign`; mismas acciones que `/v1/exec/leads/{id}/*` sin filtro de propietario |
-| Reservas | `GET /reservations`, `POST /reservations/{id}/sell`, `/release`, `/cancel`, `POST /reservations/direct-sale` |
-| Plantillas | CRUD `/templates`, `/templates/{id}/versions`, `POST /templates/{id}/publish`, `/preview`, `GET/PUT /layouts/{id}/theme` |
+| Reservas | `GET /reservations` (filtro `status`), `POST /reservations/{id}/sell` (con `currency`, `proof_key`, `contract_key`), `/release`, `/cancel`, `POST /reservations/direct-sale` (con `company` nueva, `currency`, `sale_date`, `proof_key`, `contract_key`) |
+| Plantillas | `GET/POST /templates`, `PATCH /templates/{id}` (nombre), `GET/POST /templates/{id}/versions`, `POST /templates/{id}/publish`, `/preview`, `/duplicate`, `/archive`, `/restore-version`, `/default`, `GET /templates/variables` (lista blanca de `07` §5). «Tema y marca» usa `GET/PUT /settings/templates.theme` |
 | Documentos | `GET /documents`, `POST /documents`, `POST /documents/{id}/send`, `/void`, `GET /documents/{id}/download` |
-| Envíos | `GET /outbound`, `POST /outbound/{id}/cancel`, `GET/POST/DELETE /suppression` |
+| Envíos | `GET /outbound` (filtros `status`, `kind`, `company_id`), `POST /outbound/{id}/cancel`, `GET/POST/DELETE /suppression` |
+| Archivos | `POST /files` (multipart: `file` + `purpose` = `comprobante`\|`contrato`\|`avatar`\|`logo`; máx. 10 MB), `GET /files/url?key=` (URL firmada de lectura). El administrador puede leer todos; el ejecutivo solo su avatar y comprobantes/contratos de sus reservas. Sin R2 configurado responde `storage_not_configured` (`docs/08`) |
 | Chat | CRUD `/faq` y `POST /faq/{id}/test` («Probar»), `GET/PUT /chat/config`, `GET/PUT /llm/providers`, `POST /llm/providers/{id}/test`, `GET /conversations`, `GET /conversations/{id}`, `POST /conversations/{id}/to-lead` |
 | Notificaciones | `GET /notifications` (filtro `unread`), `POST /notifications/{id}/read` — las suyas, para la campana |
-| Otros | `GET /dashboard`, `GET /alerts`, `GET /reports/{tipo}`, `/reports/{tipo}/export`, `GET /audit`, `GET /alerts` |
+| Otros | `GET /dashboard` (filtros `since`/`until`; incluye `duplicates_pending` e `inactive`), `GET /alerts`, `GET /reports` (filtros `since`, `until`, `executive_id`, `rubro_id`, `country`), `GET /audit`, `GET /alerts` |
 
 `POST /users` exige que el administrador envíe la contraseña inicial de la
 cuenta. El usuario puede iniciar sesión con ella inmediatamente; la API no
@@ -305,11 +307,11 @@ devuelve `new_password`, que también funciona de inmediato.
 `GET /home` entrega las tarjetas, la meta, «Hoy» y las alertas (`docs/03` §4.1);
 `GET /notifications` y `POST /notifications/{id}/read` son las mismas rutas que
 las del administrador: cada usuario solo ve y marca las suyas.
-| Empresas | `GET/POST /companies` (filtro `seguimiento`), `PATCH /companies/{id}`, `POST /companies/{id}/do-not-contact`, `POST /companies/invite`, `POST /imports`, `POST /imports/{id}/confirm` |
+| Empresas | `GET/POST /companies` (filtro `seguimiento`), `PATCH /companies/{id}`, `GET /companies/{id}/contacts`, `GET /companies/{id}/history`, `GET /companies/{id}/outbound`, `POST /companies/{id}/do-not-contact`, `POST /companies/bulk-do-not-contact`, `POST /companies/invite`, `POST /imports`, `POST /imports/parse`, `POST /imports/{id}/confirm` |
 | Oportunidades | `GET /leads`, `GET /leads/{id}`, `PATCH /leads/{id}`, `POST /leads/{id}/activities`, `/first-contact`, `/stage`, `/discard` |
-| Plano y reservas | `GET /stands`, `POST /stands/{id}/reserve`, `POST /reservations/{id}/sell`, `/release` |
+| Plano y reservas | `GET /stands`, `POST /stands/{id}/reserve`, `POST /reservations/{id}/sell` (con `currency`, `proof_key`, `contract_key`), `/release` |
 | Documentos | `GET /documents`, `GET /templates` (solo publicadas), `POST /templates/{id}/preview`, `POST /documents`, `POST /documents/{id}/send`, `GET /documents/{id}/download` |
-| Perfil y reportes | `GET/PUT /profile`, `POST /password/change`, `GET /reports/{tipo}` |
+| Perfil, reportes y archivos | `GET/PUT /profile`, `POST /password/change`, `GET /reports` («Mis reportes»: ocupación general, cartera propia y meta), `POST /files` (`comprobante`, `contrato`, `avatar`), `GET /files/url?key=` |
 
 
 ### 6.5 Interna para n8n (`/v1/internal`)

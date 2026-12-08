@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import html
 import io
+import re
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
@@ -314,9 +315,11 @@ async def _constancia_context(db: AsyncSession, snapshot: dict[str, Any]) -> dic
     organization = await doc_context.organization_context(db)
     event = await doc_context.event_context(db)
     base_per_m2 = await settings_service.get_numeric_setting(db, "pricing.base_per_m2", 0)
+    marca, tema_css = await _marca_context(db)
     return {
         "titulo": f"EXPOINCO - {KIND_LABELS[KIND_CONSTANCIA]}",
-        "marca": {},
+        "marca": marca,
+        "tema_css": tema_css,
         **organization,
         "evento": event,
         "empresa": snapshot.get("empresa", {}),
@@ -343,6 +346,84 @@ async def _constancia_context(db: AsyncSession, snapshot: dict[str, Any]) -> dic
 
 def _layout_for(kind: str) -> str:
     return LAYOUT_INVITACION if kind in INVITATION_KINDS else LAYOUT_MEMBRETE
+
+
+#: Valores por defecto del tema (`docs/03` §3.6): dorado y oscuro de marca.
+THEME_GOLD_DEFAULT = "#F5B301"
+THEME_DARK_DEFAULT = "#3A3A3A"
+_HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _lighten(hex_color: str, ratio: float) -> str:
+    """Mezcla un color hacia blanco (tonos derivados del dorado de marca)."""
+    value = hex_color.lstrip("#")
+    channels = [int(value[i : i + 2], 16) for i in (0, 2, 4)]
+    mixed = [round(channel + (255 - channel) * ratio) for channel in channels]
+    return "#" + "".join(f"{channel:02x}" for channel in mixed)
+
+
+async def _marca_context(db: AsyncSession) -> tuple[dict[str, str], str]:
+    """«Tema y marca» (`docs/03` §3.6): textos de encabezado/pie y colores publicados.
+
+    Se lee de Configuración (`templates.theme`); los valores vacíos dejan los
+    textos por defecto del layout. Tipografías y logo son fijos del repositorio.
+    """
+    theme = (await settings_service.get_setting(db, "templates.theme")) or {}
+    if not isinstance(theme, dict):
+        theme = {}
+    marca = {
+        key: str(theme[key])
+        for key in ("marca_nombre", "marca_subtitulo", "firma_pie")
+        if str(theme.get(key) or "").strip()
+    }
+    if "marca_nombre" in marca:
+        marca["nombre"] = marca.pop("marca_nombre")
+    if "marca_subtitulo" in marca:
+        marca["subtitulo"] = marca.pop("marca_subtitulo")
+    gold = str(theme.get("color_dorado") or "")
+    dark = str(theme.get("color_oscuro") or "")
+    gold = gold if _HEX_RE.match(gold) else THEME_GOLD_DEFAULT
+    dark = dark if _HEX_RE.match(dark) else THEME_DARK_DEFAULT
+    tema_css = (
+        f":root{{--gm:{gold};--gl:{_lighten(gold, 0.45)};--gll:{_lighten(gold, 0.75)};"
+        f"--line:{_lighten(gold, 0.85)};--cs:{dark}}}"
+    )
+    logo_src = await _logo_data_uri(str(theme.get("logo_key") or ""))
+    if logo_src:
+        # El logo cargado desde el panel reemplaza al `logo.jpg` del layout.
+        marca["logo"] = logo_src
+    return marca, tema_css
+
+
+async def _logo_data_uri(logo_key: str) -> str:
+    """Logo del tema como data URI (`docs/03` §3.6); sin R2 se usa el del layout.
+
+    El PDF se renderiza sin red (`docs/07` §7.6): el logo viaja incrustado como
+    data URI, nunca como URL externa. Cualquier fallo deja el logo del repositorio.
+    """
+    if not logo_key:
+        return ""
+    try:
+        import base64
+
+        from app.modules.files import service as files_service
+
+        if not files_service.storage_configured():
+            return ""
+        data = files_service.fetch_bytes(logo_key)
+        media = {
+            ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".webp": "image/webp",
+        }
+        content_type = next(
+            (value for suffix, value in media.items() if logo_key.lower().endswith(suffix)),
+            "image/png",
+        )
+        return f"data:{content_type};base64,{base64.b64encode(data).decode()}"
+    except Exception:  # el logo nunca rompe la generación del PDF
+        return ""
 
 
 async def _template_or_404(db: AsyncSession, template_id: int) -> tuple[Template, TemplateVersion]:
@@ -555,9 +636,11 @@ async def _layout_context_from_snapshot(db: AsyncSession, snapshot: dict[str, An
     base_per_m2 = await settings_service.get_numeric_setting(db, "pricing.base_per_m2", 0)
     stand_group = dict(data.get("stand", {}))
     stand_group["precio_m2_fmt"] = _fmt_money(Decimal(str(base_per_m2)))
+    marca, tema_css = await _marca_context(db)
     return {
         "titulo": snapshot.get("titulo", "EXPOINCO - Documento comercial"),
-        "marca": {},
+        "marca": marca,
+        "tema_css": tema_css,
         **organization,
         "evento": data.get("evento", {}),
         "empresa": data.get("empresa", {}),
@@ -662,7 +745,7 @@ async def render_template_preview(
     """Vista previa de una plantilla con datos de ejemplo (`docs/03` §3.6)."""
     data = await example_context(db)
     if template.channel == "correo_texto":
-        body = version.body if isinstance(version.body, str) else str(version.body or "")
+        body = templating.normalize_plain_text(version.body) or ""
         subject = templating.render_string(version.subject or "", data, autoescape=False)
         rendered = templating.render_string(body, data, autoescape=False)
         import json

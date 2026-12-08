@@ -26,6 +26,12 @@ class PackageCreate(PackageBase):
     price: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
 
 
+class PackageReorder(BaseModel):
+    """«Reordenar» (`docs/03` §3.4): ids en el orden deseado."""
+
+    order: list[int] = Field(min_length=1)
+
+
 def package_out(package: Package) -> dict[str, Any]:
     return {
         "id": package.id,

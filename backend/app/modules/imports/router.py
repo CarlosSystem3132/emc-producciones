@@ -5,12 +5,12 @@ Se monta desde `app.main` con el prefijo de rol; la lógica vive en `service.py`
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, File, Response, UploadFile
 from sqlalchemy import select
 
-from app.core.deps import DbSession, require_roles
+from app.core.deps import DbSession, get_current_user, require_roles
 from app.core.errors import ProblemError
 from app.modules.imports import service as imports_service
 from app.modules.imports.models import Import, ImportRow
@@ -57,6 +57,22 @@ async def admin_create_import(
 @admin_router.get("/imports/template")
 async def admin_import_template(user: User = AdminUser) -> Response:
     return Response(content=imports_service.template_csv(), media_type="text/csv")
+
+
+@exec_router.post("/imports/parse")
+@admin_router.post("/imports/parse")
+async def parse_import_file(
+    file: Annotated[UploadFile, File()],
+    user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Extrae encabezados y filas de un `.csv` o `.xlsx` (`docs/03` §3.2).
+
+    El panel muestra el paso de «mapeo de columnas» con estos encabezados y
+    luego llama a `POST /imports` con las filas ya mapeadas.
+    """
+    data = await file.read(imports_service.MAX_IMPORT_BYTES + 1)
+    headers, rows = imports_service.parse_upload(file.filename or "", data)
+    return {"filename": file.filename, "headers": headers, "rows": rows}
 
 
 @admin_router.get("/imports/{import_id}")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -21,6 +22,8 @@ class ReserveStand(BaseModel):
 class SellReservation(BaseModel):
     total_amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
     advance_amount: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    #: Moneda de la venta (`docs/03` §4.3); si no viene, la de la reserva.
+    currency: str | None = Field(default=None, max_length=8)
     proof_key: str | None = Field(default=None, max_length=255)
     contract_key: str | None = Field(default=None, max_length=255)
     notes: str | None = Field(default=None, max_length=500)
@@ -63,6 +66,10 @@ class DirectSale(BaseModel):
     executive_id: int | None = None
     total_amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)
     advance_amount: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
+    #: Moneda declarada (`docs/03` §3.5.1); si no viene, la del snapshot de precio.
+    currency: str | None = Field(default=None, max_length=8)
+    #: Fecha de la venta (`docs/03` §3.5.1); por defecto, la hora de registro.
+    sale_date: datetime | None = None
     proof_key: str | None = Field(default=None, max_length=255)
     contract_key: str | None = Field(default=None, max_length=255)
     notes: str | None = Field(default=None, max_length=500)

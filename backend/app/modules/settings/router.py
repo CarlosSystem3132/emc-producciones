@@ -149,7 +149,7 @@ async def public_event(db: DbSession) -> dict[str, Any]:
     """Datos públicos del evento (`docs/04` §1.1, tabla `events`).
 
     Incluye además los ajustes que el sitio público necesita para sus formularios
-    (`docs/03` §1.1–1.2): máximo de stands por solicitud (`hold.max_stands`) y el
+    (`docs/03` §1.1 y §1.2): máximo de stands por solicitud (`hold.max_stands`) y el
     aviso de datos (`legal.texts.aviso_datos`) que el administrador configura.
     """
     from app.modules.settings.models import Event

@@ -416,6 +416,12 @@ export interface DashboardData {
   funnel: Record<string, number>;
   leads_without_first_contact: number;
   load_by_executive: { user_id: number; full_name: string; open_leads: number; sales: number }[];
+  duplicates_pending: number;
+  inactive: {
+    days: number;
+    count: number;
+    items: { lead_id: number; lead_code: string; company: string; last_activity_at: string | null }[];
+  };
   alerts: AlertsResponse;
 }
 
@@ -436,10 +442,77 @@ export interface ExecutiveHome {
     next_action_at: string | null;
     overdue: boolean;
   }[];
+  inactive: {
+    days: number;
+    count: number;
+    items: { lead_id: number; lead_code: string; company: string; last_activity_at: string | null }[];
+  };
   alerts: AlertsResponse;
 }
 
 // ---------------------------------------------------------------- Fase 3: documentos y envíos
+
+// ------------------------------------------------------- Fase 5: reportes (`docs/03` §3.11)
+
+export interface ReportFilters {
+  since: string | null;
+  until: string | null;
+  executive_id: number | null;
+  rubro_id: number | null;
+  country: string | null;
+}
+
+export interface ReportSalesSection {
+  count: number;
+  amount: number;
+  advance: number;
+  by_package: { package: string; sales: number; amount: number }[];
+  by_executive: { user_id: number; full_name: string; sales: number; amount: number }[];
+  by_rubro: { rubro_id: number | null; name: string; sales: number; amount: number }[];
+}
+
+export interface ReportExecutiveRow {
+  user_id: number;
+  full_name: string;
+  opportunities: number;
+  open_leads: number;
+  first_contact_hours: number | null;
+  sales: number;
+  sales_amount: number;
+  sales_goal: number | null;
+}
+
+export interface ReportData {
+  filters: ReportFilters;
+  occupancy: DashboardOccupancy;
+  sales: ReportSalesSection;
+  funnel: Record<string, number>;
+  origins: Record<string, number>;
+  executives: ReportExecutiveRow[];
+}
+
+/** Archivos en R2 (`docs/08`): llave guardada y URL firmada de lectura. */
+export interface FileUploadOut {
+  key: string;
+  url: string;
+  content_type?: string;
+}
+
+/** Salida de `POST /imports/parse` (`.csv` o `.xlsx`, `docs/03` §3.2). */
+export interface ImportParseOut {
+  filename: string | null;
+  headers: string[];
+  rows: string[][];
+}
+
+/** «Mis reportes» (`docs/03` §4.5): solo la cartera del ejecutivo. */
+export interface ExecutiveReportData {
+  occupancy: DashboardOccupancy;
+  sales: ReportSalesSection;
+  funnel: Record<string, number>;
+  origins: Record<string, number>;
+  sales_goal: number | null;
+}
 
 export type DocumentKind =
   | 'constancia'

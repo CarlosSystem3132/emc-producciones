@@ -204,6 +204,46 @@ export async function apiDownload(
   return { blob: await response.blob(), filename: match ? decodeURIComponent(match[1]) : null };
 }
 
+/** Subida multipart validada por la API (archivos a R2, `docs/08`). */
+export async function apiUpload<T>(
+  path: string,
+  file: File,
+  fields: Record<string, string> = {},
+): Promise<T> {
+  const form = new FormData();
+  form.append('file', file);
+  for (const [name, value] of Object.entries(fields)) form.append(name, value);
+  const send = async (token: string | null): Promise<Response> =>
+    fetch(apiUrl(path), {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'include',
+      body: form,
+    });
+  let response: Response;
+  try {
+    response = await send(accessToken);
+    if (response.status === 401) {
+      const refreshed = await refreshAccessToken();
+      if (refreshed) response = await send(refreshed);
+    }
+  } catch {
+    throw new ApiError(0, 'network_error');
+  }
+  if (!response.ok) {
+    const contentType = response.headers.get('content-type') ?? '';
+    const problem = contentType.includes('json')
+      ? ((await response.json().catch(() => ({}))) as ProblemBody)
+      : {};
+    const code =
+      typeof problem.detail === 'string' && problem.detail.length > 0
+        ? problem.detail
+        : `http_${response.status}`;
+    throw new ApiError(response.status, code, problem);
+  }
+  return (await response.json()) as T;
+}
+
 /** Atajos tipados. */
 export const apiGet = <T,>(path: string, options?: RequestOptions): Promise<T> =>
   apiFetch<T>(path, { ...options, method: 'GET' });

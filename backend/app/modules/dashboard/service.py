@@ -7,7 +7,7 @@ propias en este módulo.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
@@ -15,10 +15,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import utc_now
 from app.modules.companies.models import Company
+from app.modules.duplicates.models import DuplicateCandidate
 from app.modules.leads.models import Lead
 from app.modules.notifications import service as notifications_service
 from app.modules.notifications.models import Notification
 from app.modules.reservations.models import Reservation
+from app.modules.settings import service as settings_service
 from app.modules.settings.models import Event
 from app.modules.stands.models import (
     STAND_BLOQUEADO_TEMPORAL,
@@ -178,6 +180,60 @@ async def leads_without_first_contact(db: AsyncSession) -> int:
     )
 
 
+async def duplicates_pending(db: AsyncSession) -> int:
+    """Duplicados pendientes de revisión (`docs/03` §3.1)."""
+    return _as_int(
+        (
+            await db.execute(
+                select(func.count(DuplicateCandidate.id)).where(
+                    DuplicateCandidate.status == "pendiente"
+                )
+            )
+        ).scalar_one()
+    )
+
+
+async def inactive_items(
+    db: AsyncSession, *, limit: int = 10, executive_id: int | None = None
+) -> dict[str, Any]:
+    """Oportunidades abiertas sin actividad tras `alerts.inactive_days` (`docs/03` §3.1).
+
+    Cuenta también como «reserva sin actividad»: la reserva vive sobre su lead y
+    la inactividad se mide por `last_activity_at` (`docs/06` AF-02, «daily»).
+    Con `executive_id` se restringe a su cartera (`docs/03` §4.1).
+    """
+    days = int(await settings_service.get_numeric_setting(db, "alerts.inactive_days", 7))
+    threshold = utc_now() - timedelta(days=days)
+    conditions = [Lead.stage.in_(OPEN_STAGES), Lead.last_activity_at <= threshold]
+    if executive_id is not None:
+        conditions.append(Lead.executive_id == executive_id)
+    rows = (
+        await db.execute(
+            select(Lead.id, Lead.code, Company.legal_name, Lead.last_activity_at)
+            .join(Company, Company.id == Lead.company_id)
+            .where(*conditions)
+            .order_by(Lead.last_activity_at.asc())
+            .limit(limit)
+        )
+    ).all()
+    total = _as_int(
+        (await db.execute(select(func.count(Lead.id)).where(*conditions))).scalar_one()
+    )
+    return {
+        "days": days,
+        "count": total,
+        "items": [
+            {
+                "lead_id": lead_id,
+                "lead_code": code,
+                "company": legal_name,
+                "last_activity_at": last_activity.isoformat() if last_activity else None,
+            }
+            for lead_id, code, legal_name, last_activity in rows
+        ],
+    }
+
+
 async def admin_dashboard(
     db: AsyncSession,
     user: User,
@@ -192,6 +248,8 @@ async def admin_dashboard(
         "funnel": await funnel(db),
         "leads_without_first_contact": await leads_without_first_contact(db),
         "load_by_executive": await load_by_executive(db),
+        "duplicates_pending": await duplicates_pending(db),
+        "inactive": await inactive_items(db),
         "alerts": await alert_items(db, user),
     }
 
@@ -300,4 +358,10 @@ async def executive_home(db: AsyncSession, user: User) -> dict[str, Any]:
     ]
 
     alerts = await alert_items(db, user)
-    return {"cards": cards, "sales_goal": goal, "today": today, "alerts": alerts}
+    return {
+        "cards": cards,
+        "sales_goal": goal,
+        "today": today,
+        "inactive": await inactive_items(db, executive_id=executive_id),
+        "alerts": alerts,
+    }

@@ -13,15 +13,18 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 
 from app.core import scope
 from app.core.deps import DbSession, get_current_user, require_roles
 from app.core.errors import ProblemError
 from app.core.pagination import page_dict, paginate
+from app.modules.audit.models import AuditLog
+from app.modules.audit.schemas import audit_out
 from app.modules.companies import repository
 from app.modules.companies.models import Company, Contact
 from app.modules.companies.schemas import (
+    BulkDoNotContact,
     BulkReassign,
     CompanyCreate,
     CompanyInvite,
@@ -31,6 +34,8 @@ from app.modules.companies.schemas import (
     contact_out,
 )
 from app.modules.companies.service import create_company, do_not_contact, patch_company
+from app.modules.leads.models import Lead
+from app.modules.reservations.models import Reservation
 from app.modules.users.models import User
 
 admin_router = APIRouter(prefix="/v1/admin", tags=["admin-empresas"])
@@ -66,6 +71,39 @@ async def _invite_companies(db: DbSession, user: User, payload: CompanyInvite) -
 
 
 # ------------------------------------------------------------- ambas superficies
+
+
+@exec_router.post(
+    "/companies/bulk-do-not-contact",
+    dependencies=[Depends(require_roles("ejecutivo", "admin"))],
+)
+@admin_router.post(
+    "/companies/bulk-do-not-contact", dependencies=[Depends(require_roles("admin"))]
+)
+async def bulk_do_not_contact_route(
+    payload: BulkDoNotContact,
+    db: DbSession,
+    user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """«Marcar No contactar» masivo: lista de exclusión y cancelación de envíos (AF-09)."""
+    marked = 0
+    for company_id in payload.company_ids:
+        company = await scope.get_company(db, user, company_id)
+        if company is None or company.do_not_contact:
+            continue
+        await repository.mark_do_not_contact(
+            db, company, actor_user_id=user.id, reason=payload.reason
+        )
+        marked += 1
+    from app.modules.audit import service as audit_service
+
+    audit_service.record(
+        db, action="empresa_no_contactar", entity="company", entity_id="bulk",
+        actor_user_id=user.id, diff={"count": marked, "reason": payload.reason},
+    )
+    await db.commit()
+    return {"marked": marked}
+
 
 
 @exec_router.get("/companies", dependencies=[Depends(require_roles("ejecutivo", "admin"))])
@@ -130,6 +168,50 @@ async def list_contacts(
     company_id: int, db: DbSession, user: User = Depends(get_current_user)
 ) -> dict[str, Any]:
     return await _list_contacts(db, user, company_id)
+
+
+@exec_router.get(
+    "/companies/{company_id}/history",
+    dependencies=[Depends(require_roles("ejecutivo", "admin"))],
+)
+@admin_router.get(
+    "/companies/{company_id}/history", dependencies=[Depends(require_roles("admin"))]
+)
+async def company_history(
+    company_id: int, db: DbSession, user: User = Depends(get_current_user)
+) -> dict[str, Any]:
+    """Pestaña «Historial» de la ventana de la empresa (`docs/03` §3.2 y §4.2):
+    auditoría de la empresa, sus oportunidades y sus reservas."""
+    company = await scope.get_company(db, user, company_id)
+    if company is None:
+        raise ProblemError(404, "not_found", entity="company")
+    lead_ids = [
+        row[0]
+        for row in (
+            await db.execute(select(Lead.id).where(Lead.company_id == company_id))
+        ).all()
+    ]
+    reservation_ids: list[int] = []
+    if lead_ids:
+        reservation_ids = [
+            row[0]
+            for row in (
+                await db.execute(select(Reservation.id).where(Reservation.lead_id.in_(lead_ids)))
+            ).all()
+        ]
+    id_sets = {
+        "company": [str(company_id)],
+        "lead": [str(value) for value in lead_ids],
+        "reservation": [str(value) for value in reservation_ids],
+    }
+    clauses = [
+        and_(AuditLog.entity == entity, AuditLog.entity_id.in_(ids))
+        for entity, ids in id_sets.items()
+        if ids
+    ]
+    stmt = select(AuditLog).where(or_(*clauses)).order_by(AuditLog.id.desc()).limit(50)
+    rows = (await db.execute(stmt)).scalars().all()
+    return {"items": [audit_out(row) for row in rows]}
 
 
 @exec_router.post("/companies/invite", dependencies=[Depends(require_roles("ejecutivo", "admin"))])

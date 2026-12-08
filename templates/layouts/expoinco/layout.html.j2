@@ -7,6 +7,8 @@
 <title>{{ titulo|default('EXPOINCO - Documento comercial') }}</title>
 <style>@page{size:{{ 'A4' if pagina == 'A4' else 'letter' }};margin:0}</style>
 <link rel="stylesheet" href="document.css">
+{# Tema y marca (`docs/03` §3.6): colores publicados desde el panel #}
+<style>{{ tema_css|default('')|safe }}</style>
 </head>
 <body>
 <article class="sheet v5{{ ' a4' if pagina == 'A4' }}">
@@ -21,7 +23,7 @@
   {{ waves }}
   <div class="hd-in">
     <div class="brand">
-      <img class="logo" src="logo.jpg" alt="Logotipo EXPOINCO">
+      <img class="logo" src="{{ marca.logo|default('logo.jpg') }}" alt="Logotipo EXPOINCO">
       <div class="brand-t">
         <span class="brand-name">{{ marca.nombre|default('Expo Inmobiliaria y Construcción Internacional') }}</span>
         <span class="brand-sub">{{ marca.subtitulo|default('Organiza EMC Producciones, LLC en Florida') }}</span>

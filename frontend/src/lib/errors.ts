@@ -114,6 +114,22 @@ const MESSAGES: Record<string, ProblemTranslation> = {
     message: 'La configuración solicitada no existe.',
     action: 'Verifica el nombre de la sección.',
   },
+  storage_not_configured: {
+    message: 'El almacenamiento de archivos no está configurado (docs/08).',
+    action: 'Usa la referencia en texto o configura R2 (S3_ENDPOINT, S3_BUCKET, S3_KEY, S3_SECRET).',
+  },
+  file_too_large: {
+    message: 'El archivo supera el máximo de 10 MB.',
+    action: 'Reduce el tamaño o sube un archivo más liviano.',
+  },
+  unsupported_file: {
+    message: 'El tipo de archivo no está permitido.',
+    action: 'Sube un PDF o una imagen (JPG, PNG o WebP); los contratos solo en PDF.',
+  },
+  empty_import_file: {
+    message: 'El archivo está vacío.',
+    action: 'Revisa que tenga encabezados y al menos una fila.',
+  },
   suppressed: {
     message: 'El destino está en la lista de exclusión.',
     action: 'Usa otro contacto o revisa la lista de exclusión.',

@@ -10,14 +10,26 @@
 plantillas PDF). No se instalaron dependencias ni se levantó el entorno Docker;
 las verificaciones son lógicas y por referencia de código, no ejecución.
 
+**Segunda pasada (mismo día):** se completaron los faltantes del rol
+Administrador reportados en §3.3 (salvo los que dependen de R2 o de procesamiento
+`.xlsx`, documentados en `docs/03` §4.6). Ver §3.3 y §3.4.
+
+**Tercera pasada (mismo día):** auditoría y corrección del rol **Ejecutivo de
+ventas** contra `docs/03` §4 y `docs/05` §2. Ver §4.
+
+**Cuarta pasada (mismo día):** cierre de todos los pendientes restantes:
+comprobantes y contratos como archivos (R2, `docs/08`), foto de perfil, logo de
+«Tema y marca», importación `.xlsx` con mapeo de columnas y actualización de
+`docs/04`. Ver §5.
+
 **Estado por rol**
 
 | Rol | Estado |
 |---|---|
 | Cliente (sitio público) | ✅ Auditado y corregido |
 | Asignación de ejecutivo + constancia | ✅ Auditado y corregido |
-| Administrador | ✅ Auditado y corregido (quedan faltantes de alto volumen) |
-| Ejecutivo de ventas | ⏳ Pendiente de auditar |
+| Administrador | ✅ Auditado y corregido (segunda pasada: faltantes cerrados salvo R2 y `.xlsx`) |
+| Ejecutivo de ventas | ✅ Auditado y corregido (tercera pasada; quedan los pendientes de R2) |
 
 ---
 
@@ -132,12 +144,12 @@ Si no hay ejecutivo disponible, el punto 4 muestra «Por asignar».
 - **§3.7 Documentos**: asistente de 4 pasos (Empresa → Plantilla → Contenido y
   precio → Vista previa y acción), «Descargar PDF», «Enviar por correo»,
   «Anular», filtros por tipo y estado.
-- **§3.6 Plantillas** (parcial): crear borrador, versiones, vista previa PDF y
+- **§3.6 Plantillas** (completado en la segunda pasada): crear borrador, versiones, vista previa PDF y
   «Publicar versión» con confirmación; el backend impide publicar un contrato con
   cláusulas vacías.
-- **§3.1 Inicio** (parcial): tarjetas de ocupación, ventas, anticipos, avance de
+- **§3.1 Inicio** (completado en la segunda pasada): tarjetas de ocupación, ventas, anticipos, avance de
   meta, embudo de seguimiento, alertas comerciales y alertas del sistema.
-- **§3.2 Empresas** (parcial): importar CSV con plantilla y vista previa,
+- **§3.2 Empresas** (completado en la segunda pasada): importar CSV con plantilla y vista previa,
   invitar selección, exportar CSV, reasignación masiva, cola de duplicados con
   «Vincular / Mantener distintas / Fusionar / Dejar en revisión».
 
@@ -170,26 +182,181 @@ Si no hay ejecutivo disponible, el punto 4 muestra «Por asignar».
     confirmación) y campos **experiencia** y **meta de ventas** que el API ya
     aceptaba.
 
-### 3.3 Faltantes detectados (no implementados)
+### 3.3 Faltantes detectados (primera pasada) — estado tras la segunda pasada
 
 | Área | Falta | Estado |
 |---|---|---|
-| **§3.11 Reportes** | Ocupación, ventas, seguimiento/embudo, desempeño por ejecutivo, origen de leads + filtros + CSV | No existe **ni en frontend ni en backend** (`docs/03` §4.6 lo marca Fase 5) |
-| **§3.6 Plantillas** | Editor por bloques, «Insertar variable», validador, interruptor «Bloqueado» por cláusula, «Duplicar», «Archivar», «Restaurar versión», «Marcar predeterminada», tema y marca | Hoy es un textarea JSON; el API tampoco expone esas acciones |
-| **§3.2 Empresas** | Vista tablero por etapa; filtros en chips (ejecutivo, rubro, país, origen, con/sin contacto, no contactar); acción masiva «Marcar No contactar» | El API tiene filtros parciales; la acción masiva no existe |
-| **§3.1 Inicio** | Filtro de fechas, «Exportar resumen» (CSV), carga por ejecutivo, ocupación por zona y tipo, contador en las alertas, duplicados pendientes, alerta de inactividad > 7 días | |
-| **§3.5.1 Venta directa** | Comprobante (PDF/imagen) y contrato firmado; moneda y fecha | El API no tiene esos campos; los archivos requieren R2 (`docs/08`) |
-| **§3.2 Importar** | Carga `.xlsx` y mapeo de columnas | Documentado como pendiente en `docs/03` §4.6 |
-| **§3.4 Paquetes** | «Reordenar» con arrastre (hoy el orden es un campo numérico) y «Archivar» en lugar de eliminar | |
-| **§3.9 Ejecutivos** | «Ver desempeño» | Depende de Reportes |
+| **§3.11 Reportes** | Ocupación, ventas, seguimiento/embudo, desempeño por ejecutivo, origen de leads + filtros + CSV | ✅ Implementado en la segunda pasada (endpoints nuevos + sección «Reportes») |
+| **§3.6 Plantillas** | Editor por bloques, «Insertar variable», validador, interruptor «Bloqueado» por cláusula, «Duplicar», «Archivar», «Restaurar versión», «Marcar predeterminada» | ✅ Implementado en la segunda pasada |
+| **§3.6 Plantillas** | Tema y marca (logo, colores, textos de encabezado y pie, «Vista previa», «Publicar tema») | ✅ Cerrado en la cuarta pasada: logo cargable (R2) + colores y textos; tipografías fijas del layout (`docs/03` §3.6) |
+| **§3.2 Empresas** | Vista tablero por etapa; filtros en chips (ejecutivo, rubro, país, origen, con/sin contacto, no contactar); acción masiva «Marcar No contactar» | ✅ Implementado en la segunda pasada |
+| **§3.1 Inicio** | Filtro de fechas, «Exportar resumen» (CSV), carga por ejecutivo, ocupación por zona y tipo, contador en las alertas, duplicados pendientes, alerta de inactividad > 7 días | ✅ Implementado en la segunda pasada |
+| **§3.5.1 Venta directa** | Moneda y fecha | ✅ Implementado en la segunda pasada (API + formulario) |
+| **§3.5.1 Venta directa** | Comprobante (PDF/imagen) y contrato firmado | ✅ Implementado en la cuarta pasada: subida a R2 con validación de tipo y tamaño |
+| **§3.2 Importar** | Carga `.xlsx` y mapeo de columnas | ✅ Implementado en la cuarta pasada (`POST /imports/parse` + paso de mapeo en el panel) |
+| **§3.4 Paquetes** | «Reordenar» con arrastre y «Archivar» en lugar de eliminar | ✅ Implementado en la segunda pasada (arrastre + flechas; «Archivar» = desactivar sin eliminar) |
+| **§3.9 Ejecutivos** | «Ver desempeño» | ✅ Implementado: abre Reportes filtrado por el ejecutivo |
 
-Los documentos del proyecto (`docs/03` §4.6) reconocen varios de estos como
-pendientes de la implementación local, de modo que código y documentación
-coinciden en que no están hechos.
+### 3.4 Correcciones aplicadas en la segunda pasada (cierre del rol Administrador)
+
+1. **Reportes (§3.11).** Nuevo módulo backend `reports` con
+   `GET /v1/admin/reports`: ocupación por estado, zona y tipo; ventas con monto,
+   anticipos y desglose por paquete, ejecutivo y rubro; embudo de seguimiento;
+   desempeño por ejecutivo (oportunidades, abiertas, tiempo medio de primer
+   contacto en horas, ventas, monto y meta) y origen de leads. Filtros de fecha
+   (desde/hasta), ejecutivo, rubro y país; el panel exporta todo a CSV.
+   Fecha de la oportunidad: se añadió `leads.created_at` (migración
+   `0010_lead_created_at`); el tiempo de primer contacto se calcula como
+   `first_contact_at − created_at`.
+2. **Inicio (§3.1).** Filtro de fechas de ventas (recarga el dashboard con
+   `since`/`until`), «Exportar resumen» (CSV con ocupación, ventas, embudo, carga,
+   duplicados e inactividad), ocupación por zona y tipo, carga por ejecutivo,
+   contador en «Alertas y acciones pendientes» y «Alertas del sistema», bloque
+   «Duplicados pendientes» (con atajo a la cola de duplicados) y bloque «Sin
+   actividad» (oportunidades abiertas sin actividad tras `alerts.inactive_days`,
+   con la misma regla que `daily` en `docs/06` AF-02).
+3. **Empresas (§3.2).** Filtros en chips: seguimiento, ejecutivo (con «Sin
+   ejecutivo»), rubro, país, origen, con/sin contacto y «No contactar» (solo o
+   excluidos), con «Limpiar filtros»; vista lista y **vista tablero por etapa**;
+   acción masiva **«Marcar No contactar»** con motivo
+   (`POST /v1/admin|exec/companies/bulk-do-not-contact`), que aplica AF-09:
+   lista de exclusión y cancelación de envíos pendientes.
+4. **Plantillas (§3.6).** Editor por bloques (id, tipo `texto` /
+   `texto_formato` / `clausula`, contenido, agregar y quitar), interruptor
+   **«Bloqueado» por cláusula**, **«Insertar variable»** (lista blanca de
+   `docs/07` §5 servida por `GET /v1/admin/templates/variables`, inserta en el
+   cursor del campo activo) y **validador** (rechaza `{% %}` y variables fuera de
+   la lista blanca antes de guardar; el backend vuelve a validar al crear la
+   versión). «Duplicar» (copia como borrador con su última versión), «Archivar»,
+   «Restaurar versión» (vuelve a ser la vigente) y «Marcar como predeterminada».
+   Renombrado de la plantilla desde el editor (`PATCH /v1/admin/templates/{id}`).
+5. **Tema y marca (§3.6).** Colores dorado y oscuro y textos de encabezado y pie
+   publicables desde «Tema y marca» («Publicar tema» guarda
+   `templates.theme` en Configuración; «Vista previa» renderiza con el tema). El
+   render inyecta los colores como variables CSS del layout (con tonos derivados
+   del dorado) y los textos en `marca.*`. Logo y tipografías siguen fijos en el
+   layout del repositorio, según la propia especificación.
+6. **Venta directa (§3.5.1).** Campos **moneda** y **fecha** de la venta en el
+   formulario y en el API (`DirectSale.currency`, `DirectSale.sale_date`); la
+   fecha declarada se usa como `sold_at`/`reserved_at` de las reservas.
+7. **Paquetes (§3.4).** «Reordenar» con **arrastre** (HTML5 nativo) y flechas
+   ↑/↓ (`POST /v1/admin/packages/reorder` con la lista ordenada) y «Archivar
+   paquete» en la ventana flotante (desactiva sin eliminar; con ventas la API ya
+   impedía eliminar).
+8. **Ejecutivos (§3.9).** «Ver desempeño» abre Reportes con el filtro del
+   ejecutivo.
 
 ---
 
-## 4. Decisiones y desviaciones que requieren tu revisión
+## 4. Rol Ejecutivo de ventas
+
+Auditoría contra `docs/03` §4 (panel) y `docs/05` §2 (flujos), con el alcance de
+cartera aplicado por `app.core.scope` en empresas, oportunidades, reservas y
+documentos.
+
+### 4.1 Verificado y correcto
+
+| Funcionalidad | Evidencia |
+|---|---|
+| Cartera propia: empresas, leads, reservas y documentos filtrados por `scope` | `companies/leads/reservations/documents` (exec) |
+| §4.1 Tarjetas (oportunidades activas, nuevas sin contactar, propuestas, reservas, ventas, monto) y progreso frente a la meta | `dashboard/service.py:executive_home` + Inicio del panel |
+| §4.2 Agregar empresa, Importar CSV (queda en su cartera), Invitar, Exportar | `PanelApp`, `imports` (exec) |
+| §4.3 Lista de reservas y ventas con «Abrir», «Liberar» y «Registrar venta»; «Reservar para un cliente» desde el lead | `PanelApp` + `reservations` (exec) |
+| §4.4 Documentos: asistente de 4 pasos solo con empresas de su cartera y plantillas publicadas; «Descargar PDF» y «Enviar por correo» sin aprobación | `DocumentsPanel` + `documents` (exec) |
+| §4.5 Perfil: nombre, cargo, experiencia, correo público y «Cambiar contraseña»; el WhatsApp lo cambia el administrador | `users/exec/profile`, Inicio de sesión y perfil |
+| Etapas: «Descartado» exige motivo; descuento limitado a `discount.exec_max_pct` | `leads/service.py:set_stage`, `pricing/service.py` |
+| Campana de notificaciones (asignación, bloqueo, expiración, reasignación, seguimiento) | `notifications` + AF-10 |
+
+### 4.2 Correcciones aplicadas (10)
+
+1. **«Hoy» no se mostraba** (§4.1: próximas acciones y vencidas). El Inicio ya
+   renderiza `GET /v1/exec/home` → `today`, con marca de «vencida».
+2. **Alerta de inactividad** en el Inicio del ejecutivo (§4.1):
+   `executive_home` ahora incluye `inactive` (oportunidades abiertas sin
+   actividad tras `alerts.inactive_days`, la misma regla que `daily` en AF-02).
+3. **«Mis reportes» no existía** (§4.5): nuevo `GET /v1/exec/reports` y pestaña
+   «Mis reportes» con ocupación general (lectura), mis oportunidades por etapa,
+   mis ventas (monto, anticipos y por paquete), mi progreso frente a la meta,
+   origen de mis leads y «Exportar CSV».
+4. **Ventana de la empresa sin pestañas** (§4.2). Ahora tiene las seis pestañas
+   de la especificación: **Resumen** (edición con «Completar datos»),
+   **Seguimiento** (contactos con enlaces WhatsApp / Llamar / Correo, oportunidades
+   con «Abrir seguimiento» y «Contacté por WhatsApp»), **Stands** (reservas de la
+   empresa + «Reservar stand para esta empresa»), **Documentos**, **Envíos** e
+   **Historial** (auditoría). Backend: `GET /v1/exec/companies/{id}/outbound`,
+   `GET /v1/admin|exec/companies/{id}/history` y filtro `company_id` en la cola de
+   envíos del administrador.
+5. **«Marcar No contactar» (motivo)** en la ventana de la empresa (§4.2,
+   §2.6 y AF-09), además de la acción masiva ya implementada.
+6. **«Posible duplicado enviado a revisión del administrador»** al crear una
+   empresa que ya existe (§4.2): el panel muestra el aviso con los candidatos de
+   duplicado que devuelve el API.
+7. **«Reservar para un cliente»** desde la ventana de un stand disponible
+   (§4.3, §2.4) y desde la pestaña Stands de la empresa.
+8. **Datos del cliente solo en stands propios** (§4.3): el ejecutivo ya no ve la
+   empresa ni el ejecutivo de stands ajenos en la ventana del stand.
+9. **«Registrar venta»** (§4.3): campos **moneda**, **referencia del comprobante**
+   (obligatoria si hay anticipo, `docs/04` §2) y **motivo si ajusta el monto**
+   (queda en las notas para auditoría). El API acepta `currency` y `proof_key` en
+   `POST /reservations/{id}/sell`.
+10. **Menú** (§4): «Mis reportes» añadido al panel del ejecutivo.
+
+### 4.3 Pendientes del rol Ejecutivo — cerrados en la cuarta pasada
+
+- **Comprobante y contrato firmado como archivos** (PDF/imagen): ✅ subida a R2
+  (`docs/08`) con validación; la referencia en texto queda como respaldo.
+- **Foto de perfil**: ✅ carga de archivo (`purpose=avatar`) hacia R2.
+- **Carga `.xlsx` con mapeo de columnas**: ✅ ver §5.
+
+---
+
+## 5. Cierre de pendientes (cuarta pasada)
+
+### 5.1 Almacenamiento de archivos (R2, `docs/08`)
+
+- Nuevo módulo `files`: `POST /v1/{admin|exec}/files` (multipart: `file` +
+  `purpose` = `comprobante` | `contrato` | `avatar` | `logo`; máx. 10 MB;
+  contratos solo PDF) y `GET /files/url?key=` (URL firmada de lectura, 1 hora).
+  La API media para validar el tipo y el tamaño y para no exponer credenciales;
+  la configuración son `S3_ENDPOINT`, `S3_BUCKET`, `S3_KEY`, `S3_SECRET`
+  (`docs/08` §5). Sin almacenamiento configurado responde
+  `storage_not_configured` (503) y el panel ofrece la referencia en texto.
+- **Comprobante y contrato**: los formularios «Registrar venta» (admin y
+  ejecutivo) y «Venta directa» suben los archivos y guardan `proof_key` /
+  `contract_key` en la reserva.
+- **Foto de perfil**: el panel del ejecutivo sube la foto (`purpose=avatar`).
+- **Logo de «Tema y marca»**: se sube (`purpose=logo`, solo administrador) y el
+  render del PDF lo incrusta como **data URI** (el render es sin red,
+  `docs/07` §7.6; `SafeFetcher` ahora permite `data` además de `file`). Sin R2,
+  el PDF conserva el `logo.jpg` del layout.
+
+### 5.2 Importación `.xlsx` y mapeo de columnas (`docs/03` §3.2)
+
+- `POST /v1/{admin|exec}/imports/parse` acepta `.csv` o `.xlsx` (máx. 5 MB) y
+  devuelve encabezados y filas (`.xlsx` con `openpyxl`, añadido a
+  `requirements.txt`; se instala en el build de Docker, no en este entorno).
+- El panel de importación añade el paso **«Mapeo de columnas»**: si los
+  encabezados no son los de la plantilla, se elige a qué campo corresponde cada
+  columna (mapeo automático por alias: «empresa», «país», «correo», «WhatsApp»…).
+  El resto del flujo (asignación, vista previa con válidas / duplicados /
+  errores, descarga de errores y confirmación) no cambia.
+
+### 5.3 `docs/04` actualizado
+
+- §6.1: `GET /event` documenta `limits.max_stands_per_request` y `aviso_datos`;
+  nuevo `POST /requests/{code}/constancia-link`.
+- §6.3: se documentan `GET /reports`, `POST /companies/bulk-do-not-contact`,
+  `GET /companies/{id}/history`, `GET /companies/{id}/contacts`,
+  `POST /packages/reorder`, las acciones de plantillas (`duplicate`, `archive`,
+  `restore-version`, `default`, `variables`, `PATCH`), el filtro `company_id` de
+  envíos y el grupo «Archivos» (`POST /files`, `GET /files/url`). «Tema y marca»
+  queda documentado como `templates.theme` en `GET/PUT /settings/{key}`.
+- §6.4: superficies del ejecutivo (envíos e historial de su cartera,
+  `POST /imports/parse`, «Mis reportes» y archivos).
+
+---
+
+## 6. Decisiones y desviaciones que requieren tu revisión
 
 1. **Seguridad de la recuperación de la constancia.** El código de solicitud es
    secuencial (`EMC-{id:05d}`), por lo que la descarga solo con código permitiría
@@ -205,21 +372,45 @@ coinciden en que no están hechos.
    reasignar hacia un ejecutivo elegido; la opción equitativa no está soportada.
 4. **El PDF de la constancia no se renderizó en ejecución** (no se levantó
    Docker); la verificación es de datos y plantilla, no visual.
+5. **Migración `0010_lead_created_at`** (segunda pasada): añade `created_at` a
+   `leads` para los filtros de fecha de Reportes y el tiempo de primer contacto.
+   Las filas existentes reciben la fecha de la migración; ejecutar `alembic
+   upgrade head` al desplegar.
+6. **Reportes: semántica de fechas.** El filtro de fecha aplica a la creación de
+   la oportunidad (`leads.created_at`) y a la fecha de venta
+   (`reservations.sold_at`); la ocupación es el estado actual del inventario y no
+   se filtra por fecha.
+7. **Tema y marca** se publica desde Configuración (`templates.theme`), no como
+   entidad nueva; «Publicar tema» es un `PUT /v1/admin/settings/templates.theme`.
+   El logo ahora sí tiene carga binaria (R2); sin configuración de almacenamiento
+   se usa el logo del diseño.
+8. **«Archivar» paquetes** usa el flag `active` (el modelo no tiene estado
+   `archivado`); «Archivar» = desactivar y dejar de ofrecer en el sitio, sin
+   eliminar la fila.
+9. **Comprobante con anticipo** (`docs/04` §2 lo exige): el formulario acepta el
+   archivo (PDF/imagen) o, si el almacenamiento no está configurado, una
+   referencia en texto. La validación de la API (`proof_required`) no cambió.
 
 ---
 
-## 5. Próximos pasos sugeridos
+## 7. Próximos pasos sugeridos
 
-1. **Rol Ejecutivo** (`docs/03` §4 y `docs/05` §2): auditoría equivalente.
-2. **Reportes** (§3.11): es el faltante más grande y requiere endpoints nuevos.
-3. **Editor de plantillas por bloques** (§3.6) con variables y cláusulas.
-4. **Filtros y vista tablero de empresas** (§3.2) + acción masiva «No contactar».
-5. **Comprobante y contrato en ventas**: habilitarlo cuando se configure R2.
-6. Actualizar `docs/04` §6.1 con las dos extensiones de la API pública.
+1. **Configurar R2 en producción** (variables `S3_*` de `docs/08` §5): con ellas
+   quedan operativas la carga de comprobantes, contratos, fotos y logo; sin
+   ellas, todo funciona con referencias en texto y el logo del diseño.
+2. **Ejecutar las suites de pruebas** (`emc_test` con Docker) y generar un PDF
+   real con el tema publicado (esta sesión verificó sintaxis y lógica, no
+   ejecución; no se instalaron dependencias).
+3. Revisar los puntos de §6 que requieren tu decisión (recuperación de la
+   constancia, extensión de la API pública, reasignación equitativa).
+4. Reponer la sección «Respaldos» cuando el workflow `daily` publique el estado
+   del respaldo (Fase 5, `docs/06` AF-11).
 
 ---
 
-## Anexo — archivos modificados (13)
+## Anexo — archivos modificados
+
+### Primera pasada (13 archivos)
 
 **Backend**
 - `backend/app/modules/documents/service.py` — constancia conforme a `docs/03` §5.2.
@@ -243,3 +434,81 @@ coinciden en que no están hechos.
 *Verificación de sintaxis: `py_compile` en los archivos Python y balance
 estructural del JSX. No se ejecutaron las suites de pruebas (requieren el
 entorno Docker con `emc_test`).*
+
+### Segunda pasada (cierre del rol Administrador)
+
+**Backend**
+- `backend/alembic/versions/0010_lead_created_at.py` — `created_at` en `leads`.
+- `backend/app/modules/leads/models.py` — campo `created_at`.
+- `backend/app/modules/reports/__init__.py`, `service.py`, `router.py` — módulo nuevo de Reportes (§3.11).
+- `backend/app/main.py` — registro del router de reportes.
+- `backend/app/modules/dashboard/service.py` — `duplicates_pending`, `inactive_items` («Sin actividad») en el dashboard (§3.1).
+- `backend/app/modules/companies/schemas.py`, `router.py` — `BulkDoNotContact` y `POST /companies/bulk-do-not-contact` (AF-09).
+- `backend/app/modules/packages/schemas.py`, `router.py` — `PackageReorder` y `POST /packages/reorder` (§3.4).
+- `backend/app/modules/templates/schemas.py`, `router.py`, `service.py` — `PATCH` (nombre), `duplicate`, `archive`, `restore-version`, `default`, `variables`; validación de bloques al crear versión (§3.6).
+- `backend/app/modules/settings/service.py` — clave `templates.theme` («Tema y marca»).
+- `backend/app/modules/documents/service.py` — `_marca_context`: textos de marca y colores del tema en el render.
+- `backend/app/modules/reservations/schemas.py`, `router.py`, `service.py` — `currency` y `sale_date` en la venta directa (§3.5.1).
+
+**Frontend**
+- `frontend/src/components/ReportsPanel.tsx` — sección «Reportes» nueva (filtros, cinco bloques y «Exportar CSV»).
+- `frontend/src/components/PanelApp.tsx` — pestaña «Reportes»; Inicio (filtro de fechas, exportar resumen, zona/tipo, carga por ejecutivo, contadores, duplicados, inactividad); Empresas (chips, tablero, «No contactar» masivo); Paquetes (arrastre + flechas, «Archivar»); venta directa (moneda, fecha); «Ver desempeño».
+- `frontend/src/components/TemplatesPanel.tsx` — editor por bloques, «Insertar variable», validador, cláusulas «Bloqueado», duplicar/archivar/restaurar/predeterminada y «Tema y marca».
+- `frontend/src/lib/types.ts` — tipos de Reportes y campos nuevos del dashboard.
+- `frontend/src/styles/panel.css` — estilos de chips, tablero y arrastre de paquetes.
+
+**Plantillas PDF**
+- `templates/layouts/expoinco/layout.html.j2` — inyección del CSS del tema (`tema_css`).
+
+*Verificación de la segunda pasada: `py_compile` sobre todo el backend y
+`alembic`, y análisis de sintaxis TS/TSX con el compilador TypeScript ya
+presente en el sistema (27 archivos, sin errores de parseo). No se instalaron
+dependencias ni se ejecutó el entorno.*
+
+### Tercera pasada (rol Ejecutivo)
+
+**Backend**
+- `backend/app/modules/reports/service.py`, `router.py` — `GET /v1/exec/reports` («Mis reportes», §4.5).
+- `backend/app/modules/dashboard/service.py` — `inactive_items` con alcance por ejecutivo; `executive_home` incluye `inactive` (§4.1).
+- `backend/app/modules/reservations/schemas.py`, `service.py` y `stands/service.py` — moneda y `proof_key` al registrar la venta (§4.3).
+- `backend/app/modules/outbound/router.py` — `GET /v1/exec/companies/{id}/outbound` y filtro `company_id` en la cola del admin (pestaña «Envíos»).
+- `backend/app/modules/companies/router.py` — `GET /v1/admin|exec/companies/{id}/history` (pestaña «Historial»).
+- `backend/app/main.py` — registro de `reports_exec` y `outbound_exec`.
+
+**Frontend**
+- `frontend/src/components/ReportsPanel.tsx` — modo «admin» / «ejecutivo» («Mis reportes»).
+- `frontend/src/components/PanelApp.tsx` — «Hoy» e inactividad en el Inicio; ventana de la empresa con 6 pestañas; «Completar datos»; «Marcar No contactar» con motivo; aviso de duplicado al crear empresa; «Reservar para un cliente»; datos del cliente solo en stands propios; venta con moneda, comprobante (referencia) y motivo de ajuste; menú «Mis reportes».
+- `frontend/src/lib/types.ts` — `ExecutiveReportData`, `inactive` en `ExecutiveHome`.
+
+*Verificación de la tercera pasada: `py_compile` sobre todo el backend y análisis
+de sintaxis TS/TSX (27 archivos, sin errores de parseo). Sin dependencias nuevas.*
+
+### Cuarta pasada (cierre de pendientes)
+
+**Backend**
+- `backend/app/core/config.py` — configuración `S3_ENDPOINT`, `S3_BUCKET`, `S3_KEY`, `S3_SECRET` (`docs/08` §5).
+- `backend/app/modules/files/__init__.py`, `service.py`, `router.py` — módulo nuevo de archivos: `POST /files` (comprobante, contrato, avatar, logo) y `GET /files/url` con URL firmada.
+- `backend/app/main.py` — registro de `files_admin` y `files_exec`.
+- `backend/app/modules/imports/service.py`, `router.py` — `parse_upload` (`.csv`/`.xlsx`) y `POST /imports/parse`.
+- `backend/requirements.txt` — `openpyxl==3.1.5` (se instala en el build de Docker).
+- `backend/app/modules/documents/pdf.py` — `SafeFetcher` permite `data` (logo como data URI, sin red).
+- `backend/app/modules/documents/service.py` — `_logo_data_uri`: logo del tema incrustado en el PDF.
+- `backend/app/modules/settings/service.py` — `logo_key` en `templates.theme`.
+- `templates/layouts/expoinco/layout.html.j2` — `marca.logo` con respaldo al `logo.jpg` del diseño.
+
+**Frontend**
+- `frontend/src/lib/api.ts` — `apiUpload` (multipart con autenticación y renovación de token).
+- `frontend/src/lib/errors.ts` — traducciones `storage_not_configured`, `file_too_large`, `unsupported_file`, `empty_import_file`.
+- `frontend/src/lib/types.ts` — `FileUploadOut`, `ImportParseOut`.
+- `frontend/src/components/ImportCompaniesPanel.tsx` — carga `.csv`/`.xlsx` con paso «Mapeo de columnas» (mapeo automático por alias).
+- `frontend/src/components/PanelApp.tsx` — comprobante y contrato (archivos) en «Registrar venta» y «Venta directa»; foto de perfil cargable.
+- `frontend/src/components/TemplatesPanel.tsx` — logo cargable en «Tema y marca».
+
+**Documentación**
+- `docs/04-modelo-de-datos.md` — §6.1, §6.3 y §6.4 al día con los endpoints nuevos.
+- `docs/03-especificacion-de-paneles.md` — §3.2 y §4.6 reflejan el alcance real (`.xlsx`, mapeo, archivos, reportes).
+
+*Verificación de la cuarta pasada: `py_compile` sobre todo el backend y análisis
+de sintaxis TS/TSX (27 archivos, sin errores de parseo). No se instalaron
+dependencias: `openpyxl` solo se declaró en `requirements.txt` para el build de
+Docker.*

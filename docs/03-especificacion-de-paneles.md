@@ -109,7 +109,7 @@ Botones: «Nueva empresa», «Importar» (asistente flotante), «Invitar» (sele
 | Envíos | Invitaciones y correos enviados y su estado |
 | Historial | Auditoría |
 
-**Importar** (ventana en 4 pasos): 1 plantilla CSV descargable y carga (`.csv`, máx. 5 MB; columnas: empresa, rubro, nombre del contacto, cargo, correo, WhatsApp, teléfono, ciudad, país); 2 «Asignar a» (equitativo o un ejecutivo); 3 vista previa (válidas, con error, posibles duplicados) y «Descargar errores»; 4 confirmar y ver resumen. Empresas sin correo, WhatsApp ni teléfono quedan «sin contacto». La carga `.xlsx` y el mapeo de columnas quedan pendientes; no se deben presentar como disponibles en el panel local.
+**Importar** (ventana en 4 pasos): 1 plantilla CSV descargable y carga (`.csv`, máx. 5 MB; columnas: empresa, rubro, nombre del contacto, cargo, correo, WhatsApp, teléfono, ciudad, país); 2 «Asignar a» (equitativo o un ejecutivo); 3 vista previa (válidas, con error, posibles duplicados) y «Descargar errores»; 4 confirmar y ver resumen. Empresas sin correo, WhatsApp ni teléfono quedan «sin contacto». La carga también acepta `.xlsx` (hasta 5 MB); si los encabezados no son los de la plantilla, aparece el paso de **mapeo de columnas** antes de la vista previa.
 
 **Duplicados:** comparación lado a lado con «Vincular al existente», «Mantener como distintas», «Fusionar» (confirma) y «Dejar en revisión».
 
@@ -268,16 +268,18 @@ El panel de administrador añade edición del inventario y paquetes, transición
 manual de estado con motivo, consulta del inventario completo, exportación de
 reservas/ventas y registro de venta directa para una empresa existente.
 
-La carga `.xlsx`, la vista tablero y filtros avanzados de cartera, la acción
-masiva «No contactar», crear empresa dentro de venta directa y reportes aún no
-están disponibles en la interfaz local. La cartera sí tiene filtro por etapa,
-selección para invitar/reasignar y pestaña de duplicados con vincular, mantener
-distintos, fusionar o dejar en revisión; sigue faltando vista tablero, los demás
-filtros y acción masiva «No contactar». El perfil propio permite editar nombre
-visible, cargo, experiencia, correo público y cambiar contraseña; la foto aún no
-tiene carga binaria. La venta directa no permite adjuntar comprobante o contrato
-hasta configurar R2. Las operaciones existentes siguen las validaciones y
-permisos de la API.
+La vista tablero y los filtros avanzados de cartera, la acción masiva «No
+contactar», crear empresa dentro de venta directa, la carga `.xlsx` con mapeo de
+columnas, los reportes («Reportes» y «Mis reportes») y la foto de perfil están
+disponibles en la interfaz local. La cartera tiene filtro por etapa y por
+ejecutivo, rubro, país, origen, contacto y «No contactar», selección para
+invitar/reasignar y pestaña de duplicados con vincular, mantener distintos,
+fusionar o dejar en revisión. El perfil propio permite editar nombre visible,
+cargo, experiencia, correo público, foto y cambiar contraseña; el WhatsApp lo
+confirma el administrador. La venta directa admite comprobante y contrato
+(PDF/imagen) cuando el almacenamiento (`docs/08`) está configurado; sin él, el
+panel pide la referencia en texto. Las operaciones existentes siguen las
+validaciones y permisos de la API.
 
 **Cierre de brechas de Fase 2 (7 de diciembre de 2026).** El panel añade las
 secciones «Configuración» (§3.12: Empresa, Reservas, Precios, Horario, Evento,
@@ -294,15 +296,11 @@ cargo, WhatsApp y correo) en la confirmación (§1.3), y el aviso «Este stand y
 no está disponible y se quitó de su solicitud» cuando el refresco del plano
 detecta que un stand elegido cambió de estado.
 
-Siguen fuera de la interfaz local: la carga de comprobante o contrato en la venta
-(requiere R2), la vista tablero, los filtros avanzados de cartera, la acción
-masiva «No contactar», crear empresa dentro de venta directa, la foto de perfil
-y los reportes (Fase 5). La sección «Respaldos» de Configuración es informativa
-hasta que el workflow `daily` publique el estado del respaldo (Fase 5).
-
-La implementación local no incluye aún la carga de comprobantes ni contrato
-firmado en el formulario de venta; esos archivos requieren configurar el
-almacenamiento definido en `docs/08` antes de exponer la acción.
+Sigue fuera de la interfaz local únicamente la carga de archivos en la venta
+**cuando no hay almacenamiento configurado**: el panel expone la acción y degrada
+a la referencia en texto; el resto depende de definir las variables `S3_*` de
+`docs/08`. La sección «Respaldos» de Configuración es informativa hasta que el
+workflow `daily` publique el estado del respaldo (Fase 5).
 
 **Fase 3 (documentos y envíos).** El administrador añade «Plantillas» (§3.6), con
 creación de borradores, versionado, previsualización de PDF y publicación/aprobación;

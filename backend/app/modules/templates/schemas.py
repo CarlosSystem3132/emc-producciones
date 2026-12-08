@@ -48,3 +48,19 @@ class TemplatePreview(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     version_id: int | None = Field(default=None, gt=0)
+
+
+class TemplateRestore(BaseModel):
+    """«Restaurar versión» (`docs/03` §3.6)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    version_id: int = Field(gt=0)
+
+
+class TemplatePatch(BaseModel):
+    """Edición de la plantilla (`docs/03` §3.6: nombre*)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)

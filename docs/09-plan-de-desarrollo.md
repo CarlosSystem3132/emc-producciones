@@ -561,3 +561,27 @@ muestra solamente si la clave está cargada.
 
 Sin una clave real en el entorno el chat mantiene respuestas FAQ y el mensaje
 de respaldo; la prueba de conexión IA requiere configurar una clave válida.
+
+## 16. Revisión integral de flujos y recreación local (8 de diciembre de 2026)
+
+La suite detectó y permitió corregir dos defectos del estado actual: el enlace
+firmado de archivos no comprobaba que un ejecutivo fuera propietario del
+adjunto; y el flujo de plantillas de correo rechazaba el formato histórico
+`{"parrafos": [...]}` usado por las invitaciones. La descarga ahora valida la
+cartera/avatar antes de firmar; el formato histórico se normaliza a texto plano
+y las versiones nuevas se devuelven como texto.
+
+| Comprobación | Resultado |
+|---|---|
+| Suite PostgreSQL 16 (`docker compose --profile testing run --build --rm test-runner`) | 153 aprobadas; 182 warnings de dependencias y clave JWT de pruebas |
+| Ruff (`ruff check --no-cache app tests`) | Correcto, sin hallazgos |
+| `npm run build` | Correcto; 2 páginas estáticas |
+| Docker Compose `up -d --build --force-recreate` | API, PostgreSQL, Mailpit y n8n recreados; volúmenes persistentes conservados |
+| API `/ready` y `/health/automation` | HTTP 200, estado `ok` |
+| Migración de aplicación | Alembic `0010 (head)` |
+| Catálogo luego del reinicio | API y PostgreSQL: 52 stands y 3 paquetes; datos de ejemplo: 1 administrador, 2 ejecutivos, 9 FAQ, 6 plantillas y 3 proveedores IA |
+
+Esta revisión confirma el funcionamiento local de los flujos cubiertos por la
+suite y la disponibilidad del stack después del reinicio. La aceptación
+comercial con los cuatro ejecutivos, el envío a destinatarios reales y el
+despliegue continúan pendientes.

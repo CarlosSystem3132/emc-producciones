@@ -16,6 +16,7 @@ from app.modules.templates.models import Template, TemplateVersion
 
 STATUS_BORRADOR = "borrador"
 STATUS_ACTIVA = "activa"
+STATUS_ARCHIVADA = "archivada"
 CHANNEL_CORREO_TEXTO = "correo_texto"
 
 
@@ -158,7 +159,11 @@ async def create_version(
     variables_used: list[str],
     user_id: int,
 ) -> TemplateVersion:
+    """Nueva versión como borrador; el cuerpo pasa el validador de bloques (`docs/07` §6)."""
+    from app.modules.documents import templating
+
     template = await _template_or_404(db, template_id)
+    detected = _validate_body(template, body)
     last_number = (
         await db.execute(
             select(func.max(TemplateVersion.version)).where(
@@ -166,17 +171,119 @@ async def create_version(
             )
         )
     ).scalar_one()
+    if template.channel == CHANNEL_CORREO_TEXTO:
+        normalized_body = templating.normalize_plain_text(body)
+        if normalized_body is None:
+            raise ProblemError(422, "block_unknown")
+        body = normalized_body
+        detected = _validate_body(template, body)
     version = TemplateVersion(
         template_id=template.id,
         version=(last_number or 0) + 1,
         subject=subject,
         body=body,
-        variables_used=variables_used,
+        variables_used=variables_used or detected,
         created_by=user_id,
     )
     db.add(version)
     await db.flush()
     return version
+
+
+def _validate_body(template: Template, body: Any) -> list[str]:
+    """Valida el cuerpo con las reglas de `docs/07` §6 y devuelve las variables usadas.
+
+    Bloque desconocido → `block_unknown`; variable fuera de la lista blanca o
+    sintaxis `{% %}` → `variable_not_allowed` / `template_syntax`.
+    """
+    from app.modules.documents import templating
+
+    texts: list[str] = []
+    if template.channel == CHANNEL_CORREO_TEXTO:
+        text = templating.normalize_plain_text(body)
+        if text is None:
+            raise ProblemError(422, "block_unknown")
+        texts.append(text)
+    elif isinstance(body, str):
+        texts.append(body)
+    else:
+        blocks = templating.normalize_blocks(body)
+        texts.extend(block["contenido"] for block in blocks)
+    used: dict[str, None] = {}
+    for text in texts:
+        templating.validate_text(text)
+        for name in templating.used_variables(text):
+            used.setdefault(name, None)
+    return list(used)
+
+
+def allowed_variables() -> list[str]:
+    """Variables de «Insertar variable» (`docs/07` §5)."""
+    from app.modules.documents import templating
+
+    return sorted(templating.ALLOWED_VARIABLES)
+
+
+async def duplicate_template(
+    db: AsyncSession, *, template_id: int, user_id: int | None = None
+) -> Template:
+    """«Duplicar» (`docs/03` §3.6): copia la plantilla con su última versión como borrador."""
+    template = await _template_or_404(db, template_id)
+    clone = Template(
+        kind=template.kind,
+        name=f"{template.name} (copia)",
+        channel=template.channel,
+        layout_ref=template.layout_ref,
+        is_default=False,
+        status=STATUS_BORRADOR,
+    )
+    db.add(clone)
+    await db.flush()
+    versions = await list_versions(db, template.id)
+    if versions:
+        last = versions[-1]
+        db.add(
+            TemplateVersion(
+                template_id=clone.id,
+                version=1,
+                subject=last.subject,
+                body=last.body,
+                variables_used=last.variables_used,
+                created_by=user_id,
+            )
+        )
+        await db.flush()
+    return clone
+
+
+async def archive_template(db: AsyncSession, *, template_id: int) -> Template:
+    """«Archivar» (`docs/03` §3.6): sale del panel de uso sin borrarse."""
+    template = await _template_or_404(db, template_id)
+    template.status = STATUS_ARCHIVADA
+    if template.is_default:
+        template.is_default = False
+    await db.flush()
+    return template
+
+
+async def restore_version(
+    db: AsyncSession, *, template_id: int, version_id: int
+) -> Template:
+    """«Restaurar versión» (`docs/03` §3.6): la versión vuelve a ser la vigente."""
+    template = await _template_or_404(db, template_id)
+    version = await _version_or_404(db, template, version_id)
+    template.current_version_id = version.id
+    await db.flush()
+    return template
+
+
+async def set_default(db: AsyncSession, *, template_id: int) -> Template:
+    """«Marcar como predeterminada» (`docs/03` §3.6): una por tipo."""
+    template = await _template_or_404(db, template_id)
+    template.is_default = True
+    await _clear_other_defaults(db, kind=template.kind, keep_id=template.id)
+    await db.flush()
+    return template
 
 
 async def publish_version(

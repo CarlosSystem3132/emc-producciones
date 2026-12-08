@@ -33,6 +33,16 @@ SETTING_KEYS: dict[str, Any] = {
         "batch": [8, 12], "interval_minutes": [20, 40], "window": "08:30-18:00",
     },
     "document.page": "letter",
+    # «Tema y marca» de plantillas (`docs/03` §3.6): textos de encabezado y pie y
+    # colores de marca. Tipografías y logo viven en el layout del repositorio.
+    "templates.theme": {
+        "marca_nombre": "",
+        "marca_subtitulo": "",
+        "firma_pie": "",
+        "color_dorado": "#F5B301",
+        "color_oscuro": "#3A3A3A",
+        "logo_key": "",
+    },
     "chat.config": {
         "habilitado": False,
         "prompt": "",

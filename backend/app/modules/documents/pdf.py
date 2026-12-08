@@ -46,7 +46,8 @@ class SafeFetcher(weasyprint.urls.URLFetcher):  # type: ignore[misc]  # weasypri
     """
 
     def __init__(self, base_dir: Path) -> None:
-        super().__init__(allowed_protocols={"file"})
+        # `data` se permite para el logo del tema (data URI, sin red, `docs/03` §3.6).
+        super().__init__(allowed_protocols={"file", "data"})
         self._base = base_dir.resolve().as_uri()
 
     def fetch(self, url: str, headers: object = None) -> Any:

@@ -53,6 +53,13 @@ class BulkReassign(BaseModel):
     executive_id: int
 
 
+class BulkDoNotContact(BaseModel):
+    """«Marcar No contactar» masivo (`docs/03` §3.2, `docs/06` AF-09)."""
+
+    company_ids: list[int] = Field(min_length=1)
+    reason: str | None = Field(default=None, max_length=200)
+
+
 class CompanyInvite(BaseModel):
     """«Invitar» sobre una selección (`docs/03` §3.8, `docs/06` AF-04 modo manual)."""
 

@@ -7,6 +7,7 @@ dejó de estar disponible, no se registra nada."""
 
 from __future__ import annotations
 
+from datetime import datetime
 from decimal import Decimal
 from typing import Any
 
@@ -40,6 +41,8 @@ async def direct_sale(
     executive_id: int | None,
     total_amount: Decimal | None,
     advance_amount: Decimal | None,
+    currency: str | None,
+    sale_date: datetime | None,
     proof_key: str | None,
     contract_key: str | None,
     notes: str | None,
@@ -115,6 +118,8 @@ async def direct_sale(
 
     first_reservation: Reservation | None = None
     stand_ids: list[int] = []
+    # «Anticipo, moneda, fecha» (`docs/03` §3.5.1): la fecha declarada manda.
+    sold_at = sale_date or utc_now()
     for stand, package, snapshot in zip(stands, packages, snapshots, strict=True):
         reservation = Reservation(
             lead_id=lead.id,
@@ -122,11 +127,11 @@ async def direct_sale(
             package_id=package.id if package is not None else None,
             executive_id=executive_id,
             status="vendido",
-            reserved_at=utc_now(),
-            sold_at=utc_now(),
+            reserved_at=sold_at,
+            sold_at=sold_at,
             total_amount=computed_total if first_reservation is None else None,
             advance_amount=advance_amount,
-            currency=snapshot["currency"],
+            currency=currency or snapshot["currency"],
             proof_key=proof_key,
             contract_key=contract_key,
             price_snapshot=snapshot,
@@ -179,6 +184,7 @@ async def sell_reservation(
         actor_id=user.id, is_admin=user.role == "admin",
         total_amount=payload["total_amount"],
         advance_amount=payload.get("advance_amount"),
+        currency=payload.get("currency"),
         proof_key=payload.get("proof_key"),
         contract_key=payload.get("contract_key"),
         notes=payload.get("notes"),

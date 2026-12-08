@@ -94,6 +94,11 @@ El layout recibe campos **ya formateados** por el backend; el administrador no l
 
 **Bloques.** El cuerpo de una plantilla PDF es una lista de bloques `{id, tipo, contenido, locked}`:
 
+Las plantillas `correo_texto` guardan un cuerpo de texto plano. Para mantener
+compatibilidad con versiones anteriores, la API también acepta
+`{"parrafos": ["...", "..."]}` y lo normaliza a texto separado por líneas en
+blanco; las versiones nuevas siempre se devuelven como texto.
+
 | Tipo | Contenido | Saneamiento |
 |---|---|---|
 | `texto` | Texto plano con variables | Se escapa todo el HTML |

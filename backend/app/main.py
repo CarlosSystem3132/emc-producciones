@@ -32,6 +32,8 @@ from app.modules.documents.router import admin_router as documents_admin
 from app.modules.documents.router import exec_router as documents_exec
 from app.modules.duplicates.router import admin_router as duplicates_admin
 from app.modules.faq.router import admin_router as faq_admin
+from app.modules.files.router import admin_router as files_admin
+from app.modules.files.router import exec_router as files_exec
 from app.modules.imports.router import admin_router as imports_admin
 from app.modules.imports.router import exec_router as imports_exec
 from app.modules.internal.router import router as internal_routes
@@ -42,8 +44,11 @@ from app.modules.llm_router.router import admin_router as llm_admin
 from app.modules.notifications.router import admin_router as notifications_admin
 from app.modules.notifications.router import exec_router as notifications_exec
 from app.modules.outbound.router import admin_router as outbound_admin
+from app.modules.outbound.router import exec_router as outbound_exec
 from app.modules.packages.router import admin_router as packages_admin
 from app.modules.packages.router import public_router as packages_public
+from app.modules.reports.router import admin_router as reports_admin
+from app.modules.reports.router import exec_router as reports_exec
 from app.modules.reservations.router import admin_router as reservations_admin
 from app.modules.reservations.router import exec_router as reservations_exec
 from app.modules.settings.router import admin_router as settings_admin
@@ -84,6 +89,8 @@ ADMIN_ROUTERS = (
     llm_admin,
     notifications_admin,
     dashboard_admin,
+    reports_admin,
+    files_admin,
 )
 
 EXEC_ROUTERS = (
@@ -97,6 +104,9 @@ EXEC_ROUTERS = (
     documents_exec,
     notifications_exec,
     dashboard_exec,
+    reports_exec,
+    outbound_exec,
+    files_exec,
 )
 
 

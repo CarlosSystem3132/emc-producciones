@@ -14,7 +14,7 @@ from app.core.deps import DbSession, require_roles
 from app.core.errors import ProblemError
 from app.core.pagination import page_dict, paginate
 from app.modules.packages.models import Package
-from app.modules.packages.schemas import PackageBase, PackageCreate, package_out
+from app.modules.packages.schemas import PackageBase, PackageCreate, PackageReorder, package_out
 from app.modules.reservations.models import Reservation
 from app.modules.users.models import User
 
@@ -45,6 +45,28 @@ async def admin_create_package(
     db.add(package)
     await db.commit()
     return package_out(package)
+
+
+@admin_router.post("/packages/reorder")
+async def admin_reorder_packages(
+    payload: PackageReorder,
+    db: DbSession,
+    user: User = AdminUser,
+) -> dict[str, Any]:
+    """«Reordenar» (`docs/03` §3.4): aplica el orden indicado por id."""
+    packages = {
+        package.id: package
+        for package in (
+            await db.execute(select(Package).where(Package.id.in_(payload.order)))
+        ).scalars().all()
+    }
+    missing = [package_id for package_id in payload.order if package_id not in packages]
+    if missing:
+        raise ProblemError(404, "not_found", entity="package")
+    for position, package_id in enumerate(payload.order):
+        packages[package_id].sort_order = position
+    await db.commit()
+    return {"items": [package_out(packages[package_id]) for package_id in payload.order]}
 
 
 @admin_router.patch("/packages/{package_id}")

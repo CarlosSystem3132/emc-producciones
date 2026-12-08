@@ -7,6 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, Response, status
 from sqlalchemy import select
 
+from app.core import scope
 from app.core.clock import utc_now
 from app.core.deps import DbSession, require_roles
 from app.core.errors import ProblemError
@@ -20,8 +21,10 @@ from app.modules.settings.models import SenderAccount
 from app.modules.users.models import User
 
 admin_router = APIRouter(prefix="/v1/admin", tags=["admin-envios"])
+exec_router = APIRouter(prefix="/v1/exec", tags=["exec-envios"])
 
 AdminUser = Depends(require_roles("admin"))
+ExecUser = Depends(require_roles("ejecutivo", "admin"))
 
 
 @admin_router.get("/suppression")
@@ -36,6 +39,7 @@ async def list_outbound(
     user: User = AdminUser,
     status: str | None = Query(None),
     kind: str | None = Query(None),
+    company_id: int | None = Query(None),
     cursor: int | None = Query(None),
     limit: int | None = Query(None),
 ) -> dict[str, Any]:
@@ -45,8 +49,31 @@ async def list_outbound(
         stmt = stmt.where(OutboundMessage.status == status)
     if kind is not None:
         stmt = stmt.where(OutboundMessage.kind == kind)
+    if company_id is not None:
+        stmt = stmt.where(OutboundMessage.company_id == company_id)
     rows, next_cursor = await paginate(db, stmt, OutboundMessage, cursor, limit)
     return page_dict([outbound_out(row) for row in rows], next_cursor)
+
+
+@exec_router.get("/companies/{company_id}/outbound")
+async def exec_company_outbound(
+    company_id: int,
+    db: DbSession,
+    user: User = ExecUser,
+) -> dict[str, Any]:
+    """Pestaña «Envíos» de la ventana de la empresa (`docs/03` §4.2): su cartera."""
+    company = await scope.get_company(db, user, company_id)
+    if company is None:
+        raise ProblemError(404, "not_found", entity="company")
+    rows = (
+        await db.execute(
+            select(OutboundMessage)
+            .where(OutboundMessage.company_id == company_id)
+            .order_by(OutboundMessage.id.desc())
+            .limit(50)
+        )
+    ).scalars().all()
+    return {"items": [outbound_out(row) for row in rows]}
 
 
 @admin_router.post("/outbound/{outbound_id}/cancel")
