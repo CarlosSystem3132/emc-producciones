@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPost } from '../lib/api';
+import { formatDateTime } from '../lib/format';
 import type { NotificationItem, UserOut } from '../lib/types';
 
 /** Texto visible de cada tipo de alerta (`docs/03` §2 y §4.5). */
@@ -113,7 +114,7 @@ export default function NotificationsBell({ user, onOpenTab }: Props) {
                 >
                   <strong>{notificationLabel(item.kind)}</strong>
                   <span>{notificationDetail(item)}</span>
-                  <small>{item.sent_at ? new Date(item.sent_at).toLocaleString('es-BO') : ''}</small>
+                  <small>{item.sent_at ? formatDateTime(item.sent_at) : ''}</small>
                 </button>
               </li>
             ))}

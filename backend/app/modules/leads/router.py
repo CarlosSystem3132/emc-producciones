@@ -94,6 +94,25 @@ async def public_constancia_link(
 # ------------------------------------------------------------- ambas superficies
 
 
+async def _list_leads(
+    db: DbSession,
+    user: User,
+    *,
+    stage: str | None,
+    cursor: int | None,
+    limit: int | None,
+    executive_id: int | None = None,
+) -> dict[str, Any]:
+    """Listado paginado de oportunidades con alcance de cartera (`docs/04` §5)."""
+    stmt = scope.leads(user, select(Lead))
+    if stage is not None:
+        stmt = stmt.where(Lead.stage == stage)
+    if executive_id is not None:
+        stmt = stmt.where(Lead.executive_id == executive_id)
+    rows, next_cursor = await paginate(db, stmt, Lead, cursor, limit)
+    return page_dict([lead_out(lead) for lead in rows], next_cursor)
+
+
 @exec_router.get("/leads/{lead_id}", dependencies=[Depends(require_roles("ejecutivo", "admin"))])
 @admin_router.get("/leads/{lead_id}", dependencies=[Depends(require_roles("admin"))])
 async def get_lead(
@@ -185,13 +204,9 @@ async def admin_list_leads(
     cursor: int | None = Query(None),
     limit: int | None = Query(None),
 ) -> dict[str, Any]:
-    stmt = scope.leads(user, select(Lead))
-    if stage is not None:
-        stmt = stmt.where(Lead.stage == stage)
-    if executive_id is not None:
-        stmt = stmt.where(Lead.executive_id == executive_id)
-    rows, next_cursor = await paginate(db, stmt, Lead, cursor, limit)
-    return page_dict([lead_out(lead) for lead in rows], next_cursor)
+    return await _list_leads(
+        db, user, stage=stage, executive_id=executive_id, cursor=cursor, limit=limit
+    )
 
 
 @admin_router.post("/leads/{lead_id}/reassign", dependencies=[Depends(require_roles("admin"))])
@@ -225,11 +240,7 @@ async def exec_list_leads(
     cursor: int | None = Query(None),
     limit: int | None = Query(None),
 ) -> dict[str, Any]:
-    stmt = scope.leads(user, select(Lead))
-    if stage is not None:
-        stmt = stmt.where(Lead.stage == stage)
-    rows, next_cursor = await paginate(db, stmt, Lead, cursor, limit)
-    return page_dict([lead_out(lead) for lead in rows], next_cursor)
+    return await _list_leads(db, user, stage=stage, cursor=cursor, limit=limit)
 
 
 @exec_router.get(

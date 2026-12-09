@@ -30,16 +30,8 @@ _SEGUIMIENTO_STAGES = (
 )
 
 
-@admin_router.post("/imports", status_code=201)
-async def admin_create_import(
-    payload: ImportCreate,
-    db: DbSession,
-    user: User = AdminUser,
-) -> dict[str, Any]:
-    import_row = await imports_service.preview_import(
-        db, user_id=user.id, filename=payload.filename, rows=payload.rows,
-        origin="carga_admin",
-    )
+async def _import_payload(db: DbSession, import_row: Import) -> dict[str, Any]:
+    """Ficha de la importación con el resultado de cada fila (`docs/03` §3.2)."""
     rows = (
         await db.execute(
             select(ImportRow).where(ImportRow.import_id == import_row.id)
@@ -52,6 +44,47 @@ async def admin_create_import(
             {"row_number": r.row_number, "result": r.result, "detail": r.detail} for r in rows
         ],
     }
+
+
+async def _create_import(
+    db: DbSession, user: User, payload: ImportCreate, *, origin: str
+) -> dict[str, Any]:
+    import_row = await imports_service.preview_import(
+        db, user_id=user.id, filename=payload.filename, rows=payload.rows,
+        origin=origin,
+    )
+    return await _import_payload(db, import_row)
+
+
+async def _confirm_import(
+    db: DbSession,
+    user: User,
+    import_id: int,
+    payload: ImportOwner,
+    *,
+    is_admin: bool,
+    owner_executive_id: int | None,
+) -> dict[str, Any]:
+    """Confirma la importación; el ejecutivo solo confirma las suyas."""
+    import_row = await db.get(Import, import_id)
+    if import_row is None:
+        raise ProblemError(404, "not_found", entity="import")
+    if not is_admin and import_row.user_id != user.id:
+        raise ProblemError(404, "not_found", entity="import")
+    created = await imports_service.confirm_import(
+        db, import_row, actor_user_id=user.id, is_admin=is_admin,
+        owner_executive_id=owner_executive_id,
+    )
+    return {"created": len(created), "company_ids": created}
+
+
+@admin_router.post("/imports", status_code=201)
+async def admin_create_import(
+    payload: ImportCreate,
+    db: DbSession,
+    user: User = AdminUser,
+) -> dict[str, Any]:
+    return await _create_import(db, user, payload, origin="carga_admin")
 
 
 @admin_router.get("/imports/template")
@@ -84,31 +117,17 @@ async def admin_get_import(
     import_row = await db.get(Import, import_id)
     if import_row is None:
         raise ProblemError(404, "not_found", entity="import")
-    rows = (
-        await db.execute(
-            select(ImportRow).where(ImportRow.import_id == import_id).order_by(ImportRow.row_number)
-        )
-    ).scalars()
-    return {
-        **import_out(import_row),
-        "rows": [
-            {"row_number": r.row_number, "result": r.result, "detail": r.detail} for r in rows
-        ],
-    }
+    return await _import_payload(db, import_row)
 
 
 @admin_router.post("/imports/{import_id}/confirm")
 async def admin_confirm_import(
     import_id: int, payload: ImportOwner, db: DbSession, user: User = AdminUser
 ) -> dict[str, Any]:
-    import_row = await db.get(Import, import_id)
-    if import_row is None:
-        raise ProblemError(404, "not_found", entity="import")
-    created = await imports_service.confirm_import(
-        db, import_row, actor_user_id=user.id, is_admin=True,
+    return await _confirm_import(
+        db, user, import_id, payload, is_admin=True,
         owner_executive_id=payload.owner_executive_id,
     )
-    return {"created": len(created), "company_ids": created}
 
 ExecUser = Depends(require_roles("ejecutivo", "admin"))
 
@@ -116,35 +135,13 @@ ExecUser = Depends(require_roles("ejecutivo", "admin"))
 @exec_router.post("/imports", status_code=201)
 async def exec_create_import(payload: ImportCreate, db: DbSession, user: User = ExecUser) -> dict[str, Any]:
     """La importación del ejecutivo queda en su cartera (`docs/03` §3.2)."""
-    import_row = await imports_service.preview_import(
-        db, user_id=user.id, filename=payload.filename, rows=payload.rows,
-        origin="carga_ejecutivo",
-    )
-    rows = (
-        await db.execute(
-            select(ImportRow).where(ImportRow.import_id == import_row.id)
-            .order_by(ImportRow.row_number)
-        )
-    ).scalars()
-    return {
-        **import_out(import_row),
-        "rows": [
-            {"row_number": r.row_number, "result": r.result, "detail": r.detail} for r in rows
-        ],
-    }
+    return await _create_import(db, user, payload, origin="carga_ejecutivo")
 
 
 @exec_router.post("/imports/{import_id}/confirm")
 async def exec_confirm_import(
     import_id: int, payload: ImportOwner, db: DbSession, user: User = ExecUser
 ) -> dict[str, Any]:
-    import_row = await db.get(Import, import_id)
-    if import_row is None:
-        raise ProblemError(404, "not_found", entity="import")
-    if import_row.user_id != user.id:
-        raise ProblemError(404, "not_found", entity="import")
-    created = await imports_service.confirm_import(
-        db, import_row, actor_user_id=user.id, is_admin=False,
-        owner_executive_id=user.id,
+    return await _confirm_import(
+        db, user, import_id, payload, is_admin=False, owner_executive_id=user.id,
     )
-    return {"created": len(created), "company_ids": created}

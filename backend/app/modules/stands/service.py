@@ -234,10 +234,9 @@ async def _render_n1(
     from app.modules.users.models import ExecutiveProfile, User
 
     company = await db.get(Company, lead.company_id)
+    zone = await db.get(Zone, stand.zone_id)
     executive = await db.get(User, lead.executive_id) if lead.executive_id else None
-    profile = (
-        await db.execute(select(ExecutiveProfile).where(ExecutiveProfile.user_id == executive.id))
-    ).scalar_one_or_none() if executive is not None else None
+    profile = await db.get(ExecutiveProfile, executive.id) if executive is not None else None
 
     data: dict[str, Any] = {}
     if company is not None:
@@ -250,7 +249,7 @@ async def _render_n1(
     data.update(organization)
     data.update(doc_context.executive_context(executive, profile))
     data["stand"] = {
-        "codigo": stand.code, "zona": str(stand.zone_id), "tipo": stand.type,
+        "codigo": stand.code, "zona": zone.name if zone is not None else "", "tipo": stand.type,
         "area_m2": str(stand.area_m2), "precio_base": "", "precio_m2": "",
         "beneficios_estandar": "",
     }
@@ -644,7 +643,7 @@ async def manual_transition(
                 set_stage(lead, lead_stage or "descartado", reason=reason or REASON_CANCELACION)
         elif lead is not None and from_status == STAND_BLOQUEADO_TEMPORAL:
             await enqueue_n1(db, lead, stand)
-    elif to_status not in (STAND_DISPONIBLE,):
+    else:
         raise ProblemError(422, "invalid_transition", reason="use_specific_endpoint")
 
     stand.status = to_status

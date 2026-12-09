@@ -11,7 +11,7 @@ import {
   subscribeSelection,
 } from '../lib/publicState';
 import type { PublicEvent, PublicRequestIn, PublicRequestOut } from '../lib/types';
-import { countdownTo } from '../lib/format';
+import { countdownTo, formatDateTime, formatMoney } from '../lib/format';
 
 const text = {
   title: 'Solicitar información',
@@ -202,7 +202,7 @@ export default function PublicRequestModal() {
               <p>
                 El bloqueo vence en{' '}
                 <strong aria-live="polite">{countdownTo(result.expires_at, now).text}</strong>
-                {' '}({new Date(result.expires_at).toLocaleString('es-BO')})
+                {' '}({formatDateTime(result.expires_at)})
               </p>
             )}
             {result.executive?.full_name && (
@@ -227,8 +227,8 @@ export default function PublicRequestModal() {
             <h2 id="request-title">{text.title}</h2>
             {getSelection().length > 0 && <div className="request-selection">
               <strong>Detalle de su solicitud</strong>
-              <ul>{getSelection().map((item) => <li key={item.stand.id}>{item.stand.code} · {item.packageName} · {item.currency} {item.price.toLocaleString('es-BO')}</li>)}</ul>
-              {Object.entries(selectionTotalsByCurrency()).map(([currency, total]) => <p key={currency}>Total referencial: {currency} {total.toLocaleString('es-BO')}</p>)}
+              <ul>{getSelection().map((item) => <li key={item.stand.id}>{item.stand.code} · {item.packageName} · {formatMoney(item.price, item.currency)}</li>)}</ul>
+              {Object.entries(selectionTotalsByCurrency()).map(([currency, total]) => <p key={currency}>Total referencial: {formatMoney(total, currency)}</p>)}
             </div>}
             <form onSubmit={submit} className="public-request-form">
               <label>{text.company}<input name="empresa" minLength={2} maxLength={150} required /></label>

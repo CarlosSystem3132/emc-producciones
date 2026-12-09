@@ -35,6 +35,7 @@ from app.core import security as app_security
 from app.core.db import get_db
 from app.core.security import hash_password
 from app.main import app
+from app.modules.leads.models import Lead
 from app.modules.packages.models import Package
 from app.modules.stands.models import Stand, Zone
 from app.modules.users.models import ROLE_ADMIN, ROLE_EJECUTIVO, STATUS_ACTIVO, ExecutiveProfile, User
@@ -200,6 +201,18 @@ async def seed_company(db: AsyncSession, legal_name: str, owner: int | None = No
     )
     await db.commit()
     return company.id
+
+
+async def seed_lead(db: AsyncSession, company_id: int, executive_id: int | None = None) -> Lead:
+    """Crea una oportunidad para la empresa indicada (helper común de las fases 1 y 2)."""
+    from app.modules.companies.models import Company
+    from app.modules.leads.service import create_lead
+
+    company = await db.get(Company, company_id)
+    assert company is not None
+    return await create_lead(
+        db, company=company, contact=None, origin="web", message=None, executive_id=executive_id
+    )
 
 
 async def make_refresh_for(db: AsyncSession, user_id: int) -> str:

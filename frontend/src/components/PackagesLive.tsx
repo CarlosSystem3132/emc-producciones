@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiGet } from '../lib/api';
+import { formatMoney } from '../lib/format';
 import type { PublicPackage } from '../lib/types';
 
 export default function PackagesLive() {
@@ -27,7 +28,7 @@ export default function PackagesLive() {
             {items.map((item, index) => (
               <article className={`pkg-card ${index === 1 ? 'featured' : ''}`} key={item.id}>
                 <div className="pkg-name">{item.name}</div>
-                <div className="pkg-price">{item.currency} {Number(item.price).toLocaleString('es-BO')}</div>
+                <div className="pkg-price">{formatMoney(item.price, item.currency)}</div>
                 {item.description && <p>{item.description}</p>}
                 <ul className="pkg-feats">{item.benefits.map((benefit) => <li key={benefit}>{benefit}</li>)}</ul>
                 <p>Aplica a: {item.applies_to === 'ambos' ? 'interior y exterior' : item.applies_to}</p>

@@ -332,6 +332,3 @@ export function translateProblem(code: string, reason?: string): ProblemTranslat
   }
   return MESSAGES[code] ?? FALLBACK;
 }
-
-/** Códigos conocidos (para pruebas y documentación). */
-export const PROBLEM_CODES: string[] = Object.keys(MESSAGES);

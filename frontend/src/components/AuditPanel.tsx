@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { apiGet } from '../lib/api';
+import { formatDateTime } from '../lib/format';
 import type { AuditEntry } from '../lib/types';
 
 /** Auditoría del administrador (`docs/03` §3.13): solo lectura, con filtros y exportación. */
@@ -100,7 +101,7 @@ export default function AuditPanel() {
             <div className="panel-row-main">
               <strong>{entry.action} · {entry.entity} {entry.entity_id ?? ''}</strong>
               <span>
-                {entry.created_at ? new Date(entry.created_at).toLocaleString('es-BO') : ''} ·{' '}
+                {entry.created_at ? formatDateTime(entry.created_at) : ''} ·{' '}
                 {entry.actor_kind === 'sistema' ? 'Sistema' : `Usuario ${entry.actor_user_id ?? '—'}`}
               </span>
               {entry.diff && <small className="panel-row-code">{JSON.stringify(entry.diff)}</small>}

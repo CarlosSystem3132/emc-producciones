@@ -325,11 +325,7 @@ async def executive_home(db: AsyncSession, user: User) -> dict[str, Any]:
     cards["sales"] = _as_int(sales_count)
     cards["amount"] = float(sales_amount)
 
-    profile = (
-        await db.execute(
-            select(ExecutiveProfile).where(ExecutiveProfile.user_id == executive_id)
-        )
-    ).scalar_one_or_none()
+    profile = await db.get(ExecutiveProfile, executive_id)
     goal = profile.sales_goal if profile is not None else None
 
     now = utc_now()

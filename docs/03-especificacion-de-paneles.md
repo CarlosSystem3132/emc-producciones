@@ -28,8 +28,6 @@ Versión 1.4 · 3 de diciembre de 2026 · Flujos: `05`. Datos y API: `04`. Plant
 | Vendido | Vendido (rojo) | Vendido (rojo) |
 | Inhabilitado | No se muestra | Gris, solo administrador |
 
-El plano público también filtra por **zona** y **tipo** además de por estado.
-
 ---
 
 ## 1. Sitio público

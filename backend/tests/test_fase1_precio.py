@@ -9,8 +9,6 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ProblemError
-from app.modules.companies.models import Company
-from app.modules.leads.service import create_lead
 from app.modules.packages.models import Package
 from app.modules.pricing import service as pricing
 from app.modules.stands.models import Stand
@@ -22,15 +20,8 @@ from tests.conftest import (
     auth_headers,
     make_seed_catalog,
     seed_company,
+    seed_lead,
 )
-
-
-async def _lead_for(db: AsyncSession, company_id: int, executive_id: int | None):
-    company = await db.get(Company, company_id)
-    assert company is not None
-    return await create_lead(
-        db, company=company, contact=None, origin="web", message=None, executive_id=executive_id
-    )
 
 
 async def test_precio_sin_paquete(db: AsyncSession) -> None:
@@ -63,7 +54,7 @@ async def test_tope_de_descuento_para_ejecutivo(
     """El ejecutivo no puede superar `discount.exec_max_pct`; el administrador sí."""
     catalog = await make_seed_catalog(db)
     company_id = await seed_company(db, "Empresa Descuento", owner=seed_users["ejecutivo"])
-    lead = await _lead_for(db, company_id, seed_users["ejecutivo"])
+    lead = await seed_lead(db, company_id, seed_users["ejecutivo"])
 
     exec_headers = await auth_headers(client, EXEC_EMAIL, EXEC_PASSWORD)
     excede = await client.post(
@@ -87,7 +78,7 @@ async def test_snapshot_de_precio_en_la_reserva(
 ) -> None:
     catalog = await make_seed_catalog(db)
     company_id = await seed_company(db, "Empresa Snapshot", owner=seed_users["ejecutivo"])
-    lead = await _lead_for(db, company_id, seed_users["ejecutivo"])
+    lead = await seed_lead(db, company_id, seed_users["ejecutivo"])
 
     exec_headers = await auth_headers(client, EXEC_EMAIL, EXEC_PASSWORD)
     response = await client.post(

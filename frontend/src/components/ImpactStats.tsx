@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
+import { formatNumber } from '../lib/format';
 
 const STATS = [
   { target: 150, suffix: '+', label: 'Empresas Expositoras' },
@@ -51,7 +52,7 @@ function AnimatedCounter({ target, suffix }: { target: number; suffix: string })
       onViewportEnter={start}
     >
       <span className="stat-counter">
-        {count.toLocaleString('es-BO')}
+        {formatNumber(count)}
       </span>
       {suffix && (
         <span className="stat-plus">{suffix}</span>

@@ -7,7 +7,7 @@ from typing import Any
 
 from pydantic import BaseModel, EmailStr, Field
 
-from app.modules.leads.models import Activity, Lead, LeadItem
+from app.modules.leads.models import Activity, Lead
 
 
 class PublicRequestStand(BaseModel):
@@ -82,19 +82,6 @@ def lead_out(lead: Lead) -> dict[str, Any]:
         "last_activity_at": lead.last_activity_at,
         "next_action_at": lead.next_action_at,
         "discard_reason": lead.discard_reason,
-    }
-
-
-def lead_item_out(item: LeadItem) -> dict[str, Any]:
-    return {
-        "id": item.id,
-        "lead_id": item.lead_id,
-        "stand_id": item.stand_id,
-        "package_id": item.package_id,
-        "list_price": item.list_price,
-        "final_price": item.final_price,
-        "discount_pct": item.discount_pct,
-        "price_snapshot": item.price_snapshot,
     }
 
 

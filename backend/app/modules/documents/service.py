@@ -128,17 +128,13 @@ INVITACION_DEFAULT_BLOCKS = [
 ]
 
 
-def _fmt_money(value: Decimal | None, currency: str = "$us") -> str:
-    return doc_context.fmt_money(value, currency)
-
-
 def _snapshot_money(value: Any, currency: Any) -> str:
     """Importe guardado en el snapshot en formato legible; tolera vacíos."""
     try:
         amount = Decimal(str(value if value not in (None, "") else 0))
     except Exception:
         amount = Decimal(0)
-    return _fmt_money(amount, str(currency or "$us"))
+    return doc_context.fmt_money(amount, str(currency or "$us"))
 
 
 def _fmt_moment(value: str) -> str:
@@ -147,10 +143,6 @@ def _fmt_moment(value: str) -> str:
         return datetime.fromisoformat(value).strftime("%d/%m/%Y %H:%M")
     except ValueError:
         return ""
-
-
-def _saludo(contact: Contact | None, company: Company) -> str:
-    return doc_context.saludo(contact, company)
 
 
 async def next_code(db: AsyncSession, prefix: str = "C") -> str:
@@ -206,7 +198,7 @@ async def create_constancia(
             "contacto": {
                 "nombre": contact.full_name if contact is not None else None,
                 "cargo": contact.position if contact is not None else None,
-                "saludo": _saludo(contact, company),
+                "saludo": doc_context.saludo(contact, company),
                 "correo": (contact.email if contact is not None else None) or "",
                 "whatsapp": (contact.whatsapp_e164 if contact is not None else None) or "",
             },
@@ -334,7 +326,7 @@ async def _constancia_context(db: AsyncSession, snapshot: dict[str, Any]) -> dic
             ),
         },
         "asunto": f"{KIND_LABELS[KIND_CONSTANCIA]} de stands — {event['nombre']}",
-        "stand": {"precio_m2_fmt": _fmt_money(Decimal(str(base_per_m2)))},
+        "stand": {"precio_m2_fmt": doc_context.fmt_money(Decimal(str(base_per_m2)))},
         "paquetes": [],
         "bloques": {},
         "cuerpo_html": _constancia_body(snapshot),
@@ -461,9 +453,7 @@ async def _executive_for(db: AsyncSession, lead: Lead | None, user: User) -> tup
         executive = await db.get(User, lead.executive_id)
     else:
         executive = user
-    profile = (
-        await db.execute(select(ExecutiveProfile).where(ExecutiveProfile.user_id == executive.id))
-    ).scalar_one_or_none() if executive is not None else None
+    profile = await db.get(ExecutiveProfile, executive.id) if executive is not None else None
     return executive, profile
 
 
@@ -513,7 +503,9 @@ async def _resolve_lines(
     return resolved
 
 
-def _aggregate_context(lines: list[_Line], currency: str) -> dict[str, Any]:
+def _aggregate_context(
+    lines: list[_Line], currency: str, zone_names: dict[int, str]
+) -> dict[str, Any]:
     """Grupos `stand`, `paquete` y `total` (`docs/07` §5) agregados de las líneas."""
     if not lines:
         return {
@@ -539,7 +531,7 @@ def _aggregate_context(lines: list[_Line], currency: str) -> dict[str, Any]:
     return {
         "stand": {
             "codigo": ", ".join(line.stand.code for line in lines),
-            "zona": ", ".join(sorted({str(line.stand.zone_id) for line in lines})),
+            "zona": ", ".join(sorted({zone_names.get(line.stand.zone_id, "") for line in lines})),
             "tipo": ", ".join(sorted({line.stand.type for line in lines})),
             "area_m2": str(areas.normalize() if areas == areas.to_integral() else areas),
             "precio_base": pricing.money_str(stand_base),
@@ -579,7 +571,8 @@ async def _data_context(
     rubro = await doc_context.rubro_name(db, company.rubro_id)
     hold_minutes = int(await settings_service.get_numeric_setting(db, "hold.minutes", 30))
     basic_benefits = (await settings_service.get_setting(db, "stand.basic_benefits")) or []
-    aggregates = _aggregate_context(lines, organization["moneda"])
+    zone_names = {zone.id: zone.name for zone in (await db.execute(select(Zone))).scalars()}
+    aggregates = _aggregate_context(lines, organization["moneda"], zone_names)
     aggregates["stand"]["beneficios_estandar"] = ", ".join(str(b) for b in basic_benefits)
     context: dict[str, Any] = {
         **organization,
@@ -635,7 +628,7 @@ async def _layout_context_from_snapshot(db: AsyncSession, snapshot: dict[str, An
     }
     base_per_m2 = await settings_service.get_numeric_setting(db, "pricing.base_per_m2", 0)
     stand_group = dict(data.get("stand", {}))
-    stand_group["precio_m2_fmt"] = _fmt_money(Decimal(str(base_per_m2)))
+    stand_group["precio_m2_fmt"] = doc_context.fmt_money(Decimal(str(base_per_m2)))
     marca, tema_css = await _marca_context(db)
     return {
         "titulo": snapshot.get("titulo", "EXPOINCO - Documento comercial"),
@@ -676,7 +669,7 @@ async def _package_cards(db: AsyncSession, currency: str) -> list[dict[str, Any]
         {
             "clave": package.name.lower().replace(" ", "_"),
             "nombre": package.name,
-            "precio_fmt": _fmt_money(package.price, package.currency or currency),
+            "precio_fmt": doc_context.fmt_money(package.price, package.currency or currency),
             "beneficios": list(package.benefits),
         }
         for package in rows
@@ -777,7 +770,7 @@ async def example_context(db: AsyncSession) -> dict[str, Any]:
         **doc_context.example_executive_context(),
         "bloqueo": {"minutos": 30},
         "stand": {
-            "codigo": "A-01, A-02", "zona": "1", "tipo": "interior", "area_m2": "18",
+            "codigo": "A-01, A-02", "zona": "norte", "tipo": "interior", "area_m2": "18",
             "precio_base": "1800.00", "precio_m2": "100.00",
             "beneficios_estandar": "Ubicación en el plano oficial y listado de expositores",
         },
@@ -916,7 +909,7 @@ async def send_document(db: AsyncSession, *, user: User, document_id: int) -> di
     snapshot = document.data_snapshot or {}
     label = KIND_LABELS.get(document.kind, document.kind)
     event = await doc_context.event_context(db)
-    saludo = _saludo(contact, company) if company else ""
+    saludo = doc_context.saludo(contact, company) if company else ""
     subject = f"{label} {document.code} — {event['nombre']}"
     sender = str(
         snapshot.get("contexto", {}).get("remitente", {}).get("razon_social")

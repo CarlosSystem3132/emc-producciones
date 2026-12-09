@@ -18,7 +18,7 @@ from app.modules.companies.models import Rubro
 from app.modules.companies.schemas import rubro_out
 from app.modules.settings import service as settings_service
 from app.modules.settings.models import Event
-from app.modules.settings.schemas import EventPut, RubroCreate, RubroPatch, SettingsPut
+from app.modules.settings.schemas import EventPut, RubroCreate, RubroPatch, SettingsPut, event_out
 from app.modules.users.models import User
 
 admin_router = APIRouter(prefix="/v1/admin", tags=["admin-ajustes"])
@@ -54,10 +54,7 @@ async def admin_get_event(db: DbSession, user: User = AdminUser) -> dict[str, An
     event = (await db.execute(select(Event).order_by(Event.id))).scalars().first()
     if event is None:
         return {"name": None, "event_date": None, "venue": None, "goals": None}
-    return {
-        "id": event.id, "name": event.name, "event_date": event.event_date,
-        "venue": event.venue, "goals": event.goals,
-    }
+    return event_out(event)
 
 
 @admin_router.put("/event")
@@ -75,10 +72,7 @@ async def admin_put_event(
     event.venue = payload.venue
     event.goals = payload.goals
     await db.commit()
-    return {
-        "id": event.id, "name": event.name, "event_date": event.event_date,
-        "venue": event.venue, "goals": event.goals,
-    }
+    return event_out(event)
 
 
 @admin_router.get("/rubros")
@@ -152,8 +146,6 @@ async def public_event(db: DbSession) -> dict[str, Any]:
     (`docs/03` §1.1 y §1.2): máximo de stands por solicitud (`hold.max_stands`) y el
     aviso de datos (`legal.texts.aviso_datos`) que el administrador configura.
     """
-    from app.modules.settings.models import Event
-
     event = (await db.execute(select(Event).order_by(Event.id).limit(1))).scalar_one_or_none()
     max_stands = await settings_service.get_setting(db, "hold.max_stands")
     legal_texts = await settings_service.get_setting(db, "legal.texts") or {}

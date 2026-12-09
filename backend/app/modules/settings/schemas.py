@@ -6,6 +6,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from app.modules.settings.models import Event
+
 
 class SettingsPut(BaseModel):
     value: Any
@@ -30,3 +32,11 @@ class EventPut(BaseModel):
     event_date: str | None = Field(default=None, max_length=50)
     venue: str | None = Field(default=None, max_length=200)
     goals: dict[str, Any] | None = None
+
+
+def event_out(event: Event) -> dict[str, Any]:
+    """Ficha del evento (`docs/04` §1.1, tabla `events`)."""
+    return {
+        "id": event.id, "name": event.name, "event_date": event.event_date,
+        "venue": event.venue, "goals": event.goals,
+    }

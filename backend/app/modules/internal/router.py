@@ -22,7 +22,6 @@ from app.core.clock import utc_now
 from app.core.deps import DbSession, require_internal_key
 from app.modules.documents import service as documents_service
 from app.modules.internal import service as internal_service
-from app.modules.internal.models import AutomationRun
 from app.modules.leads.models import Lead
 from app.modules.notifications.service import notify_admins, notify_user
 from app.modules.outbound import invitations as invitations_service
@@ -61,12 +60,9 @@ class SystemAlertRequest(BaseModel):
 
 
 async def _record(db: DbSession, workflow: str, processed: int, detail: Any = None) -> None:
-    db.add(
-        AutomationRun(
-            workflow=workflow, status="ok", processed=processed, detail=detail, created_at=utc_now()
-        )
+    await internal_service.record_automation_run(
+        db, workflow=workflow, processed=processed, detail=detail
     )
-    await db.commit()
 
 
 @router.post("/outbound/claim")

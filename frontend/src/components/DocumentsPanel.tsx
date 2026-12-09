@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { apiDownload, apiPost, ApiError, fetchAllPages } from '../lib/api';
+import { formatDate, formatDateTime } from '../lib/format';
 import type {
   BlockEditIn,
   Company,
@@ -309,7 +310,7 @@ export default function DocumentsPanel({ user, companies, wizardCompany, onWizar
             <span>{KIND_LABELS[document.kind] ?? document.kind}</span>
             <small>
               {selectedCompany(document.company_id)?.legal_name ?? `Empresa #${document.company_id}`} ·{' '}
-              {document.status} · {document.created_at ? new Date(document.created_at).toLocaleDateString('es-BO') : '—'}
+              {document.status} · {document.created_at ? formatDate(document.created_at) : '—'}
             </small>
           </button>
         ))}
@@ -603,9 +604,9 @@ export default function DocumentsPanel({ user, companies, wizardCompany, onWizar
               <dt>Estado</dt>
               <dd>{selected.status}</dd>
               <dt>Creado</dt>
-              <dd>{selected.created_at ? new Date(selected.created_at).toLocaleString('es-BO') : '—'}</dd>
+              <dd>{selected.created_at ? formatDateTime(selected.created_at) : '—'}</dd>
               <dt>Enviado</dt>
-              <dd>{selected.sent_at ? new Date(selected.sent_at).toLocaleString('es-BO') : '—'}</dd>
+              <dd>{selected.sent_at ? formatDateTime(selected.sent_at) : '—'}</dd>
             </dl>
             {error && <p role="alert">{error}</p>}
             <div className="panel-steps-actions">

@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { apiDelete, apiGet, apiPost, apiPut, ApiError, fetchAllPages } from '../lib/api';
+import { formatDateTime } from '../lib/format';
 import type { OutboundMessageOut, SenderAccountOut, SuppressionItem } from '../lib/types';
 
 type OutboundTab = 'cola' | 'exclusion' | 'cuentas' | 'invitaciones';
@@ -167,9 +168,9 @@ export default function OutboundPanel() {
           {messages.map((message) => {
             const statusLabel = STATUS_LABELS[message.status] ?? message.status;
             const when = message.sent_at
-              ? `Enviado ${new Date(message.sent_at).toLocaleString('es-BO')}`
+              ? `Enviado ${formatDateTime(message.sent_at)}`
               : message.scheduled_at
-                ? `Programado ${new Date(message.scheduled_at).toLocaleString('es-BO')}`
+                ? `Programado ${formatDateTime(message.scheduled_at)}`
                 : 'Sin fecha';
             return (
               <article key={message.id} className={`panel-outbound-card status-${message.status}`}>

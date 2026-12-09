@@ -9,26 +9,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.assignment.models import AssignmentHistory
 from app.modules.assignment.service import assign_lead, choose_executive, mark_for_reassignment
 from app.modules.companies.models import Company
-from app.modules.leads.models import Lead
-from app.modules.leads.service import create_lead
 from app.modules.notifications.models import Notification
 from tests.conftest import (
     ADMIN_EMAIL,
     auth_headers,
     make_seed_catalog,
     seed_company,
+    seed_lead,
     seed_user,
 )
 
 PASSWORD = "MiPassSegura123!"
-
-
-async def _lead(db: AsyncSession, company_id: int, executive_id: int | None) -> Lead:
-    company = await db.get(Company, company_id)
-    assert company is not None
-    return await create_lead(
-        db, company=company, contact=None, origin="web", message=None, executive_id=executive_id
-    )
 
 
 async def test_asignacion_equitativa(db: AsyncSession) -> None:
@@ -45,7 +36,7 @@ async def test_asignacion_equitativa(db: AsyncSession) -> None:
     asignados = []
     for index in range(4):
         company_id = await seed_company(db, f"Empresa Reparto {index}")
-        lead = await _lead(db, company_id, None)
+        lead = await seed_lead(db, company_id, None)
         chosen = await choose_executive(db)
         await assign_lead(db, lead, to_executive=chosen)
         await db.commit()
@@ -65,7 +56,7 @@ async def test_asignacion_registra_propietario_de_empresa(db: AsyncSession) -> N
         role="ejecutivo", whatsapp="+59170000023",
     )
     company_id = await seed_company(db, "Empresa Sin Dueño")
-    lead = await _lead(db, company_id, None)
+    lead = await seed_lead(db, company_id, None)
     await assign_lead(db, lead)
     await db.commit()
 
@@ -83,7 +74,7 @@ async def test_ejecutivo_bloqueado_marca_oportunidades(db: AsyncSession) -> None
     )
     await seed_user(db, email=ADMIN_EMAIL, password=PASSWORD, role="admin")
     company_id = await seed_company(db, "Empresa Bloqueo", owner=exec_a)
-    lead = await _lead(db, company_id, exec_a)
+    lead = await seed_lead(db, company_id, exec_a)
 
     marcadas = await mark_for_reassignment(db, exec_a, by_user=None)
     assert marcadas == 1
@@ -103,7 +94,7 @@ async def test_etapas_se_avanzan_sin_saltos(
         role="ejecutivo", whatsapp="+59170000025",
     )
     company_id = await seed_company(db, "Empresa Etapas", owner=exec_a)
-    lead = await _lead(db, company_id, exec_a)
+    lead = await seed_lead(db, company_id, exec_a)
 
     headers = await auth_headers(client, "etapas-a@emcproducciones.com.bo", PASSWORD)
 
@@ -138,7 +129,7 @@ async def test_descartar_pide_motivo_y_libera_bloqueos(
     )
     catalog = await make_seed_catalog(db)
     company_id = await seed_company(db, "Empresa Descarte", owner=exec_a)
-    lead = await _lead(db, company_id, exec_a)
+    lead = await seed_lead(db, company_id, exec_a)
     stand = await hold_stand(db, catalog["stand_a"], lead.id, minutes=30)
 
     headers = await auth_headers(client, "descarte-a@emcproducciones.com.bo", PASSWORD)
@@ -162,7 +153,7 @@ async def test_actividades_y_proxima_accion(
         role="ejecutivo", whatsapp="+59170000027",
     )
     company_id = await seed_company(db, "Empresa Actividad", owner=exec_a)
-    lead = await _lead(db, company_id, exec_a)
+    lead = await seed_lead(db, company_id, exec_a)
 
     headers = await auth_headers(client, "actividad-a@emcproducciones.com.bo", PASSWORD)
     response = await client.post(
@@ -191,7 +182,7 @@ async def test_reasignacion_manual_por_admin(
         role="ejecutivo", whatsapp="+59170000029",
     )
     company_id = await seed_company(db, "Empresa Reasignar", owner=exec_a)
-    lead = await _lead(db, company_id, exec_a)
+    lead = await seed_lead(db, company_id, exec_a)
     await seed_user(db, email=ADMIN_EMAIL, password=PASSWORD, role="admin")
 
     headers = await auth_headers(client, ADMIN_EMAIL, PASSWORD)

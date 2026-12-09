@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { apiGet, apiPatch, apiPost, apiPut, apiUpload, ApiError, fetchAllPages, restoreSession, setAccessToken } from '../lib/api';
 import type { AuditEntry, Company, CompanyCreateResult, Contact, DashboardData, ExecutiveHome, ExecutiveOut, FileUploadOut, InviteResult, Lead, OutboundMessageOut, Package, Reservation, Rubro, Stand, StandEvent, TokenResponse, UserOut, Zone } from '../lib/types';
+import { formatDate, formatDateTime, formatMoney, SEGUIMIENTO_LABELS, SEGUIMIENTO_ORDER, STAND_STATUS_LABELS } from '../lib/format';
 import DocumentsPanel from './DocumentsPanel';
 import DuplicatesPanel from './DuplicatesPanel';
 import ChatFaqPanel from './ChatFaqPanel';
@@ -1056,7 +1057,7 @@ export default function PanelApp() {
       const currency = reservation.currency ?? 'Moneda no indicada';
       totals.set(currency, (totals.get(currency) ?? 0) + Number(reservation[field] ?? 0));
     }
-    return totals.size ? [...totals].map(([currency, amount]) => `${currency} ${amount.toLocaleString('es-BO')}`).join(' · ') : '0';
+    return totals.size ? [...totals].map(([currency, amount]) => formatMoney(amount, currency)).join(' · ') : '0';
   };
   const now = Date.now();
   const dueLeads = activeLeads.filter((lead) => lead.next_action_at && new Date(lead.next_action_at).getTime() <= now);
@@ -1074,7 +1075,7 @@ export default function PanelApp() {
     const stamps = leads
       .filter((lead) => lead.company_id === companyId && lead.last_activity_at)
       .map((lead) => new Date(lead.last_activity_at as string).getTime());
-    return stamps.length ? new Date(Math.max(...stamps)).toLocaleDateString('es-BO') : '—';
+    return stamps.length ? formatDate(new Date(Math.max(...stamps)).toISOString()) : '—';
   };
   /** Nombre del ejecutivo propietario (`docs/03` §3.2: columna «Ejecutivo»). */
   const executiveNameOf = (company: Company) => {
@@ -1101,7 +1102,7 @@ export default function PanelApp() {
     if (!summary) return;
     const quote = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`;
     const rows: (string | number | null | undefined)[][] = [
-      ['Resumen EMC', new Date().toLocaleString('es-BO')],
+      ['Resumen EMC', formatDateTime(new Date().toISOString())],
       ['Desde', dashSince || '—', 'Hasta', dashUntil || '—'],
       [],
       ['Ocupación por estado'], ['Estado', 'Stands'],
@@ -1187,7 +1188,7 @@ export default function PanelApp() {
           </div>
           {/* Filtros en chips (`docs/03` §3.2). */}
           <div className="panel-chips">
-            <label>Seguimiento<select value={stageFilter} onChange={(event) => setStageFilter(event.target.value)}><option value="">Todas las etapas</option>{['sin_seguimiento', 'invitada', 'nuevo', 'contactado', 'interesado', 'propuesta_enviada', 'negociacion', 'reservado', 'vendido', 'descartado'].map((stage) => <option key={stage} value={stage}>{stage.replaceAll('_', ' ')}</option>)}</select></label>
+            <label>Seguimiento<select value={stageFilter} onChange={(event) => setStageFilter(event.target.value)}><option value="">Todas las etapas</option>{SEGUIMIENTO_ORDER.map((stage) => <option key={stage} value={stage}>{SEGUIMIENTO_LABELS[stage] ?? stage}</option>)}</select></label>
             <label>Ejecutivo<select value={execFilter} onChange={(event) => setExecFilter(event.target.value)}><option value="">Todos</option><option value="sin">Sin ejecutivo</option>{executives.map((row) => <option key={row.id} value={row.id}>{row.profile?.display_name ?? row.full_name}</option>)}</select></label>
             <label>Rubro<select value={rubroFilter} onChange={(event) => setRubroFilter(event.target.value)}><option value="">Todos</option>{rubros.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
             <label>País<select value={countryFilter} onChange={(event) => setCountryFilter(event.target.value)}><option value="">Todos</option>{companyCountries.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
@@ -1198,10 +1199,10 @@ export default function PanelApp() {
           </div>
           {companyView === 'tablero' ? (
             <div className="panel-board">
-              {['sin_seguimiento', 'invitada', 'nuevo', 'contactado', 'interesado', 'propuesta_enviada', 'negociacion', 'reservado', 'vendido', 'descartado'].map((stage) => {
+              {SEGUIMIENTO_ORDER.map((stage) => {
                 const items = visibleCompanies.filter((company) => (company.seguimiento ?? 'sin_seguimiento') === stage);
                 return <section key={stage} className="panel-board-col">
-                  <h2>{stage.replaceAll('_', ' ')} <span>({items.length})</span></h2>
+                  <h2>{SEGUIMIENTO_LABELS[stage] ?? stage} <span>({items.length})</span></h2>
                   {items.map((company) => (
                     <button key={company.id} onClick={() => openCompany(company)}>
                       <strong>{company.legal_name}</strong>
@@ -1233,7 +1234,7 @@ export default function PanelApp() {
                     {company.country}{company.city ? ` · ${company.city}` : ''}
                   </span>
                   <small>
-                    {company.seguimiento?.replaceAll('_', ' ') ?? 'Sin seguimiento'} · Última actividad: {lastActivityOf(company.id)} ·{' '}
+                    {company.seguimiento ? (SEGUIMIENTO_LABELS[company.seguimiento] ?? company.seguimiento) : 'Sin seguimiento'} · Última actividad: {lastActivityOf(company.id)} ·{' '}
                     {company.contact_status === 'con_contacto' ? 'Contacto ✓' : 'Sin contacto —'}{company.do_not_contact ? ' · No contactar' : ''}
                   </small>
                 </button>
@@ -1309,7 +1310,7 @@ export default function PanelApp() {
               {homeSummary.today.map((item) => (
                 <button key={item.lead_id} onClick={() => { const lead = leads.find((row) => row.id === item.lead_id); if (lead) setSelected(lead); }}>
                   <strong>{item.lead_code}</strong>
-                  <span>{item.company} · {item.next_action_at ? new Date(item.next_action_at).toLocaleString('es-BO') : '—'}{item.overdue ? ' · vencida' : ''}</span>
+                  <span>{item.company} · {item.next_action_at ? formatDateTime(item.next_action_at) : '—'}{item.overdue ? ' · vencida' : ''}</span>
                 </button>
               ))}
               {homeSummary.today.length === 0 && <p>Sin acciones programadas para hoy.</p>}
@@ -1319,7 +1320,7 @@ export default function PanelApp() {
               {homeSummary.inactive.items.map((item) => (
                 <button key={item.lead_id} onClick={() => { const lead = leads.find((row) => row.id === item.lead_id); if (lead) setSelected(lead); }}>
                   <strong>{item.lead_code}</strong>
-                  <span>{item.company} · última actividad {item.last_activity_at ? new Date(item.last_activity_at).toLocaleDateString('es-BO') : '—'} (más de {homeSummary.inactive.days} días)</span>
+                  <span>{item.company} · última actividad {item.last_activity_at ? formatDate(item.last_activity_at) : '—'} (más de {homeSummary.inactive.days} días)</span>
                 </button>
               ))}
               {homeSummary.inactive.count === 0 && <p>Sin oportunidades inactivas.</p>}
@@ -1336,12 +1337,12 @@ export default function PanelApp() {
             {((user.role === 'admin' ? summary : homeSummary)?.alerts?.items ?? []).slice(0, 8).map((item) => (
               <button key={item.id} onClick={() => setTab('configuracion')}>
                 <strong>{notificationLabel(item.kind)}</strong>
-                <span>{item.sent_at ? new Date(item.sent_at).toLocaleString('es-BO') : ''}</span>
+                <span>{item.sent_at ? formatDateTime(item.sent_at) : ''}</span>
               </button>
             ))}
             {((user.role === 'admin' ? summary : homeSummary)?.alerts?.items ?? []).length === 0 && <p>Sin alertas del sistema.</p>}
           </div></>}
-          {user.role === 'admin' && <><h2>Embudo</h2><div className="panel-list">{['nuevo', 'contactado', 'interesado', 'propuesta_enviada', 'negociacion', 'reservado', 'vendido', 'descartado'].map((stage) => <article key={stage}><strong>{stage.replaceAll('_', ' ')}</strong><span>{leads.filter((lead) => lead.stage === stage).length}</span></article>)}</div>
+          {user.role === 'admin' && <><h2>Embudo</h2><div className="panel-list">{SEGUIMIENTO_ORDER.slice(2).map((stage) => <article key={stage}><strong>{SEGUIMIENTO_LABELS[stage] ?? stage}</strong><span>{leads.filter((lead) => lead.stage === stage).length}</span></article>)}</div>
           {/* `docs/03` §3.1: filtro de fechas, exportar resumen, zona/tipo, carga y alertas con contador. */}
           <div className="panel-toolbar">
             <label>Desde<input type="date" value={dashSince} onChange={(event) => setDashSince(event.target.value)} /></label>
@@ -1370,7 +1371,7 @@ export default function PanelApp() {
             </div>
             <h2>Sin actividad ({summary.inactive.count})</h2>
             <div className="panel-list">
-              {summary.inactive.items.map((item) => <button key={item.lead_id} onClick={() => { const lead = leads.find((row) => row.id === item.lead_id); if (lead) setSelected(lead); }}><strong>{item.lead_code}</strong><span>{item.company} · última actividad {item.last_activity_at ? new Date(item.last_activity_at).toLocaleDateString('es-BO') : '—'} (más de {summary.inactive.days} días)</span></button>)}
+              {summary.inactive.items.map((item) => <button key={item.lead_id} onClick={() => { const lead = leads.find((row) => row.id === item.lead_id); if (lead) setSelected(lead); }}><strong>{item.lead_code}</strong><span>{item.company} · última actividad {item.last_activity_at ? formatDate(item.last_activity_at) : '—'} (más de {summary.inactive.days} días)</span></button>)}
               {summary.inactive.count === 0 && <p>Sin oportunidades inactivas.</p>}
             </div>
           </>}
@@ -1404,7 +1405,7 @@ export default function PanelApp() {
           <StandMap stands={stands} onSelect={setSelected} />
           <div className="panel-stand-grid">{stands.map((stand) => (
             <button key={stand.id} className={`panel-stand ${stand.enabled ? stand.status : 'inhabilitado'}`} onClick={() => setSelected(stand)}>
-              <strong>{stand.code}</strong><span>{stand.enabled ? stand.status.replaceAll('_', ' ') : 'Inhabilitado'}</span>
+              <strong>{stand.code}</strong><span>{stand.enabled ? (STAND_STATUS_LABELS[stand.status] ?? stand.status) : 'Inhabilitado'}</span>
             </button>
           ))}</div>
         </section>}
@@ -1425,7 +1426,7 @@ export default function PanelApp() {
               onDragEnd={() => setDragPackageId(null)}
             >
               <button onClick={() => { setError(''); setSelected(item); }}>
-                <strong>{item.name}</strong><span>{item.currency} {Number(item.price).toLocaleString('es-BO')}</span>
+                <strong>{item.name}</strong><span>{formatMoney(item.price, item.currency)}</span>
                 <small>{item.active ? 'Activo' : 'Archivado'} · {item.applies_to}{item.description ? ` · ${item.description}` : ''}</small>
               </button>
               <div className="panel-row-actions">
@@ -1439,7 +1440,7 @@ export default function PanelApp() {
           <h1>Oportunidades</h1>
           <div className="panel-list">{leads.map((lead) => (
             <button key={lead.id} onClick={() => setSelected(lead)}>
-              <strong>{lead.code}</strong><span>{lead.stage.replaceAll('_', ' ')}</span><small>{lead.message ?? 'Solicitud comercial'}</small>
+              <strong>{lead.code}</strong><span>{SEGUIMIENTO_LABELS[lead.stage] ?? lead.stage}</span><small>{lead.message ?? 'Solicitud comercial'}</small>
             </button>
           ))}{leads.length === 0 && <p>No hay oportunidades asignadas.</p>}</div>
         </section>}
@@ -1469,14 +1470,14 @@ export default function PanelApp() {
           {'zone_id' in selected ? <>
             <span className="section-tag">Inventario</span><h2>Stand {selected.code}</h2>
             <dl>
-              <dt>Estado</dt><dd>{selected.enabled ? selected.status.replaceAll('_', ' ') : 'Inhabilitado'}</dd>
+              <dt>Estado</dt><dd>{selected.enabled ? (STAND_STATUS_LABELS[selected.status] ?? selected.status) : 'Inhabilitado'}</dd>
               <dt>Zona</dt><dd>{zones.find((zone) => zone.id === selected.zone_id)?.name ?? selected.zone_id}</dd>
               <dt>Ubicación</dt><dd>{selected.location_label ?? '—'}</dd>
               <dt>Tipo</dt><dd>{selected.type}</dd>
               <dt>Área</dt><dd>{selected.area_m2} m²</dd>
-              <dt>Precio</dt><dd>{selected.currency} {(Number(selected.area_m2) * Number(selected.price_per_m2)).toLocaleString('es-BO')} ({selected.currency} {selected.price_per_m2} / m²)</dd>
+              <dt>Precio</dt><dd>{formatMoney(Number(selected.area_m2) * Number(selected.price_per_m2), selected.currency)} ({selected.currency} {selected.price_per_m2} / m²)</dd>
               <dt>Cuenta regresiva</dt><dd>{selected.status === 'bloqueado_temporal' && selected.hold_expires_at
-                ? `Bloqueo hasta ${new Date(selected.hold_expires_at).toLocaleString('es-BO')}`
+                ? `Bloqueo hasta ${formatDateTime(selected.hold_expires_at)}`
                 : '—'}</dd>
               {/* `docs/03` §4.3: los datos del cliente solo en stands propios (ejecutivo). */}
               {(() => {
@@ -1494,7 +1495,7 @@ export default function PanelApp() {
               <summary>Historial</summary>
               <button type="button" className="btn btn-secondary" onClick={() => void loadStandEvents(selected.id)}>Cargar historial</button>
               <ul>{standEvents.map((item) => (
-                <li key={item.id}>{new Date(item.created_at).toLocaleString('es-BO')} · {item.from_status ?? '—'} → {item.to_status}{item.reason ? ` · ${item.reason}` : ''}</li>
+                <li key={item.id}>{formatDateTime(item.created_at)} · {item.from_status ?? '—'} → {item.to_status}{item.reason ? ` · ${item.reason}` : ''}</li>
               ))}</ul>
             </details>
             {/* `docs/03` §4.3 y `docs/05` §2.4: «Reservar para un cliente» (stand disponible y oportunidad propia). */}
@@ -1546,7 +1547,7 @@ export default function PanelApp() {
             </div>}
           </> : 'stage' in selected ? <>
             <span className="section-tag">Oportunidad</span><h2>{(selected as Lead).code}</h2>
-            <dl><dt>Etapa</dt><dd>{(selected as Lead).stage}</dd><dt>Empresa</dt><dd>{(selected as Lead).company_id}</dd><dt>Última actividad</dt><dd>{(selected as Lead).last_activity_at ? new Date((selected as Lead).last_activity_at!).toLocaleString('es-BO') : '—'}</dd></dl>
+            <dl><dt>Etapa</dt><dd>{(selected as Lead).stage}</dd><dt>Empresa</dt><dd>{(selected as Lead).company_id}</dd><dt>Última actividad</dt><dd>{(selected as Lead).last_activity_at ? formatDateTime((selected as Lead).last_activity_at!) : '—'}</dd></dl>
             {error && <p role="alert">{error}</p>}
             <form className="panel-edit-form" onSubmit={changeLeadStage}>
               <h3>Seguimiento</h3>
@@ -1666,7 +1667,7 @@ export default function PanelApp() {
                   {companyLeads.map((lead) => (
                     <article key={lead.id}>
                       <strong>{lead.code}</strong>
-                      <span>{lead.stage.replaceAll('_', ' ')} · última actividad {lead.last_activity_at ? new Date(lead.last_activity_at).toLocaleDateString('es-BO') : '—'}</span>
+                      <span>{lead.stage in SEGUIMIENTO_LABELS ? SEGUIMIENTO_LABELS[lead.stage] : lead.stage} · última actividad {lead.last_activity_at ? formatDate(lead.last_activity_at) : '—'}</span>
                       <div className="panel-steps-actions">
                         <button type="button" className="btn btn-secondary" onClick={() => setSelected(lead)}>Abrir seguimiento</button>
                         {!lead.first_contact_at && <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void markFirstContact(lead)}>Contacté por WhatsApp</button>}
@@ -1715,7 +1716,7 @@ export default function PanelApp() {
                     <article key={item.id}>
                       <strong>{item.kind}</strong>
                       <span>{item.status}</span>
-                      <small>{item.to_address} · {item.subject}{item.sent_at ? ` · ${new Date(item.sent_at).toLocaleString('es-BO')}` : ''}</small>
+                      <small>{item.to_address} · {item.subject}{item.sent_at ? ` · ${formatDateTime(item.sent_at)}` : ''}</small>
                     </article>
                   ))}
                   {companyOutbound.length === 0 && <p>Sin envíos registrados.</p>}
@@ -1728,7 +1729,7 @@ export default function PanelApp() {
                     <article key={item.id}>
                       <strong>{item.action}</strong>
                       <span>{item.entity} #{item.entity_id}</span>
-                      <small>{item.created_at ? new Date(item.created_at).toLocaleString('es-BO') : ''} · {item.actor_kind}</small>
+                      <small>{item.created_at ? formatDateTime(item.created_at) : ''} · {item.actor_kind}</small>
                     </article>
                   ))}
                   {companyHistory.length === 0 && <p>Sin registros de auditoría.</p>}
@@ -1834,7 +1835,7 @@ export default function PanelApp() {
                     else delete next[stand.id];
                     return next;
                   })}
-                /> {stand.code} · {stand.area_m2} m² · {stand.currency} {(Number(stand.area_m2) * Number(stand.price_per_m2)).toLocaleString('es-BO')}
+                /> {stand.code} · {stand.area_m2} m² · {formatMoney(Number(stand.area_m2) * Number(stand.price_per_m2), stand.currency)}
               </label>
               <label>Paquete<select
                 name={`package_${stand.id}`}

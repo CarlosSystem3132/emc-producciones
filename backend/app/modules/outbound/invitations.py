@@ -199,9 +199,7 @@ async def _executive_of(db: AsyncSession, company: Company) -> tuple[User | None
     if company.owner_executive_id is None:
         return None, None
     user = await db.get(User, company.owner_executive_id)
-    profile = (
-        await db.execute(select(ExecutiveProfile).where(ExecutiveProfile.user_id == user.id))
-    ).scalar_one_or_none() if user is not None else None
+    profile = await db.get(ExecutiveProfile, user.id) if user is not None else None
     return user, profile
 
 
@@ -226,11 +224,7 @@ async def invite_companies(
         contact = await _primary_contact(db, company)
         executive, profile = await _executive_of(db, company)
         if executive is None:
-            executive, profile = user, (
-                await db.execute(
-                    select(ExecutiveProfile).where(ExecutiveProfile.user_id == user.id)
-                )
-            ).scalar_one_or_none()
+            executive, profile = user, await db.get(ExecutiveProfile, user.id)
         message = await enqueue_invitation(
             db, company=company, contact=contact, executive=executive, profile=profile, index=index
         )

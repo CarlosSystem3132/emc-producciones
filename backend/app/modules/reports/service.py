@@ -227,11 +227,7 @@ async def executive_report(
         "country": None,
     }
     funnel = await funnel_section(db, **filters)
-    profile = (
-        await db.execute(
-            select(ExecutiveProfile).where(ExecutiveProfile.user_id == user.id)
-        )
-    ).scalar_one_or_none()
+    profile = await db.get(ExecutiveProfile, user.id)
     sales = await sales_section(db, **filters)
     return {
         "occupancy": await occupancy(db),

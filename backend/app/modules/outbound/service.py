@@ -23,7 +23,7 @@ from app.core.clock import utc_now
 from app.core.config import get_settings
 from app.core.errors import ProblemError
 from app.modules.companies.models import Company, Contact
-from app.modules.internal.models import AutomationRun
+from app.modules.companies.repository import normalize_phone
 from app.modules.outbound.models import OutboundMessage, SuppressionList
 from app.modules.settings.models import SenderAccount
 
@@ -98,18 +98,17 @@ async def enqueue(
     return message
 
 
-def _phone_digits(value: str | None) -> str:
-    """Solo dígitos: la lista guarda teléfonos normalizados (`companies.normalize_phone`)."""
-    return "".join(ch for ch in (value or "") if ch.isdigit())
-
-
 async def _contact_phones(db: AsyncSession, contact_id: int | None) -> set[str]:
+    """Teléfonos del contacto en forma normalizada (`companies.normalize_phone`)."""
     if contact_id is None:
         return set()
     contact = await db.get(Contact, contact_id)
     if contact is None:
         return set()
-    digits = {_phone_digits(contact.whatsapp_e164), _phone_digits(contact.phone)}
+    digits = {
+        normalize_phone(contact.whatsapp_e164) or "",
+        normalize_phone(contact.phone) or "",
+    }
     digits.discard("")
     return digits
 
@@ -432,21 +431,6 @@ def outbound_out(message: OutboundMessage) -> dict[str, Any]:
         "document_id": message.document_id,
         "reply_to": message.reply_to,
     }
-
-
-async def record_automation_run(
-    db: AsyncSession, *, workflow: str, status: str, processed: int = 0, detail: Any = None
-) -> None:
-    """Latido de n8n (`docs/06` §3.1): con esto la API detecta que n8n se detuvo."""
-    db.add(
-        AutomationRun(
-            workflow=workflow,
-            status=status,
-            processed=processed,
-            detail=detail,
-            created_at=utc_now(),
-        )
-    )
 
 
 async def notify_outbound_ready(db: AsyncSession) -> None:

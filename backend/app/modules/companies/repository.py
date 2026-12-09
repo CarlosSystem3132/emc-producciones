@@ -121,7 +121,7 @@ async def create_company(
     await db.flush()
 
     if contact:
-        db.add(_build_contact(company.id, contact))
+        db.add(build_contact(company.id, contact))
         company.contact_status = "con_contacto"
     audit_service.record(
         db, action="empresa_creada", entity="company", entity_id=company.id,
@@ -131,7 +131,8 @@ async def create_company(
     return company
 
 
-def _build_contact(company_id: int, data: dict[str, Any]) -> Contact:
+def build_contact(company_id: int, data: dict[str, Any]) -> Contact:
+    """Contacto de la empresa con teléfonos normalizados (`docs/04` §4)."""
     return Contact(
         company_id=company_id,
         full_name=data.get("full_name"),
@@ -142,10 +143,6 @@ def _build_contact(company_id: int, data: dict[str, Any]) -> Contact:
         is_primary=bool(data.get("is_primary", True)),
         email_valid=bool(data.get("email_valid", True)),
     )
-
-
-def build_contact(company_id: int, data: dict[str, Any]) -> Contact:
-    return _build_contact(company_id, data)
 
 
 async def mark_do_not_contact(

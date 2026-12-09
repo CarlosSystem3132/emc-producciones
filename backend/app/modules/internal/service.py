@@ -36,6 +36,25 @@ async def last_heartbeat(db: AsyncSession) -> datetime | None:
     ).scalar_one_or_none()
 
 
+async def record_automation_run(
+    db: AsyncSession, *, workflow: str, processed: int = 0, detail: Any = None, status: str = "ok"
+) -> None:
+    """Latido de n8n (`docs/06` §3.1): cada llamada interna registra su ejecución.
+
+    Única forma de escribir `automation_runs` en la API.
+    """
+    db.add(
+        AutomationRun(
+            workflow=workflow,
+            status=status,
+            processed=processed,
+            detail=detail,
+            created_at=utc_now(),
+        )
+    )
+    await db.commit()
+
+
 async def inside_operational_window(db: AsyncSession) -> bool:
     """`automation.window` (`docs/04` §1.1): lunes a sábado 08:00-20:00 por defecto."""
     window = await get_setting(db, "automation.window")

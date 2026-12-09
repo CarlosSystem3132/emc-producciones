@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { apiDownload, apiPost, apiUpload, ApiError } from '../lib/api';
+import { downloadBlob, toCsv } from '../lib/format';
 import type { ExecutiveOut, ImportOut, ImportParseOut, UserOut } from '../lib/types';
 
 const HEADERS = ['legal_name', 'rubro', 'contact_name', 'contact_position', 'contact_email', 'contact_whatsapp', 'contact_phone', 'city', 'country'];
@@ -57,14 +58,6 @@ function parseCsv(text: string): { headers: string[]; rows: string[][] } {
   if (rows.length < 2) throw new Error('El archivo debe incluir encabezados y al menos una fila.');
   const headers = rows.shift()!.map((header) => header.trim().replace(/^\uFEFF/, ''));
   return { headers, rows: rows.map((values) => headers.map((_, index) => (values[index] ?? '').trim())) };
-}
-
-function downloadCsv(filename: string, content: string) {
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8' }));
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(link.href);
 }
 
 /** Predice el mapeo por nombre de columna y alias (`docs/03` §3.2). */
@@ -167,7 +160,7 @@ export default function ImportCompaniesPanel({ user, executives, onDone }: { use
         return;
       } catch { /* usa la plantilla local compatible */ }
     }
-    downloadCsv('plantilla-empresas.csv', `${HEADERS.join(',')}\n`);
+    downloadBlob('plantilla-empresas.csv', `${HEADERS.join(',')}\n`, 'text/csv');
   }
 
   async function confirmImport() {
@@ -213,7 +206,10 @@ export default function ImportCompaniesPanel({ user, executives, onDone }: { use
     {preview && <>
       <p role="status">Vista previa: {preview.total} filas · {preview.ok} válidas · {preview.duplicates} posibles duplicados · {preview.errors} con error.</p>
       {rows.length > 0 && <div className="panel-list">{rows.map((item) => <article key={item.row_number}><strong>Fila {item.row_number}: {item.result}</strong><small>{JSON.stringify(item.detail ?? {})}</small></article>)}</div>}
-      {preview.errors > 0 && <button className="btn btn-secondary" type="button" onClick={() => downloadCsv('errores-importacion.csv', `fila,resultado,detalle\n${rows.filter((item) => item.result === 'error').map((item) => `${item.row_number},${item.result},"${JSON.stringify(item.detail ?? {}).replaceAll('"', '""')}"`).join('\n')}`)}>Descargar errores</button>}
+      {preview.errors > 0 && <button className="btn btn-secondary" type="button" onClick={() => downloadBlob('errores-importacion.csv', toCsv([
+        ['fila', 'resultado', 'detalle'],
+        ...rows.filter((item) => item.result === 'error').map((item) => [item.row_number, item.result, JSON.stringify(item.detail ?? {})]),
+      ]), 'text/csv')}>Descargar errores</button>}
       <button className="btn btn-primary" type="button" disabled={busy || preview.ok + preview.duplicates === 0} onClick={() => void confirmImport()}>Confirmar {preview.ok + preview.duplicates} empresas</button>
     </>}
   </section>;

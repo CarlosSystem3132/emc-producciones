@@ -30,10 +30,12 @@ Versión 1.4 · 3 de diciembre de 2026 · Pantallas: `03`. Flujos técnicos: `06
 
 ### 1.2 Botón de WhatsApp
 
-1. [Usuario] Presiona el botón flotante y completa el mismo formulario corto.
-2. [Sistema] Detecta duplicados (si la empresa ya tiene ejecutivo, deriva a él y avisa al administrador) o asigna por equidad. Lead → **Nuevo**.
-3. [Sistema] Avisa al ejecutivo y abre `wa.me` con su número, texto y código de referencia.
-4. [Ejecutivo] Continúa por WhatsApp y presiona «Contacté por WhatsApp».
+1. [Usuario] Presiona el botón flotante y completa el formulario corto, incluida la consulta.
+2. [Sistema] Valida y detecta duplicados; si la empresa ya pertenece a un ejecutivo, deriva a él y avisa al administrador; si no, asigna por equidad. Crea el lead (origen whatsapp). Lead → **Nuevo**.
+3. [Sistema] Notifica al ejecutivo (panel y correo) con el mensaje del cliente.
+4. [Sistema] Devuelve el enlace `wa.me` del ejecutivo con texto prellenado y código de referencia.
+5. [Usuario] El navegador abre WhatsApp; si se bloquea, usa «Abrir WhatsApp».
+6. [Ejecutivo] Continúa por WhatsApp y presiona «Contacté por WhatsApp».
 
 ### 1.3 Chat
 

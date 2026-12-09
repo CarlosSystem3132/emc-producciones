@@ -2,9 +2,9 @@
 
 `business.hours` comparte forma con `automation.window` (`docs/04` §1.1):
 `{"days": "lun-vie", "from": "08:00", "to": "18:00"}`. `business.timezone` fija la
-zona horaria de la organización. Los umbrales «4 horas laborales» (alerta de
-primer contacto) y «7 días de inactividad» se miden sobre este calendario y no
-sobre horas de reloj.
+zona horaria de la organización. El umbral «4 horas laborales» (alerta de primer
+contacto, `docs/06` AF-02) se mide sobre este calendario y no sobre horas de
+reloj.
 
 Sin calendario configurado (`{}`) no hay restricción: cuenta el tiempo de reloj.
 """
@@ -101,34 +101,6 @@ def timezone_or_utc(name: object) -> ZoneInfo:
 def _day_window(day: date, schedule: Schedule, tz: ZoneInfo) -> tuple[datetime, datetime]:
     start = datetime.combine(day, schedule.start, tzinfo=tz)
     return start, datetime.combine(day, schedule.end, tzinfo=tz)
-
-
-def business_hours_between(
-    start: datetime,
-    end: datetime,
-    *,
-    schedule: Schedule | None,
-    tz: ZoneInfo,
-) -> float:
-    """Horas laborales transcurridas entre dos instantes."""
-    if end <= start:
-        return 0.0
-    if schedule is None or not schedule.restricted:
-        return (end - start).total_seconds() / 3600
-
-    local_start = start.astimezone(tz)
-    local_end = end.astimezone(tz)
-    total = 0.0
-    day = local_start.date()
-    while day <= local_end.date():
-        if not schedule.days or day.isoweekday() in schedule.days:
-            window_start, window_end = _day_window(day, schedule, tz)
-            overlap_start = max(local_start, window_start)
-            overlap_end = min(local_end, window_end)
-            if overlap_end > overlap_start:
-                total += (overlap_end - overlap_start).total_seconds() / 3600
-        day += timedelta(days=1)
-    return total
 
 
 def add_business_hours(

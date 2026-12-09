@@ -70,6 +70,20 @@ async def _invite_companies(db: DbSession, user: User, payload: CompanyInvite) -
     return result
 
 
+async def _create_company_response(
+    db: DbSession, user: User, payload: CompanyCreate, *, origin: str
+) -> dict[str, Any]:
+    """Crea la empresa (admin o ejecutivo) y responde con su ficha y sus duplicados."""
+    company, matches = await create_company(db, user, payload.model_dump(), origin=origin)
+    seguimientos = await repository.compute_seguimientos(db, [company])
+    return {
+        **company_out(company, seguimientos.get(company.id)),
+        "duplicate_candidates": [
+            {"company_id": m[0], "score": str(m[1]), **m[2]} for m in matches
+        ],
+    }
+
+
 # ------------------------------------------------------------- ambas superficies
 
 
@@ -232,16 +246,7 @@ async def admin_create_company(
     db: DbSession,
     user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
-    company, matches = await create_company(
-        db, user, payload.model_dump(), origin="carga_admin"
-    )
-    seguimientos = await repository.compute_seguimientos(db, [company])
-    return {
-        **company_out(company, seguimientos.get(company.id)),
-        "duplicate_candidates": [
-            {"company_id": m[0], "score": str(m[1]), **m[2]} for m in matches
-        ],
-    }
+    return await _create_company_response(db, user, payload, origin="carga_admin")
 
 
 @admin_router.post("/companies/bulk-reassign", dependencies=[Depends(require_roles("admin"))])
@@ -275,13 +280,4 @@ async def admin_bulk_reassign(
 async def exec_create_company(
     payload: CompanyCreate, db: DbSession, user: User = Depends(get_current_user)
 ) -> dict[str, Any]:
-    company, matches = await create_company(
-        db, user, payload.model_dump(), origin="carga_ejecutivo"
-    )
-    seguimientos = await repository.compute_seguimientos(db, [company])
-    return {
-        **company_out(company, seguimientos.get(company.id)),
-        "duplicate_candidates": [
-            {"company_id": m[0], "score": str(m[1]), **m[2]} for m in matches
-        ],
-    }
+    return await _create_company_response(db, user, payload, origin="carga_ejecutivo")

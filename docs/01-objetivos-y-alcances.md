@@ -105,6 +105,10 @@ Facturación electrónica, pasarela de pagos, firma digital, integración contab
 | Cartera | Cada ejecutivo ve solo la suya; administrador ve todo |
 | Plantillas | El administrador las edita y publica; publicada = aprobada y todos los ejecutivos la usan sin aprobación |
 | Descuentos | El ejecutivo aplica hasta el tope configurado; sobre el tope, solo el administrador |
+| Correo | Todo envío sale del correo de EMC (SMTP de Hostinger) por n8n; nunca se abre el correo del ejecutivo |
+| Invitaciones | Texto plano, sin adjuntos; automáticas o manuales según Configuración |
+| Datos legales | NIT y datos legales los registra el administrador |
+| Evento | 21, 22 y 23 de abril de 2027 |
 
 ### Catálogo oficial inicial de la página
 
@@ -127,7 +131,3 @@ Los textos de áreas de 18 m² y 36 m² de la página previa se adaptaron a la r
 confirmada por el dueño: cada paquete es individual y se aplica a un solo stand
 de 9 m². La semilla no reemplaza registros existentes ni cambios hechos desde
 el panel.
-| Correo | Todo envío sale del correo de EMC (SMTP de Hostinger) por n8n; nunca se abre el correo del ejecutivo |
-| Invitaciones | Texto plano, sin adjuntos; automáticas o manuales según Configuración |
-| Datos legales | NIT y datos legales los registra el administrador |
-| Evento | 21, 22 y 23 de abril de 2027 |

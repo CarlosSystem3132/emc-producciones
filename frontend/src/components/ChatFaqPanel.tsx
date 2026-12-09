@@ -11,6 +11,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut, ApiError, fetchAllPages } from '../lib/api';
+import { formatDateTime } from '../lib/format';
 import type {
   ChatConfig,
   ConversationOut,
@@ -424,7 +425,7 @@ export default function ChatFaqPanel() {
                 </label>
                 <span>
                   {provider.has_key ? 'Clave cargada' : 'Sin clave'} · {provider.status ?? '—'}
-                  {provider.paused_until ? ` · pausado hasta ${new Date(provider.paused_until).toLocaleString('es-BO')}` : ''}
+                  {provider.paused_until ? ` · pausado hasta ${formatDateTime(provider.paused_until)}` : ''}
                 </span>
                 <button type="button" disabled={busy} onClick={() => void testProvider(provider)}>
                   Probar conexión
@@ -448,7 +449,7 @@ export default function ChatFaqPanel() {
               type="button"
               onClick={() => void openTranscript(conversation)}
             >
-              <strong>{conversation.created_at ? new Date(conversation.created_at).toLocaleString('es-BO') : `#${conversation.id}`}</strong>
+              <strong>{conversation.created_at ? formatDateTime(conversation.created_at) : `#${conversation.id}`}</strong>
               <span>{INTENT_LABELS[conversation.intent ?? ''] ?? conversation.intent ?? '—'}</span>
               <span>
                 {conversation.status === 'derivada' ? 'Derivada' : conversation.status === 'cerrada' ? 'Cerrada' : 'Abierta'}
@@ -535,7 +536,7 @@ export default function ChatFaqPanel() {
             <span className="section-tag">Conversación #{openConversation.id}</span>
             <h2>
               {openConversation.created_at
-                ? new Date(openConversation.created_at).toLocaleString('es-BO')
+                ? formatDateTime(openConversation.created_at)
                 : 'Transcripción'}
             </h2>
             <div className="chat-transcript">

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiGet, ApiError } from '../lib/api';
+import { downloadBlob, formatMoney, toCsv } from '../lib/format';
 import type { ExecutiveOut, ExecutiveReportData, ReportData, Rubro } from '../lib/types';
 
 /**
@@ -14,17 +15,6 @@ interface ReportsPanelProps {
   rubros?: Rubro[];
   executiveId?: number | null;
   onExecutiveIdChange?: (value: number | null) => void;
-}
-
-function downloadCsv(name: string, rows: (string | number | null | undefined)[][]) {
-  const quote = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`;
-  const csv = rows.map((row) => row.map(quote).join(',')).join('\r\n');
-  const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }));
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = name;
-  anchor.click();
-  URL.revokeObjectURL(url);
 }
 
 export default function ReportsPanel({ mode, executives = [], rubros = [], executiveId = null, onExecutiveIdChange }: ReportsPanelProps) {
@@ -102,7 +92,7 @@ export default function ReportsPanel({ mode, executives = [], rubros = [], execu
       ['Origen de leads'], ['Origen', 'Oportunidades'],
       ...Object.entries(report.origins).map(([origin, count]) => [origin, count]),
     ];
-    downloadCsv('reportes-emc.csv', rows);
+    downloadBlob('reportes-emc.csv', toCsv(rows), 'text/csv');
   };
 
   const exportExecCsv = () => {
@@ -123,7 +113,7 @@ export default function ReportsPanel({ mode, executives = [], rubros = [], execu
       [],
       ['Mi progreso', `Ventas ${execReport.sales.count}`, `Meta ${execReport.sales_goal ?? '—'}`],
     ];
-    downloadCsv('mis-reportes-emc.csv', rows);
+    downloadBlob('mis-reportes-emc.csv', toCsv(rows), 'text/csv');
   };
 
   return <section>
@@ -156,13 +146,13 @@ export default function ReportsPanel({ mode, executives = [], rubros = [], execu
       <h2>Mis ventas</h2>
       <div className="panel-kpis">
         <article><span>Ventas</span><strong>{execReport.sales.count}</strong></article>
-        <article><span>Monto</span><strong>$us {execReport.sales.amount.toLocaleString('es-BO')}</strong></article>
-        <article><span>Anticipos</span><strong>$us {execReport.sales.advance.toLocaleString('es-BO')}</strong></article>
+        <article><span>Monto</span><strong>{formatMoney(execReport.sales.amount)}</strong></article>
+        <article><span>Anticipos</span><strong>{formatMoney(execReport.sales.advance)}</strong></article>
         <article><span>Mi progreso</span><strong>{execReport.sales_goal ? `${execReport.sales.count}/${execReport.sales_goal} ventas` : 'Sin meta'}</strong></article>
       </div>
       <h3>Por paquete</h3>
       <div className="panel-list">
-        {execReport.sales.by_package.map((row) => <article key={row.package}><strong>{row.package}</strong><span>{row.sales} ventas · $us {row.amount.toLocaleString('es-BO')}</span></article>)}
+        {execReport.sales.by_package.map((row) => <article key={row.package}><strong>{row.package}</strong><span>{row.sales} ventas · {formatMoney(row.amount)}</span></article>)}
         {execReport.sales.by_package.length === 0 && <p>Sin ventas en el periodo.</p>}
       </div>
       {Object.keys(execReport.origins).length > 0 && <><h2>Origen de mis leads</h2><div className="panel-list">
@@ -193,22 +183,22 @@ export default function ReportsPanel({ mode, executives = [], rubros = [], execu
       <h2>Ventas</h2>
       <div className="panel-kpis">
         <article><span>Ventas</span><strong>{report.sales.count}</strong></article>
-        <article><span>Monto</span><strong>$us {report.sales.amount.toLocaleString('es-BO')}</strong></article>
-        <article><span>Anticipos</span><strong>$us {report.sales.advance.toLocaleString('es-BO')}</strong></article>
+        <article><span>Monto</span><strong>{formatMoney(report.sales.amount)}</strong></article>
+        <article><span>Anticipos</span><strong>{formatMoney(report.sales.advance)}</strong></article>
       </div>
       <h3>Por paquete</h3>
       <div className="panel-list">
-        {report.sales.by_package.map((row) => <article key={row.package}><strong>{row.package}</strong><span>{row.sales} ventas · $us {row.amount.toLocaleString('es-BO')}</span></article>)}
+        {report.sales.by_package.map((row) => <article key={row.package}><strong>{row.package}</strong><span>{row.sales} ventas · {formatMoney(row.amount)}</span></article>)}
         {report.sales.by_package.length === 0 && <p>Sin ventas en el periodo.</p>}
       </div>
       <h3>Por ejecutivo</h3>
       <div className="panel-list">
-        {report.sales.by_executive.map((row) => <article key={row.user_id}><strong>{row.full_name}</strong><span>{row.sales} ventas · $us {row.amount.toLocaleString('es-BO')}</span></article>)}
+        {report.sales.by_executive.map((row) => <article key={row.user_id}><strong>{row.full_name}</strong><span>{row.sales} ventas · {formatMoney(row.amount)}</span></article>)}
         {report.sales.by_executive.length === 0 && <p>Sin ventas en el periodo.</p>}
       </div>
       <h3>Por rubro</h3>
       <div className="panel-list">
-        {report.sales.by_rubro.map((row) => <article key={row.rubro_id ?? 'sin-rubro'}><strong>{row.name}</strong><span>{row.sales} ventas · $us {row.amount.toLocaleString('es-BO')}</span></article>)}
+        {report.sales.by_rubro.map((row) => <article key={row.rubro_id ?? 'sin-rubro'}><strong>{row.name}</strong><span>{row.sales} ventas · {formatMoney(row.amount)}</span></article>)}
         {report.sales.by_rubro.length === 0 && <p>Sin ventas en el periodo.</p>}
       </div>
 
@@ -222,7 +212,7 @@ export default function ReportsPanel({ mode, executives = [], rubros = [], execu
       <div className="panel-list">
         {report.executives.map((row) => <article key={row.user_id}>
           <strong>{row.full_name}</strong>
-          <span>{row.opportunities} oportunidades · {row.open_leads} abiertas · primer contacto {row.first_contact_hours === null ? '—' : `${row.first_contact_hours} h`} · {row.sales} ventas · $us {row.sales_amount.toLocaleString('es-BO')} · meta {row.sales_goal ?? '—'}</span>
+          <span>{row.opportunities} oportunidades · {row.open_leads} abiertas · primer contacto {row.first_contact_hours === null ? '—' : `${row.first_contact_hours} h`} · {row.sales} ventas · {formatMoney(row.sales_amount)} · meta {row.sales_goal ?? '—'}</span>
         </article>)}
         {report.executives.length === 0 && <p>Sin ejecutivos con actividad en el periodo.</p>}
       </div>

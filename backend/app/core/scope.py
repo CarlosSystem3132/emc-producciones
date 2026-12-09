@@ -23,6 +23,18 @@ def is_admin(user: User) -> bool:
     return user.role == "admin"
 
 
+def _owned_company_ids(user: User) -> Select[Any]:
+    """Subconsulta única de las empresas de la cartera del ejecutivo."""
+    return select(Company.id).where(Company.owner_executive_id == user.id)
+
+
+def _owned_lead_ids(user: User) -> Select[Any]:
+    """Subconsulta única de leads propios o de empresas de la cartera."""
+    return select(Lead.id).where(
+        or_(Lead.executive_id == user.id, Lead.company_id.in_(_owned_company_ids(user)))
+    )
+
+
 def companies(user: User, stmt: Select[Any]) -> Select[Any]:
     if is_admin(user):
         return stmt
@@ -33,33 +45,28 @@ def leads(user: User, stmt: Select[Any]) -> Select[Any]:
     """El ejecutivo solo ve leads propios o de empresas de su cartera (`docs/04` §5)."""
     if is_admin(user):
         return stmt
-    owned_companies = select(Company.id).where(Company.owner_executive_id == user.id)
-    return stmt.where(or_(Lead.executive_id == user.id, Lead.company_id.in_(owned_companies)))
+    return stmt.where(
+        or_(Lead.executive_id == user.id, Lead.company_id.in_(_owned_company_ids(user)))
+    )
 
 
 def reservations(user: User, stmt: Select[Any]) -> Select[Any]:
     if is_admin(user):
         return stmt
-    owned_companies = select(Company.id).where(Company.owner_executive_id == user.id)
-    owned_leads = select(Lead.id).where(
-        or_(Lead.executive_id == user.id, Lead.company_id.in_(owned_companies))
-    )
-    return stmt.where(Reservation.lead_id.in_(owned_leads))
+    return stmt.where(Reservation.lead_id.in_(_owned_lead_ids(user)))
 
 
 def activities(user: User, stmt: Select[Any]) -> Select[Any]:
     if is_admin(user):
         return stmt
-    owned_companies = select(Company.id).where(Company.owner_executive_id == user.id)
-    return stmt.where(Activity.company_id.in_(owned_companies))
+    return stmt.where(Activity.company_id.in_(_owned_company_ids(user)))
 
 
 def documents(user: User, stmt: Select[Any]) -> Select[Any]:
     """El ejecutivo solo ve documentos de empresas de su cartera (`docs/04` §5)."""
     if is_admin(user):
         return stmt
-    owned_companies = select(Company.id).where(Company.owner_executive_id == user.id)
-    return stmt.where(Document.company_id.in_(owned_companies))
+    return stmt.where(Document.company_id.in_(_owned_company_ids(user)))
 
 
 async def get_company(db: AsyncSession, user: User, company_id: int) -> Company | None:

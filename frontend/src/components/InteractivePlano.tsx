@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { STAND_COORDS } from '../lib/planoGeometry';
 import ExpoArena from './ExpoArena';
 import { apiGet } from '../lib/api';
+import { formatMoney, formatNumber } from '../lib/format';
 import type { PublicEvent, PublicPackage, PublicStand } from '../lib/types';
 import { addStand, dropIfUnavailable, getMaxSelection, getSelection, openRequestForm, packagesForStand, removeStand, selectionTotalsByCurrency, setMaxSelection, setPurchaseOption, STANDS_REFRESH_EVENT, subscribeSelection, type StandsRefreshDetail } from '../lib/publicState';
 
@@ -153,7 +154,7 @@ export default function InteractivePlano() {
 
     const rect = containerRef.current.getBoundingClientRect();
     const statusText = publicStatusLabel(stand.status);
-    const priceText = Number(stand.price).toLocaleString('es-BO');
+    const priceText = formatNumber(stand.price);
 
     setTooltip({
       show: true,
@@ -321,7 +322,7 @@ export default function InteractivePlano() {
                     <li key={item.stand.id}>
                       <span className="tray-stand">STAND {item.stand.code}</span>
                       <span className="tray-option">{item.packageName}</span>
-                      <span className="tray-price">{item.currency} {item.price.toLocaleString('es-BO')}</span>
+                      <span className="tray-price">{formatMoney(item.price, item.currency)}</span>
                       <button
                         type="button"
                         className="btn btn-link"
@@ -336,7 +337,7 @@ export default function InteractivePlano() {
                 {Object.entries(selectionTotalsByCurrency()).map(([currency, total]) => (
                   <p className="tray-total" key={currency}>
                     <span>Total referencial</span>
-                    <span>{currency} {total.toLocaleString('es-BO')}</span>
+                    <span>{formatMoney(total, currency)}</span>
                   </p>
                 ))}
                 <p className="tray-note">El paquete incluye el stand y reemplaza su precio; nunca se suman.</p>
@@ -378,12 +379,12 @@ export default function InteractivePlano() {
 
           <div className="stand-info-row">
             <span className="k">Tarifa oficial</span>
-            <span className="v">{detailStand.currency} {(Number(detailStand.price) / detailStand.size).toLocaleString('es-BO')} / m²</span>
+            <span className="v">{formatMoney(Number(detailStand.price) / detailStand.size, detailStand.currency)} / m²</span>
           </div>
 
           <div className="stand-price">
             <span className="lbl">Inversión estimada:</span>
-            <span className="amt">{detailStand.currency} {estimatedPrice.toLocaleString('es-BO')}</span>
+            <span className="amt">{formatMoney(estimatedPrice, detailStand.currency)}</span>
             <span className="cur">Precio publicado por EMC</span>
           </div>
 
@@ -397,7 +398,7 @@ export default function InteractivePlano() {
               }
             }}>
               <option value="">Stand con paquete básico</option>
-              {currentPackages.map((pack) => <option key={pack.id} value={pack.id}>{pack.name} · {pack.currency} {Number(pack.price).toLocaleString('es-BO')}</option>)}
+              {currentPackages.map((pack) => <option key={pack.id} value={pack.id}>{pack.name} · {formatMoney(pack.price, pack.currency)}</option>)}
             </select>
           </label>
 
