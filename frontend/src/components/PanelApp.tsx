@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { SubmitEvent } from 'react';
 import { apiGet, apiPatch, apiPost, apiPut, apiUpload, ApiError, fetchAllPages, restoreSession, setAccessToken } from '../lib/api';
-import type { AuditEntry, Company, CompanyCreateResult, Contact, DashboardData, ExecutiveHome, ExecutiveOut, FileUploadOut, InviteResult, Lead, OutboundMessageOut, Package, Reservation, Rubro, Stand, StandEvent, TokenResponse, UserOut, Zone } from '../lib/types';
-import { downloadBlob, formatDate, formatDateTime, formatMoney, toCsv, SEGUIMIENTO_LABELS, SEGUIMIENTO_ORDER, STAND_STATUS_LABELS } from '../lib/format';
+import type { AuditEntry, Company, CompanyCreateResult, Contact, DashboardData, ExecutiveHome, ExecutiveOut, FileUploadOut, InviteResult, Lead, LeadItem, OutboundMessageOut, Package, Reservation, Rubro, Stand, StandEvent, TokenResponse, UserOut, Zone } from '../lib/types';
+import { downloadBlob, formatDate, formatDateTime, formatMoney, toCsv, SEGUIMIENTO_LABELS, SEGUIMIENTO_ORDER, STAND_STATUS_LABELS, standDisplayStatus, holdRemainingText, standStatusClass, OUTBOUND_KIND_LABELS, OUTBOUND_STATUS_LABELS } from '../lib/format';
 import DocumentsPanel from './DocumentsPanel';
 import DuplicatesPanel from './DuplicatesPanel';
 import ChatFaqPanel from './ChatFaqPanel';
@@ -520,31 +520,7 @@ export default function PanelApp() {
     }
   }
 
-  async function reserveStand(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!user || !selected || !('stage' in selected) || !('code' in selected)) return;
-    const lead = selected as Lead;
-    const form = new FormData(event.currentTarget);
-    setBusy(true);
-    setError('');
-    try {
-      const standId = Number(form.get('stand_id'));
-      const packageId = String(form.get('package_id') ?? '');
-      const created = await apiPost<Reservation>(`/v1/exec/stands/${standId}/reserve`, {
-        lead_id: lead.id,
-        package_id: packageId ? Number(packageId) : null,
-      }, { auth: true });
-      setReservations((rows) => [created, ...rows]);
-      await loadPanel(user);
-      setSelected(created);
-    } catch (reason) {
-      setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo reservar el stand.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function updateReservation(event: SubmitEvent<HTMLFormElement>, action: 'sell' | 'release' | 'cancel') {
+    async function updateReservation(event: SubmitEvent<HTMLFormElement>, action: 'sell' | 'release' | 'cancel') {
     event.preventDefault();
     if (!user || !selected || !('stand_id' in selected) || !('status' in selected)) return;
     const reservation = selected as Reservation;
@@ -781,6 +757,52 @@ export default function PanelApp() {
       setNotice('Stand reservado para el cliente.');
     } catch (reason) {
       setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo reservar el stand.');
+    } finally { setBusy(false); }
+  }
+
+  /** Cambia el stand de una línea de la oportunidad por otro disponible.
+   *  El nuevo pasa a Reservado y el anterior a Disponible. */
+  async function changeLeadItemStand(event: SubmitEvent<HTMLFormElement>, leadId: number, itemId: number) {
+    event.preventDefault();
+    if (!user) return;
+    const form = new FormData(event.currentTarget);
+    const toStandId = Number(form.get('to_stand_id'));
+    if (!toStandId) { setError('Elige el stand nuevo.'); return; }
+    setBusy(true); setError('');
+    try {
+      const prefix = user.role === 'admin' ? '/v1/admin' : '/v1/exec';
+      const updated = await apiPost<Lead>(`${prefix}/leads/${leadId}/change-stand`, {
+        item_id: itemId,
+        to_stand_id: toStandId,
+        package_id: Number(form.get('package_id')) || null,
+      }, { auth: true });
+      setLeads((rows) => rows.map((row) => row.id === updated.id ? updated : row));
+      await loadPanel(user);
+      setNotice('Stand cambiado. El nuevo quedó reservado y el anterior disponible.');
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo cambiar el stand.');
+    } finally { setBusy(false); }
+  }
+
+  /** Agrega un stand disponible a la oportunidad (queda Reservado). */
+  async function addLeadItemStand(event: SubmitEvent<HTMLFormElement>, leadId: number) {
+    event.preventDefault();
+    if (!user) return;
+    const form = new FormData(event.currentTarget);
+    const standId = Number(form.get('stand_id'));
+    if (!standId) { setError('Elige el stand a agregar.'); return; }
+    setBusy(true); setError('');
+    try {
+      const prefix = user.role === 'admin' ? '/v1/admin' : '/v1/exec';
+      const updated = await apiPost<Lead>(`${prefix}/leads/${leadId}/add-stand`, {
+        stand_id: standId,
+        package_id: Number(form.get('package_id')) || null,
+      }, { auth: true });
+      setLeads((rows) => rows.map((row) => row.id === updated.id ? updated : row));
+      await loadPanel(user);
+      setNotice('Stand agregado a la reserva.');
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo agregar el stand.');
     } finally { setBusy(false); }
   }
 
@@ -1045,6 +1067,55 @@ export default function PanelApp() {
   );
 
   const available = stands.filter((stand) => stand.public_status === 'disponible').length;
+
+  /** Estands (líneas) de una oportunidad, en lenguaje claro, con acciones de
+   *  cambiar / agregar stand cuando la oportunidad sigue en negociación. */
+  const renderLeadStands = (lead: Lead, showActions: boolean) => {
+    const items = lead.items ?? [];
+    const editable = (item: LeadItem) =>
+      showActions && !['vendido', 'descartado'].includes(lead.stage) && item.stand_status !== 'vendido';
+    return (
+      <div className="panel-list">
+        {items.map((item) => (
+          <article key={item.id}>
+            <strong>Stand {item.stand_code ?? `#${item.stand_id}`}</strong>
+            <span>{item.stand_location ?? 'Ubicación no definida'}{item.package_name ? ` · ${item.package_name}` : ' · Beneficios básicos'}</span>
+            <small>
+              <span className={standStatusClass(item.stand_status)}>{standDisplayStatus(item.stand_status, item.stand_hold_expires_at)}</span>
+              {item.final_price ? ` · ${stands.find((s) => s.id === item.stand_id)?.currency ?? '$us'} ${item.final_price}` : ''}
+            </small>
+            {editable(item) && (
+              <form className="panel-line-row" onSubmit={(event) => void changeLeadItemStand(event, lead.id, item.id)}>
+                <label>Cambiar a
+                  <select name="to_stand_id" defaultValue="">
+                    <option value="">Elegir stand disponible</option>
+                    {stands.filter((s) => s.enabled && s.status === 'disponible' && s.id !== item.stand_id).map((s) => <option key={s.id} value={s.id}>{s.code} · {s.location_label ?? s.type}</option>)}
+                  </select>
+                </label>
+                <button className="btn btn-secondary" disabled={busy}>Cambiar stand</button>
+              </form>
+            )}
+          </article>
+        ))}
+        {items.length === 0 && <p>Esta oportunidad todavía no tiene stands.</p>}
+        {showActions && !['vendido', 'descartado'].includes(lead.stage) && (
+          <form className="panel-line-row" onSubmit={(event) => void addLeadItemStand(event, lead.id)}>
+            <h4>Agregar otro stand a la reserva</h4>
+            <label>Stand disponible
+              <select name="stand_id" defaultValue="">
+                <option value="">Elegir stand</option>
+                {stands.filter((s) => s.enabled && s.status === 'disponible' && !items.some((it) => it.stand_id === s.id)).map((s) => <option key={s.id} value={s.id}>{s.code} · {s.location_label ?? s.type}</option>)}
+              </select>
+            </label>
+            <label>Paquete
+              <select name="package_id" defaultValue=""><option value="">Beneficios básicos</option>{packages.filter((p) => p.active).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+            </label>
+            <button className="btn btn-primary" disabled={busy}>Agregar stand</button>
+          </form>
+        )}
+      </div>
+    );
+  };
   const held = stands.filter((stand) => stand.status === 'bloqueado_temporal').length;
   const sold = stands.filter((stand) => stand.status === 'vendido').length;
   const activeLeads = leads.filter((lead) => !['vendido', 'descartado'].includes(lead.stage));
@@ -1589,12 +1660,9 @@ export default function PanelApp() {
               <label>Próxima acción<input name="next_action_at" type="datetime-local" /></label>
               <button className="btn btn-secondary" disabled={busy}>Guardar actividad</button>
             </form>
-            <form className="panel-edit-form" onSubmit={reserveStand}>
-              <h3>Reservar stand disponible</h3>
-              <label>Stand<select name="stand_id" required defaultValue="">{stands.filter((stand) => stand.enabled && stand.status === 'disponible').map((stand) => <option key={stand.id} value={stand.id}>{stand.code} · {stand.location_label ?? stand.type}</option>)}</select></label>
-              <label>Paquete<select name="package_id"><option value="">Beneficios básicos</option>{packages.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.currency} {item.price}</option>)}</select></label>
-              <button className="btn btn-primary" disabled={busy || stands.every((stand) => !stand.enabled || stand.status !== 'disponible')}>Reservar para esta oportunidad</button>
-            </form>
+            <h3>Stands seleccionados</h3>
+            <p className="panel-hint">Stands que esta oportunidad tiene asignados y su estado. Puedes cambiarlos o agregar más mientras esté en negociación.</p>
+            {renderLeadStands(selected as Lead, true)}
           </> : 'profile' in selected ? <>
             <span className="section-tag">Ejecutivo</span><h2>{(selected as ExecutiveOut).full_name}</h2>
             <p>{(selected as ExecutiveOut).email} · {(selected as ExecutiveOut).load ?? 0} oportunidades abiertas · Estado: {(selected as ExecutiveOut).status}</p>
@@ -1650,6 +1718,22 @@ export default function PanelApp() {
                 ))}
               </div>
               {companyTab === 'resumen' && <>
+                <div className="panel-edit-form">
+                  <h3>Reserva actual</h3>
+                  <p className="panel-hint">Stands seleccionados y estado. El detalle y las acciones están en la pestaña «Stands».</p>
+                  {companyLeads.map((lead) => (
+                    <div key={lead.id}>
+                      {lead.items && lead.items.length > 0 ? lead.items.map((item) => (
+                        <p key={item.id}>
+                          <strong>Stand {item.stand_code ?? `#${item.stand_id}`}</strong>{' '}
+                          <span className={standStatusClass(item.stand_status)}>{standDisplayStatus(item.stand_status, item.stand_hold_expires_at)}</span>
+                          {item.package_name ? ` · ${item.package_name}` : ''}
+                        </p>
+                      )) : <p>Sin stands en la oportunidad {lead.code}.</p>}
+                    </div>
+                  ))}
+                  {companyLeads.length === 0 && <p>Sin oportunidades todavía.</p>}
+                </div>
                 <div className="panel-steps-actions">
                   <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => inviteCompanies([company.id])}>Invitar</button>
                   <button type="button" className="btn btn-primary" onClick={() => { setWizardCompany(company.id); setTab('documentos'); setSelected(null); }}>Generar documento</button>
@@ -1705,30 +1789,16 @@ export default function PanelApp() {
                 </div>
               </>}
               {companyTab === 'stands' && <>
-                <h3>Stands y reservas</h3>
-                <div className="panel-list">
-                  {companyReservations.map((row) => (
-                    <button key={row.id} onClick={() => setSelected(row)}>
-                      <strong>{stands.find((stand) => stand.id === row.stand_id)?.code ?? `Stand #${row.stand_id}`}</strong>
-                      <span>{row.status === 'vendido' ? 'Vendido' : row.status === 'cancelado' ? 'Cancelado' : 'Reservado'}</span>
-                      <small>{row.currency ?? '$us'} {row.total_amount ?? '—'}</small>
-                    </button>
-                  ))}
-                  {companyReservations.length === 0 && <p>Sin stands reservados.</p>}
-                </div>
-                {companyLeads.length > 0 && (
-                  <form className="panel-edit-form" onSubmit={(event) => {
-                    event.preventDefault();
-                    const standId = Number(new FormData(event.currentTarget).get('stand_id'));
-                    if (standId) void reserveForClient(event, standId);
-                  }}>
-                    <h3>Reservar stand para esta empresa</h3>
-                    <label>Oportunidad<select name="lead_id" required defaultValue="">{companyLeads.filter((lead) => !['vendido', 'descartado'].includes(lead.stage)).map((lead) => <option key={lead.id} value={lead.id}>{lead.code}</option>)}</select></label>
-                    <label>Stand disponible<select name="stand_id" required defaultValue="">{stands.filter((stand) => stand.enabled && stand.status === 'disponible').map((stand) => <option key={stand.id} value={stand.id}>{stand.code} · {stand.location_label ?? stand.type}</option>)}</select></label>
-                    <label>Paquete<select name="package_id"><option value="">Beneficios básicos</option>{packages.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.currency} {item.price}</option>)}</select></label>
-                    <button className="btn btn-primary" disabled={busy}>Reservar para un cliente</button>
-                  </form>
-                )}
+                <h3>Stands de la reserva</h3>
+                <p className="panel-hint">Estos son los stands que esta empresa seleccionó y su estado actual. Mientras la oportunidad esté en negociación puedes cambiar un stand por otro disponible o agregar uno nuevo.</p>
+                {companyLeads.map((lead) => (
+                  <section key={lead.id}>
+                    <h4>Oportunidad {lead.code} · {SEGUIMIENTO_LABELS[lead.stage] ?? lead.stage}</h4>
+                    {renderLeadStands(lead, true)}
+                  </section>
+                ))}
+                {companyLeads.length === 0 && <p>Sin oportunidades todavía.</p>}
+                {companyReservations.length > 0 && <p className="panel-hint">Reservas registradas: {companyReservations.length}.</p>}
               </>}
               {companyTab === 'documentos' && <>
                 <p>Genera una constancia, propuesta, contrato o invitación con el asistente de cuatro pasos.</p>
@@ -1737,12 +1807,13 @@ export default function PanelApp() {
                 </div>
               </>}
               {companyTab === 'envios' && <>
-                <h3>Invitaciones y correos</h3>
+                <h3>Correos enviados a esta empresa</h3>
+                <p className="panel-hint">Historial de los mensajes que se le han enviado (invitación, constancia, seguimiento, etc.).</p>
                 <div className="panel-list">
                   {companyOutbound.map((item) => (
                     <article key={item.id}>
-                      <strong>{item.kind}</strong>
-                      <span>{item.status}</span>
+                      <strong>{OUTBOUND_KIND_LABELS[item.kind] ?? item.kind}</strong>
+                      <span>{OUTBOUND_STATUS_LABELS[item.status] ?? item.status}</span>
                       <small>{item.to_address} · {item.subject}{item.sent_at ? ` · ${formatDateTime(item.sent_at)}` : ''}</small>
                     </article>
                   ))}

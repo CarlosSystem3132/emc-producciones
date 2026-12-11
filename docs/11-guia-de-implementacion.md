@@ -33,7 +33,7 @@ design/           HTML de diseño original y prueba de render
 tools/            Auditorías estáticas (imports, duplicados, rutas)
 docs/             Documentación (01–11)
 docs/informes/    Auditorías y reportes de validación (fechados)
-.env.example      Variables del backend: Compose y API fuera de Docker (claves IA vacías)
+.env.example      Variables del backend: Compose y API fuera de Docker (referencia completa)
 frontend/.env.example  Solo variables `PUBLIC_*` del build de Astro (nunca secretos)
 docker-compose.yml  Entorno local: db, test-db, api, n8n, mailpit
 render.yaml       Despliegue de la API en Render
@@ -49,22 +49,20 @@ Para Docker Compose, copiar el ejemplo de la raíz antes de levantar la API:
 Copy-Item .env.example .env
 ```
 
-Las claves de IA se agregan en ese `.env` de la raíz, en `GEMINI_API_KEY`,
-`GROQ_API_KEY` o `OPENROUTER_API_KEY`. Compose las inyecta únicamente al
-contenedor de FastAPI. No deben agregarse a `frontend/.env` ni llevar prefijo
-`PUBLIC_`. Para ejecutar la API fuera de Docker ver §4 (variables mínimas por
-`export`); el `.env.example` de la raíz es la única referencia completa del
-backend y los hostnames de los servicios cambian (`db` → `127.0.0.1`). Después de cambiar el `.env`, recrear la API para que
-lea las claves:
+Las variables se definen en ese `.env` de la raíz; ninguna se agrega a
+`frontend/.env` ni lleva prefijo `PUBLIC_`. Para ejecutar la API fuera de Docker
+ver §4 (variables mínimas por `export`); el `.env.example` de la raíz es la única
+referencia completa del backend y los hostnames de los servicios cambian
+(`db` → `127.0.0.1`). Después de cambiar el `.env`, recrear la API para que
+lea los valores:
 
 ```powershell
 docker compose up -d --force-recreate api
 ```
 
-Después, en el panel de administrador abre **Chat y FAQ → Proveedores de IA**:
-activa el proveedor que tenga clave, define su modelo y usa **Probar conexión**.
-El panel solo muestra «Clave cargada» o «Sin clave»; nunca almacena ni expone el
-secreto.
+El chat público es **solo preguntas frecuentes (sin IA)**: se gestionan en
+**Chat y FAQ → Preguntas frecuentes** y, sin coincidencia, el chat ofrece
+«Déjanos tus datos» y deriva al WhatsApp del ejecutivo.
 
 ```bash
 # Desde la raíz del repositorio
@@ -80,7 +78,7 @@ Servicios y puertos:
 | Salud | `http://localhost:8000/health`, `/ready`, `/health/automation` | `health` no toca la base; `ready` sí |
 | PostgreSQL | `localhost:5432` | usuario/contraseña/base: `emc` / `emc` / `emc_local` |
 | Mailpit (correo de desarrollo) | `http://localhost:8025` | SMTP en `localhost:1025` |
-| n8n | `http://localhost:5678` | Automatizaciones |
+| n8n | `http://localhost:5678` | Envío de correo (`dispatch_outbound`) |
 
 La imagen de la API (`backend/Dockerfile`) ejecuta `alembic upgrade head` antes de
 arrancar Uvicorn: **no hace falta correr las migraciones a mano** en el camino
@@ -121,9 +119,8 @@ Cuentas creadas:
 | `Camachoarauzyemily@gmail.com` | ejecutivo |
 
 También crea el catálogo oficial (52 stands, zonas, paquetes y rubros), datos de
-configuración del evento, preguntas frecuentes, proveedores de IA con modelos
-vigentes comprobados, prompt del chat, plantillas EXPOINCO en borrador y un
-remitente ficticio `emc@local.test` que solo entrega a Mailpit. No crea empresas.
+configuración del evento, preguntas frecuentes, plantillas EXPOINCO en borrador
+y un remitente ficticio `emc@local.test` que solo entrega a Mailpit. No crea empresas.
 Opción `--catalog-only`: crea catálogo y configuración base sin usuarios.
 
 > La semilla se niega a ejecutarse sin `EMC_ALLOW_LOCAL_SEED=1`: es una barrera
@@ -156,8 +153,9 @@ PUBLIC_PRIVACY_URL=
 1. Abrir `http://localhost:5678` y crear la cuenta propietaria.
 2. Crear una credencial **SMTP** apuntando al host `mailpit`, puerto `1025`, sin
    TLS ni autenticación.
-3. Importar los workflows de `n8n/workflows/` (`dispatch_outbound`, `tick`,
-   `error_notify`) y asociarles esa credencial.
+3. Importar los workflows de `n8n/workflows/` (`dispatch_outbound` y
+   `error_notify`) y asociarles esa credencial. Las tareas `tick` y `daily` no
+   están en n8n: las ejecuta el scheduler del backend.
 4. Activarlos. El correo sale de la API → `outbound_messages` → n8n → Mailpit.
 
 La API llama a n8n en `N8N_WEBHOOK_BASE_URL` (en Compose: `http://n8n:5678/`) con
@@ -304,7 +302,6 @@ prompts (`AGENTS.md` regla 10).
 | `TEMPLATES_DIR` | `templates/layouts/expoinco` | Layouts PDF (en el contenedor: `/srv/templates/layouts/expoinco`) |
 | `N8N_WEBHOOK_BASE_URL` | (vacía) | Base de los webhooks a n8n (sin barra final) |
 | `N8N_WEBHOOK_SECRET` | (vacía) | Cabecera `X-Webhook-Secret` hacia n8n |
-| `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` | (vacías) | Proveedores de IA del chat (una por proveedor) |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_KEY`, `S3_SECRET`, `SENTRY_DSN` | — | Reservadas para R2/Sentry; no están conectadas en el código local actual |
 | `LOCAL_SEED_PASSWORD`, `LOCAL_ADMIN_PASSWORD` | (vacías) | Solo semilla local (§3.2) |
 
@@ -354,7 +351,7 @@ Checklist antes de producción: `docs/08` §9.
 | La suite falla al crear extensiones | El rol de la base de pruebas no puede `CREATE EXTENSION` |
 | Las pruebas borran datos | Se está usando la base de desarrollo: usar `emc_test` (puerto `55432`) |
 | El seed local se niega a ejecutar | Falta `EMC_ALLOW_LOCAL_SEED=1` |
-| El chat responde «no puedo responder» con IA habilitada | Sin clave de proveedor o sin modelo configurado en el panel «Chat y FAQ» → «Asistente IA» |
+| El chat responde «no puedo responder» | No hay coincidencia en las preguntas frecuentes: revisar «Chat y FAQ» → «Preguntas frecuentes» |
 
 ## 10. Comandos frecuentes (chuleta)
 

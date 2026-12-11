@@ -286,17 +286,23 @@ export interface Lead {
   last_activity_at: string | null;
   next_action_at: string | null;
   discard_reason: string | null;
+  items: LeadItem[];
 }
 
 export interface LeadItem {
   id: number;
-  lead_id: number;
+  lead_id?: number;
   stand_id: number | null;
+  stand_code?: string | null;
+  stand_location?: string | null;
+  stand_status?: StandStatus | null;
+  stand_hold_expires_at?: string | null;
   package_id: number | null;
+  package_name?: string | null;
   list_price: string | null;
   final_price: string | null;
   discount_pct: string | null;
-  price_snapshot: Record<string, unknown> | null;
+  price_snapshot?: Record<string, unknown> | null;
 }
 
 export interface Activity {

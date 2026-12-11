@@ -4,7 +4,7 @@
 
 Versión 1.4 · 3 de diciembre de 2026 · Pantallas: `03`. Flujos técnicos: `06`.
 
-**[Usuario]** persona · **[Sistema]** API o n8n · **[IA]** chat · **Estado →** resultado.
+**[Usuario]** persona · **[Sistema]** API, scheduler del backend o n8n · **[Chat]** preguntas frecuentes · **Estado →** resultado.
 
 ---
 
@@ -40,14 +40,14 @@ Versión 1.4 · 3 de diciembre de 2026 · Pantallas: `03`. Flujos técnicos: `06
 ### 1.3 Chat
 
 1. [Usuario] Pregunta.
-2. [Sistema] Responde desde preguntas frecuentes; si no hay coincidencia, [IA] responde con la información aprobada.
-3. [Sistema] Sin IA disponible: respuesta fija y «Dejar mis datos».
+2. [Sistema] Responde solo desde preguntas frecuentes (sin IA); si no hay coincidencia, responde con el mensaje fijo «En este momento no puedo responder, déjanos tus datos y un ejecutivo te contactará».
+3. [Sistema] Ofrece «Déjanos tus datos» (abre el formulario corto) y «Hablar con un ejecutivo» (WhatsApp).
 4. [Usuario] Si hay interés, se abre el formulario corto; el envío sigue 1.1 o 1.2 y vincula el chat al lead. Si pide una persona, se redirige al WhatsApp de su ejecutivo.
 
 ### 1.4 Bloqueo expirado
 
 1. [Sistema] El stand supera `hold_expires_at` y se muestra Disponible de inmediato.
-2. [Sistema] En la siguiente ejecución de `tick` se persiste Disponible, se escribe el evento, se encola el correo N1 y se avisa al ejecutivo.
+2. [Sistema] El scheduler del backend ejecuta `tick`, persiste Disponible, escribe el evento, encola el correo N1 y avisa al ejecutivo.
 3. [Ejecutivo] Decide si recontacta; el lead sigue abierto.
 
 ---
@@ -63,7 +63,7 @@ Versión 1.4 · 3 de diciembre de 2026 · Pantallas: `03`. Flujos técnicos: `06
 
 ### 2.2 Cartera e invitaciones
 
-1. Agrega empresas o importa un CSV (plantilla, vista previa de válidas/duplicadas/con error y confirmar). La interfaz local no procesa `.xlsx` ni permite mapear encabezados.
+1. Agrega empresas o importa un CSV (plantilla, vista previa de válidas/duplicadas/con error y confirmar).
 2. [Sistema] Normaliza, detecta duplicados (los dudosos van al administrador) y marca «sin contacto» las que no tienen ningún dato.
 3. Invitación según `invitations.mode`:
    - **Automático:** [Sistema] invita por correo (texto plano) a las empresas con correo, sin seguimiento tras las horas de espera.
@@ -75,9 +75,13 @@ Versión 1.4 · 3 de diciembre de 2026 · Pantallas: `03`. Flujos técnicos: `06
 1. Abre la empresa → Seguimiento. Contacta y registra actividad. Etapa → **Contactado**; luego **Interesado**.
 2. «Generar documento» (3.7.1): elige la plantilla publicada, edita contenido, ajusta precio y descuento (hasta el tope).
 3. «Descargar PDF» o «Enviar por correo» (automático desde el correo de EMC, si la empresa tiene correo). No requiere aprobación. Etapa → **Propuesta enviada** (si es propuesta); luego **Negociación**.
-4. Si el cliente confirma: «Reservar stand» → stand **Reservado**, etapa **Reservado**.
-5. Genera el contrato con una plantilla publicada y lo envía.
-6. Cuando el cliente paga: «Registrar venta» (stands, paquete, monto, anticipo, comprobante, contrato). Stand → **Vendido**; etapa **Vendido**.
+4. **Durante la negociación** el panel muestra los stands que la empresa seleccionó desde la web (o los añadidos después), con su estado. El ejecutivo puede:
+   - **Cambiar un stand** por otro **disponible**: el nuevo queda **Reservado** y el anterior **Disponible**. El paquete se conserva (no afecta el cambio de estados).
+   - **Agregar un stand** disponible a la reserva: queda **Reservado**.
+   - Un stand **vendido** no se puede cambiar; un stand bloqueado por otro cliente (30 min), reservado o vendido no se puede seleccionar.
+5. Si el cliente confirma: «Reservar stand» → stand **Reservado**, etapa **Reservado**.
+6. Genera el contrato con una plantilla publicada y lo envía.
+7. Cuando el cliente paga: «Registrar venta» (stands, paquete, monto, anticipo, comprobante, contrato). Stand → **Vendido**; etapa **Vendido**.
 
 ### 2.4 Reserva directa
 
@@ -106,12 +110,12 @@ Nuevo lead asignado (al instante) · lead sin primer contacto (4 h laborales) ·
 3. Plano e inventario: revisar los 52 stands (precio, `map_ref`); registrar vendidos con venta directa. Paquetes: Oro, Platino, Diamante.
 4. Rubros; 4 ejecutivos con su WhatsApp.
 5. Plantillas: ajustar tema, cargar cláusulas del contrato y **publicar** las plantillas (constancia, propuesta, contrato, invitación comercial, invitación por correo y N1).
-6. Preguntas frecuentes y configuración del asistente IA.
+6. Preguntas frecuentes del chat (sin IA).
 7. Importar la base de 5 empresas, resolver duplicados y asignar.
 
 ### 3.2 Semana típica
 
-Revisar Inicio y alertas · filtrar Empresas por seguimiento y reasignar si hace falta · resolver duplicados · revisar Envíos (cola, cuentas, exclusión) · revisar reportes · atender solicitudes de descuento sobre el tope generando el documento.
+Revisar Inicio y alertas · filtrar Empresas por seguimiento y reasignar si hace falta · resolver duplicados · revisar Envíos (cola, cuentas, exclusión) · revisar reportes · atender solicitudes de descuento sobre el tope generando el documento · cambiar o agregar stands de una oportunidad en negociación (mismas acciones que el ejecutivo, `04` §6.3).
 
 ### 3.3 Publicar una plantilla
 
@@ -169,7 +173,7 @@ flowchart TD
     A[Cliente en el sitio] --> B{¿Cómo contacta?}
     B -->|Plano + formulario| C[POST /requests con stands]
     B -->|Botón WhatsApp| D[POST /requests sin stands]
-    B -->|Chat| E[FAQ / IA]
+    B -->|Chat| E[FAQ + dejar datos]
     E -->|Interés| D
     C --> F[Empresa, contacto, lead]
     D --> F

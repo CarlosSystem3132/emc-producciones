@@ -64,12 +64,11 @@ Versión del documento: 2 · 4 de diciembre de 2026 · Fuentes verificadas: `reg
 | python-multipart | 0.0.34 | Formularios de FastAPI. No estaba documentado en la v1 |
 | email-validator | 2.4.0 | `EmailStr` de Pydantic. No estaba documentado en la v1 |
 
-## 4. Automatización, IA y documentos
+## 4. Automatización y documentos
 
 | Componente | Versión fijada | Package pip / imagen |
 |---|---|---|
-| n8n (Community) | 3.4.3 | Imagen Docker `n8nio/n8n:3.4.3` (verificada en Docker Hub). Disponible 3.5.3; no subir sin avisar al dueño |
-| LiteLLM | 1.112.1 | `litellm` (router Gemini, Groq, OpenRouter) |
+| n8n (Community) | 3.4.3 | Imagen Docker `n8nio/n8n:3.4.3` (verificada en Docker Hub). Disponible 3.5.3; no subir sin avisar al dueño. Solo envío de correo por SMTP (`dispatch_outbound`) |
 | Jinja2 | 3.1.6 | `jinja2` (usar `SandboxedEnvironment` para documentos) |
 | WeasyPrint | 70.0 | `weasyprint`; requiere Pango/Cairo en el Dockerfile |
 | phonenumbers | 9.0.44 | `phonenumbers` |
@@ -106,7 +105,6 @@ pyjwt==2.15.1
 argon2-cffi==25.1.0
 python-multipart==0.0.34
 email-validator==2.4.0
-litellm==1.112.1
 jinja2==3.1.6
 weasyprint==70.0
 segno==1.6.6
@@ -163,7 +161,7 @@ services:
 
 ## 7. Mantenimiento
 
-- Revisar actualizaciones menores cada mes con Dependabot en GitHub Actions (FastAPI, Pydantic, n8n y LiteLLM cambian con frecuencia).
+- Revisar actualizaciones menores cada mes con Dependabot en GitHub Actions (FastAPI, Pydantic y n8n cambian con frecuencia).
 - Actualizar este documento en la misma entrega que cualquier cambio de versión (criterio de aceptación del plan v1.4).
 - Toda versión nueva se verifica contra el registry oficial (npm/PyPI/Docker Hub) antes de fijarla; nada de versiones «de memoria».
 

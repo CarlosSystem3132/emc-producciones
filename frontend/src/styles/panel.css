@@ -1361,3 +1361,20 @@ body:has(.panel-modal-backdrop) {
 .panel-row-actions .btn {
     padding: 0.3rem 0.6rem;
 }
+
+/* ------------------------- Estados con color (píldoras) ------------------------- */
+
+.pill {
+    display: inline-block;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.4;
+    white-space: nowrap;
+}
+
+.pill-green { background: #d9f2e2; color: #14663a; }
+.pill-amber { background: #fdeecb; color: #8a5a00; }
+.pill-blue { background: #d8e6fb; color: #1c4e9c; }
+.pill-gray { background: #e7e9ee; color: #4a4f5a; }

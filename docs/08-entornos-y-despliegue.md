@@ -11,7 +11,7 @@ Versión 1.4 · 3 de diciembre de 2026 · Stack: `09`. Arquitectura: `02`. Workf
 | Entorno | Servicios | Notas |
 |---|---|---|
 | Local | Docker Compose: `api`, `n8n`, `db`, `mailpit` (+ `minio` opcional) | Datos ficticios; `.env` fuera de Git; n8n envía a Mailpit |
-| Producción | API en Render, base en Neon, n8n en Northflank, archivos en R2, sitio y paneles en Hostinger | Mismo despliegue desde la Fase 2; hasta la aceptación (Fase 6) solo datos ficticios hacia proveedores de IA gratuitos |
+| Producción | API en Render, base en Neon, n8n en Northflank, archivos en R2, sitio y paneles en Hostinger | Mismo despliegue desde la Fase 2; hasta la aceptación (Fase 6) solo datos ficticios |
 
 Migraciones Alembic antes de levantar la API; compatibles hacia atrás.
 
@@ -19,9 +19,9 @@ Migraciones Alembic antes de levantar la API; compatibles hacia atrás.
 
 | Servicio | Plan | Límite relevante | Consecuencia |
 |---|---|---|---|
-| Render | Free, Docker, 512 MB, 0,1 CPU | Se duerme tras 15 min sin tráfico (~1 min en despertar); **bloquea el SMTP saliente (465 y 587)**; disco efímero | La API no envía correo; n8n llama con timeout de 90 s y 3 intentos; `tick` cada 5 min la mantiene despierta en la ventana; un PDF a la vez |
+| Render | Free, Docker, 512 MB, 0,1 CPU | Se duerme tras 15 min sin tráfico (~1 min en despertar); **bloquea el SMTP saliente (465 y 587)**; disco efímero | La API no envía correo; n8n llama con timeout de 90 s y 3 intentos; el scheduler del backend ejecuta `tick` cada 5 min en la ventana; un PDF a la vez |
 | Neon | Free, 1 GB | 100 h de cómputo al mes; suspende la base tras 5 min de inactividad | Ventana operativa lunes–sábado 08:00–20:00; `/health` no toca la base |
-| Northflank | Sandbox | Always-on; 2 servicios, 1 base de datos y 2 cron jobs | n8n corre allí con su propia base (4 workflows); no se usan los cron jobs de Northflank |
+| Northflank | Sandbox | Always-on; 2 servicios, 1 base de datos y 2 cron jobs | n8n corre allí con su propia base (solo envío de correo: `dispatch_outbound` y `error_notify`); no se usan los cron jobs de Northflank (`tick` y `daily` los ejecuta el scheduler del backend) |
 | Cloudflare R2 | Free, 10 GB | — | Comprobantes, contratos subidos y respaldos |
 | Hostinger | Premium | Buzón SMTP del dominio, 200 correos/hora | Tope diario y lotes por debajo de ese límite |
 | GitHub Actions | Free, 2.000 min/mes | — | CI y respaldo diario |
@@ -41,7 +41,7 @@ Migraciones Alembic antes de levantar la API; compatibles hacia atrás.
 - Servicio con la imagen oficial `n8nio/n8n` (versión fija, Community Edition) y su base PostgreSQL del plan Sandbox.
 - URL pública HTTPS para los webhooks (`WEBHOOK_URL`); la API los llama con `X-Webhook-Secret`.
 - **Credenciales:** una credencial SMTP por cuenta de envío (Hostinger: `smtp.hostinger.com`, puerto 465, buzón del dominio), creada en n8n con el mismo nombre que `sender_accounts.n8n_credential`. Las contraseñas SMTP no existen en la API.
-- **Workflows:** Fase 2 entrega `dispatch_outbound`, `tick` y `error_notify` como JSON sin secretos; `daily` se agrega en Fase 5. Credenciales y activación: `n8n/README.md`.
+- **Workflows:** n8n solo ejecuta `dispatch_outbound` (envío de correo) y, como menor, `error_notify`; `tick` y `daily` los ejecuta el scheduler interno del backend (APScheduler) dentro de la API. JSON sin secretos; credenciales y activación: `n8n/README.md`.
 - **Zona horaria:** `America/La_Paz`. **Purga:** ejecuciones a los 7 días.
 - Verificación de salida a producción: un correo de prueba enviado por n8n con la credencial SMTP de Hostinger debe llegar (confirma que Northflank permite el puerto 465).
 
@@ -54,7 +54,6 @@ DATABASE_URL, JWT_SECRET, JWT_ACCESS_MINUTES=15, REFRESH_DAYS=14
 ALLOWED_ORIGINS, PUBLIC_SITE_URL, PANEL_URL, API_URL
 TURNSTILE_SECRET, SIGNING_SECRET
 INTERNAL_API_KEY, N8N_WEBHOOK_BASE_URL, N8N_WEBHOOK_SECRET
-GEMINI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY
 S3_ENDPOINT, S3_BUCKET, S3_KEY, S3_SECRET
 SENTRY_DSN, TZ=America/La_Paz
 ```
@@ -74,29 +73,27 @@ N8N_BLOCK_ENV_ACCESS_IN_NODE=false (solo con acceso restringido a editores confi
 
 **GitHub Actions (secretos):** URL de la base para `pg_dump`, frase de cifrado del respaldo y credenciales de R2.
 
-**Local:** copiar `.env.example` de la raíz a `.env`; Compose lee ese archivo y
-reenvía `GEMINI_API_KEY`, `GROQ_API_KEY` y `OPENROUTER_API_KEY` únicamente a la
-API. Las claves se pueden dejar vacías para usar FAQ y la respuesta de respaldo.
-Para correr la API fuera de Compose no hay un `.env` aparte: ver `11` §4
-(variables mínimas por `export`); el `.env.example` de la raíz es la única
-referencia completa de variables del backend. Nunca
-poner claves de IA en `frontend/.env` (`PUBLIC_*` se envía al navegador). La
+**Local:** copiar `.env.example` de la raíz a `.env`; Compose lee ese archivo. Para
+correr la API fuera de Compose no hay un `.env` aparte: ver `11` §4 (variables
+mínimas por `export`); el `.env.example` de la raíz es la única referencia
+completa de variables del backend. La
 plantilla `frontend/.env.example` apunta a `http://localhost:8000` para evitar
 que las pruebas locales llamen a producción. El contenedor `n8n` usa `API_BASE_URL=http://api:8000`
 y `INTERNAL_API_KEY` compartida con la API. Para el correo, crear en n8n una
 credencial SMTP local dirigida al host `mailpit`, puerto `1025`, sin TLS ni
 autenticación. Importar los workflows y asociar esa credencial antes de activarlos.
 
-En el entorno local actualizado el 8 de diciembre de 2026, n8n tiene las tres
-automatizaciones de Fase 2 activas (`dispatch_outbound`, `tick` y `error_notify`)
-y las credenciales locales ya asociadas a la API y Mailpit. El propietario local es
+En el entorno local, n8n tiene las
+automatizaciones de envío (`dispatch_outbound` y `error_notify`) activas y las
+credenciales locales ya asociadas a la API y Mailpit; `tick` y `daily` los
+ejecuta el scheduler del backend. El propietario local es
 `n8n@local.test`; su contraseña generada se conserva en `.local-n8n.env` (ignorado
 por Git). `sender_accounts` contiene el remitente ficticio `emc@local.test` y
 solo entrega correo a Mailpit; no debe reutilizarse para producción.
 
 `docker compose down --volumes` también elimina la cuenta propietaria, los
 workflows, las credenciales cifradas y la clave de cifrado guardados por n8n.
-Después de un reinicio así, crea nuevamente el propietario, importa los tres
+Después de un reinicio así, crea nuevamente el propietario, importa los
 JSON de `n8n/workflows/` y vuelve a crear `EMC Internal API`, `EMC Webhook
 Secret` y `EMC SMTP`; importar el workflow no restaura esos secretos.
 
@@ -125,9 +122,9 @@ definen sus variables. En la configuración local actual crea el administrador
 `Camachoarauzyemily@gmail.com`. Las cuentas pueden usar sus contraseñas desde el
 primer ingreso; el panel no solicita un cambio obligatorio. La semilla registra
 únicamente datos iniciales faltantes; no crea empresas ni sobrescribe cambios
-del administrador. El prompt, las FAQ y los modelos IA quedan configurados; las
-plantillas quedan en borrador para revisión y publicación explícita por el
-administrador. Si existe la cuenta legada `admin@local.test`, la
+del administrador. Las FAQ del chat quedan configuradas (el chat es solo FAQ,
+sin IA); las plantillas quedan en borrador para revisión y publicación explícita
+por el administrador. Si existe la cuenta legada `admin@local.test`, la
 semilla la migra una sola vez al nuevo correo y contraseña. El catálogo parte
 de las 52 posiciones de la página, $us 98/m², 9 m² por stand y los tres paquetes
 oficiales. Los primeros 16 stands del plano se clasifican como exteriores y los
@@ -166,15 +163,13 @@ El navegador bloquea las cookies entre sitios distintos. En local, un proxy (Cad
 
 ## 8. Respaldos y monitoreo
 
-> **Decisión del dueño (9 de diciembre de 2026):** el respaldo se realiza de
-> manera **manual desde el panel**; se omite la automatización de `pg_dump`/R2 y
-> la restauración programada (`09` §17). El bloque siguiente queda como
-> referencia de la opción automatizada, no como alcance de entrega.
+Los respaldos son **manuales desde el panel** (`03` §3.12): empresas, contactos,
+oportunidades, reservas y ventas en Excel. No hay respaldos automáticos.
 
-- GitHub Actions: `pg_dump` diario, cifrado, a R2; retención 14–30 días (`06` AF-11).
-- Restauración probada antes del lanzamiento y luego mensual en una rama temporal de Neon.
-- Alertas al administrador (panel y correo) si n8n se detiene, la cola de envíos se atrasa, una cuenta de envío falla, se agota un proveedor de IA o el respaldo supera 26 horas.
-- Prueba de carga (k6 o Locust): 1 administrador, 4 ejecutivos y ~50 visitantes simultáneos, con foco en el bloqueo concurrente.
+- Alertas al administrador (panel y correo) si la cola de envíos se atrasa, una
+cuenta de envío falla o el scheduler del backend no responde.
+- Prueba de carga (k6 o Locust): 1 administrador, 4 ejecutivos y ~50 visitantes
+simultáneos, con foco en el bloqueo concurrente.
 
 ## 9. Lista de verificación antes de producción
 
@@ -183,7 +178,7 @@ El navegador bloquea las cookies entre sitios distintos. En local, un proxy (Cad
 - [ ] Correo de prueba enviado por n8n con la credencial SMTP de Hostinger.
 - [ ] `/v1/internal/*` responde 401 sin `X-Internal-Key`.
 - [ ] Webhook perdido: el mensaje sale en la siguiente ejecución programada.
-- [ ] Respaldo diario en R2 y restauración probada en Neon.
+- [ ] Respaldo manual descargado desde el panel.
 - [ ] Solo datos ficticios hasta la aceptación.
 
 ## 10. Suite de pruebas funcionales
@@ -233,7 +228,7 @@ docker compose --profile testing run --rm test-runner
 
 Los casos de Argon2id se ejecutan con coste reducido (`conftest.py`) para que la
 suite sea tolerable: la lógica es la misma, solo cambian los parámetros de hashing.
-En la ejecución local del 6 de diciembre de 2026, la suite completa tardó 52,07 s (77 pruebas aprobadas); el tiempo puede variar según el equipo.
+La suite completa de pruebas tarda alrededor de un minuto; el tiempo varía según el equipo.
 
 La base de pruebas **no** es el contenedor `db` de Docker Compose de §1: ese es el
 entorno de desarrollo con datos ficticios. Conviene una base aparte para poder

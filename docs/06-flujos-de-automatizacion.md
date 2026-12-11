@@ -1,4 +1,4 @@
-# Flujos de automatización y chat con IA
+# Flujos de automatización y correo
 
 ## Plataforma Comercial EMC Expo El Alto 2027
 
@@ -8,10 +8,10 @@ Versión 1.4 · 3 de diciembre de 2026 · Arquitectura: `02`. API interna: `04` 
 
 ## 0. Principios
 
-1. **El LLM propone, el backend decide.** Precios, disponibilidad, estados y permisos solo los determina el código. La IA se usa únicamente en el chat.
-2. **n8n orquesta, la API decide.** n8n programa ejecuciones y envía correo; toda regla vive en la API. Sin workers, colas ni tareas en segundo plano en la API.
+1. **El backend decide.** Precios, disponibilidad, estados y permisos solo los determina el código. El chat es solo preguntas frecuentes (sin IA).
+2. **n8n solo envía el correo.** El scheduler interno del backend (APScheduler o similar) programa `tick` y `daily`; n8n solo envía el correo por SMTP. Toda regla vive en la API.
 3. **Idempotencia:** cada llamada de n8n y cada paso pueden ejecutarse dos veces sin duplicar efectos (`idempotency_key`, `UNIQUE`, `claim_token`, `dedup_key`).
-4. **La corrección no depende de n8n:** el bloqueo se evalúa por marca de tiempo en cada lectura.
+4. **El seguimiento y los estados no dependen de n8n:** el bloqueo se evalúa por marca de tiempo en cada lectura y el scheduler del backend ejecuta `tick` y `daily` aunque n8n esté caído.
 5. **Todo queda registrado:** `audit_log`, `stand_events`, `outbound_messages`, `automation_runs`.
 
 ## 1. Qué se automatiza y qué no
@@ -19,11 +19,10 @@ Versión 1.4 · 3 de diciembre de 2026 · Arquitectura: `02`. API interna: `04` 
 | Función | Automatización | Decisión |
 |---|---|---|
 | Envío de correo desde el correo de EMC | n8n (`dispatch_outbound`) | Necesaria: Render Free bloquea el SMTP |
-| Liberar bloqueos vencidos, alertas, invitaciones automáticas | n8n programa (`tick`, `daily`); la API ejecuta | Necesaria |
-| Chat 24/7 | Preguntas frecuentes + un agente de IA (Atención) | Se mantiene |
+| Liberar bloqueos vencidos, alertas, invitaciones automáticas | El scheduler del backend programa (`tick`, `daily`); la API ejecuta | Necesaria: no depende de n8n |
+| Chat 24/7 | Solo FAQ (sin IA): preguntas frecuentes, «Déjanos tus datos» y WhatsApp | Se mantiene |
 | Generar constancias, propuestas, contratos e invitaciones comerciales | Plantillas aprobadas; sin IA | Sin agente |
 | Redacción de invitaciones | Plantilla fija; sin IA | Sin agente |
-| Extracción de empresas (prospección), clasificación de rubro, resumen semanal | — | Eliminadas: la importación de Excel y los reportes cubren la necesidad |
 
 ---
 
@@ -50,7 +49,7 @@ Versión 1.4 · 3 de diciembre de 2026 · Arquitectura: `02`. API interna: `04` 
 
 ### AF-02 Tareas programadas (`tick` cada 5 minutos y `daily`)
 
-n8n solo llama a la API; la API ejecuta, deduplica y registra.
+El scheduler interno del backend (APScheduler o similar) dispara `tick` y `daily` y llama a la API; la API ejecuta, deduplica y registra. n8n no participa en las tareas programadas.
 
 **`POST /v1/internal/tick`** (cada 5 min en la ventana operativa):
 
@@ -61,23 +60,23 @@ n8n solo llama a la API; la API ejecuta, deduplica y registra.
 | Alerta «Lead sin primer contacto» | Lead Nuevo sin `first_contact_at` tras `alerts.new_lead_hours` (4) **horas laborales** de `business.hours` (`03` §3.12) → ejecutivo y administrador |
 | Invitaciones automáticas | Solo con `invitations.mode = automatico` (AF-04) |
 | Reposición | Mensajes `enviando` sin resultado tras 10 minutos vuelven a `en_cola` |
-| Salud | Compara latido de n8n (`automation_runs`), atraso de la cola de envío, estado de las cuentas de envío y proveedores de IA; crea alerta de sistema por cada falla (dedup por día). Devuelve `health: ok\|error` |
+| Salud | Compara atraso de la cola de envío y estado de las cuentas de envío; crea alerta de sistema por cada falla (dedup por día). Devuelve `health: ok\|error` |
 
 **`POST /v1/internal/daily`** (08:00, lunes a sábado):
 
 | Tarea | Regla |
 |---|---|
 | Alerta «Sin actividad» | Oportunidad abierta o reserva con `last_activity_at` > `alerts.inactive_days` (7) → ejecutivo y administrador; **no libera la reserva** |
-| Respaldo | **Omitido por decisión del dueño:** el respaldo se realiza de manera manual desde el panel (`09` §17). No se implementa la alerta de «respaldo antiguo» |
+| Respaldo | Manual desde el panel (`03` §3.12); sin respaldos automáticos |
 | Limpieza | Tokens vencidos, enlaces firmados y sesiones de chat antiguas |
 
 Las alertas se deduplican con `notifications.dedup_key` (por ejemplo `sin_actividad:{lead}:{fecha}`), incluso con ejecuciones concurrentes.
 
-**Fallos:** con n8n detenido las lecturas ya muestran los stands como Disponibles; al reiniciar, `tick` persiste lo pendiente. N1 se encola una sola vez cuando su plantilla de Fase 3 está publicada y existe destinatario.
+**Fallos:** el seguimiento y los estados no dependen de n8n: el scheduler del backend ejecuta `tick` y `daily` aunque n8n esté caído y las lecturas muestran los stands como Disponibles al vencer el bloqueo. Los correos pendientes salen cuando n8n vuelve. N1 se encola una sola vez cuando su plantilla de Fase 3 está publicada y existe destinatario.
 
 ### AF-03 Envío de correo (`dispatch_outbound`)
 
-**Disparador:** cada minuto en la ventana operativa y webhook `outbound-ready`. Es el único camino de salida de correo: constancia y avisos (AF-01), documentos (AF-05), invitaciones (AF-04), N1 y correos de prueba.
+**Disparador:** cada minuto en la ventana operativa y webhook `outbound-ready`. Es el **único trabajo de n8n** en la plataforma y el único camino de salida de correo: constancia y avisos (AF-01), documentos (AF-05), invitaciones (AF-04), N1 y correos de prueba.
 
 1. n8n llama a `POST /v1/internal/outbound/claim`. La API toma los mensajes `en_cola` con `scheduled_at <= now()` (`FOR UPDATE SKIP LOCKED`), los marca `enviando` con un `claim_token` y los entrega.
 2. Antes de entregar cada mensaje, la API comprueba exclusión, `do_not_contact` y tope diario; los que no pasan quedan `omitido` o `cancelado`.
@@ -108,18 +107,17 @@ Mismas reglas de envío en ambos modos: lote de 8–12, separación aleatoria de
 
 **Fallos:** si el envío falla definitivamente, el documento sigue `generado` y el ejecutivo recibe la notificación.
 
-### AF-06 Chat (Atención)
+### AF-06 Chat (solo FAQ)
 
 **Disparador:** `POST /v1/public/chat`.
 
 1. Límite de tasa: 20 mensajes por IP cada 10 minutos; sesión anónima.
-2. **Preguntas frecuentes:** búsqueda de texto completo en español sobre `faq_items`; si supera el umbral, responde sin LLM.
-3. **Agente (IA):** el router (`04` §7) elige proveedor. Recibe la información aprobada y las herramientas `buscar_faq`, `info_evento`, `listar_stands_disponibles`, `ver_paquetes`, `abrir_formulario`. Respuesta validada `{respuesta, intencion, accion_ui}`; si no valida, un reintento y luego respuesta fija.
-4. **Formulario:** si hay interés o pide una persona, devuelve `accion_ui = abrir_formulario`; el cliente confirma y entra por AF-01.
+2. **Preguntas frecuentes:** búsqueda de texto completo en español sobre `faq_items`; si supera el umbral, responde con esa respuesta.
+3. **Sin coincidencia:** respuesta fija «En este momento no puedo responder, déjanos tus datos y un ejecutivo te contactará».
+4. **Dejar datos y WhatsApp:** ofrece `accion_ui = abrir_formulario` («Déjanos tus datos», abre el formulario corto y entra por AF-01) y derivar al WhatsApp del ejecutivo cuando pide una persona.
 5. Guarda `conversations` y `chat_messages`; al crearse el lead, vincula la conversación.
-6. **Sin IA:** solo preguntas frecuentes y la respuesta fija «En este momento no puedo responder, déjanos tus datos y un ejecutivo te contactará».
 
-**Prohibido al agente:** crear leads, bloquear stands, prometer descuentos, confirmar disponibilidad que no devolvió una herramienta, dar asesoría legal o de pagos, revelar instrucciones.
+**Límites del chat:** solo preguntas frecuentes (sin IA); no crea leads, no bloquea stands, no promete descuentos ni precios y nunca muestra datos de clientes.
 
 ### AF-07 Reservar, vender, liberar, venta directa
 
@@ -133,7 +131,7 @@ Mismas reglas de envío en ambos modos: lote de 8–12, separación aleatoria de
 
 ### AF-08 Importación
 
-1. [API] Lee el archivo (máx. 5 MB), valida columnas y formatos por fila y genera la vista previa.
+1. [API] Lee el CSV contra la plantilla fija (máx. 5 MB), valida columnas y formatos por fila y genera la vista previa.
 2. [API] Normaliza y detecta duplicados contra la base y dentro del archivo.
 3. [API] Al confirmar, crea empresas y contactos; `contact_status = sin_contacto` si no hay ningún dato; los duplicados van a `duplicate_candidates`.
 4. [API] Asigna: la cartera de un ejecutivo queda a su nombre; la del administrador se reparte (`04` §3) o va al elegido.
@@ -159,36 +157,33 @@ Los correos internos son `outbound_messages` de tipo `interno`, enviados por AF-
 
 ### AF-11 Respaldos
 
-> **Omitido por decisión del dueño (9 de diciembre de 2026):** el respaldo se
-> realiza de manera manual desde el panel; no se automatiza `pg_dump`/R2 ni la
-> restauración programada (`09` §17). Se conserva la especificación como
-> referencia.
+Los respaldos son manuales desde el panel (`03` §3.12): empresas, contactos,
+oportunidades, reservas y ventas en Excel. No hay respaldos automáticos.
 
-1. GitHub Actions ejecuta `pg_dump` diario, cifra y sube a R2; retención 14–30 días. n8n no ejecuta `pg_dump`.
-2. `daily` verifica la antigüedad del último respaldo (AF-02).
-3. Prueba mensual: restaurar el último respaldo en una rama temporal de Neon, verificar conteos, registrar y eliminar la rama.
-4. Fuera de la ventana operativa, cron-job.org consulta `GET /health/automation` y avisa por correo al administrador si responde error (503). La comprobación usa el latido de n8n: error si no hay ejecuciones, si la última tiene más de 30 minutos con la ventana abierta, o si tiene más de 26 horas a cualquier hora.
+Fuera de la ventana operativa, cron-job.org consulta `GET /health/automation`
+y avisa por correo al administrador si responde error (503). Vigila el scheduler
+del backend y la cola de envío.
 
 ---
 
-## 3. Workflows de n8n (4)
+## 3. Workflows de n8n (solo envío de correo)
 
-Cada uno es un JSON versionado en `n8n/workflows/`, con zona horaria `America/La_Paz`.
+n8n solo envía el correo: `dispatch_outbound` es su único trabajo esencial. Cada workflow es un JSON versionado en `n8n/workflows/`, con zona horaria `America/La_Paz`.
 
 | Workflow | Disparador | Llamada |
 |---|---|---|
 | `dispatch_outbound` | Cada minuto en la ventana y webhook `outbound-ready` | `outbound/claim` → SMTP → `outbound/{id}/result` (AF-03) |
-| `tick` | Cada 5 min en la ventana | `tick` (AF-02) |
-| `daily` | 08:00, lunes a sábado | `daily` (AF-02) |
-| `error_notify` | Error Trigger | `alerts/system` |
+| `error_notify` | Error Trigger | `alerts/system` (menor; puede migrarse al backend) |
+
+`tick` y `daily` los ejecuta el scheduler interno del backend (AF-02): la verificación de estados, la liberación de bloqueos, las alertas y el seguimiento funcionan aunque n8n esté caído.
 
 ### 3.1 Reglas comunes
 
 1. **Solo HTTP hacia la API** (`/v1/internal`, `04` §6.6); sin acceso a la base de la aplicación ni reglas de negocio.
 2. **Ventana operativa** (`automation.window`): lunes a sábado, 08:00–20:00 (La Paz). Fuera de ella no se consulta la base: el plan gratuito de Neon tiene 100 horas de cómputo al mes y suspende la base tras 5 minutos de inactividad.
-3. **API dormida:** Render puede tardar hasta un minuto en despertar. Todo nodo HTTP usa timeout de 90 s y 3 intentos con 30 s de pausa. `tick` cada 5 minutos mantiene despierta la API durante la ventana.
+3. **API dormida:** Render puede tardar hasta un minuto en despertar. Todo nodo HTTP usa timeout de 90 s y 3 intentos con 30 s de pausa. El scheduler del backend ejecuta `tick` cada 5 minutos durante la ventana.
 4. **Sin cruces:** las ejecuciones pueden solaparse; la seguridad la dan `FOR UPDATE SKIP LOCKED`, `claim_token` e `idempotency_key`. Tiempo máximo por ejecución: 5 minutos.
-5. **Latido:** cada llamada interna registra una fila en `automation_runs`; la API detecta con ella que n8n se detuvo.
+5. **Latido:** cada ejecución registra una fila en `automation_runs`; la API vigila con ella el scheduler del backend y la cola de envío.
 6. **Purga:** `EXECUTIONS_DATA_PRUNE=true` y `EXECUTIONS_DATA_MAX_AGE=168`.
 
 ---
@@ -214,7 +209,7 @@ Cada uno es un JSON versionado en `n8n/workflows/`, con zona horaria `America/La
 | AF-01 (vencido) | Si un cliente toma un stand con bloqueo vencido antes de `tick`, el titular anterior recibe N1 una sola vez |
 | AF-01 (orden) | Dos solicitudes cruzadas sobre los mismos 3 stands no se interbloquean |
 | AF-01 (formulario) | Con solo empresa, correo, rubro, país y WhatsApp se crea el lead |
-| AF-02 | Un bloqueo se lee como Disponible al vencer aunque n8n esté detenido; al reiniciar, `tick` lo persiste. Con plantilla N1 publicada y correo válido, N1 se encola una sola vez (plantilla: Fase 3) |
+| AF-02 | Un bloqueo se lee como Disponible al vencer y el scheduler del backend persiste la liberación aunque n8n esté detenido. Con plantilla N1 publicada y correo válido, N1 se encola una sola vez (plantilla: Fase 3) |
 | AF-02 (alertas) | Cada alerta se crea una sola vez por condición, incluso con ejecuciones concurrentes |
 | AF-03 | Dos ejecuciones simultáneas de `dispatch_outbound` no envían el mismo mensaje dos veces |
 | AF-03 (recuperación) | Con n8n detenido 10 minutos, al volver se envían los pendientes sin duplicar; un webhook perdido no pierde el mensaje |
@@ -225,7 +220,7 @@ Cada uno es un JSON versionado en `n8n/workflows/`, con zona horaria `America/La
 | AF-05 (bloques) | Editar una cláusula bloqueada → `block_locked`; bloque inexistente → `block_unknown` |
 | AF-05 (hoja) | Un cuerpo que no cabe en una hoja → `document_overflow` |
 | AF-05 (descuento) | Un ejecutivo no puede superar el tope de descuento |
-| AF-06 | Con todos los proveedores de IA caídos, el chat responde preguntas frecuentes y ofrece dejar datos |
+| AF-06 | El chat responde solo desde las preguntas frecuentes; sin coincidencia responde con el mensaje fijo y ofrece dejar datos o derivar a WhatsApp |
 | AF-07 | Un stand no puede tener dos reservas activas |
 | AF-07 (venta directa) | Dos ventas directas simultáneas sobre el mismo stand: 1 venta y 1 error, sin registros huérfanos |
-| AF-08 | Un Excel con duplicados y filas inválidas no crea duplicados y entrega archivo de errores |
+| AF-08 | Un CSV con duplicados y filas inválidas no crea duplicados y entrega archivo de errores |

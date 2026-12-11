@@ -128,7 +128,7 @@ blanco; las versiones nuevas siempre se devuelven como texto.
 ## 8. Diferencias con el HTML original
 
 - Los paquetes, sus precios y beneficios, el precio por m², los beneficios estándar del stand y los datos de contacto y legales **vienen de los datos** (Paquetes y Configuración), no del texto del HTML; las cifras y listas del HTML original tambien se actualizan con la configuracion desde el panel admin.
-- Se quitó del texto «Puente directo hacia EE. UU.» la frase «(20 % de descuento con el Paquete Diamante)»: el descuento es un beneficio del paquete y aparece en su lista.
+- Los descuentos de los paquetes se muestran en la lista de beneficios del paquete, no insertos en el texto de las plantillas.
 - Los beneficios son texto plano (el HTML original resaltaba frases con negrita).
 - Los textos «Propuesta de valor», «Seguridad financiera» e introducción del layout `invitacion` se copiaron tal cual y los edita el administrador como bloques.
 - La fecha del evento sale del evento configurado: 21, 22 y 23 de abril de 2027.

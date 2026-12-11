@@ -38,7 +38,7 @@ organization_settings   key PK, value jsonb, updated_by
           invitations.mode (automatico|manual) · invitations.wait_hours (24)
           invitations.sending (lote 8–12, intervalo 20–40 min, ventana 08:30–18:00 lunes–sábado)
           document.page (letter|A4, por defecto letter)
-          chat.config (habilitado, prompt, reglas, límites, mensaje sin IA)
+          chat.config (habilitado, mensaje de respaldo, límites)
 ```
 
 ### 1.2 Inventario
@@ -153,19 +153,16 @@ Las alertas son filas de `notifications` con `dedup_key`; las de sistema se crea
 conversations  id PK, session_id, lead_id NULL, intent, status CHECK (abierta|derivada|cerrada),
                created_at, updated_at
 chat_messages  id PK, conversation_id FK, role CHECK (usuario|asistente|sistema), content,
-               provider NULL, model NULL, tokens NULL, created_at   -- sin updated_at
+               created_at   -- sin updated_at
 faq_items      id PK, question, answer, keywords text[], language DEFAULT 'es', active, search tsvector
-llm_providers  id PK, name CHECK (gemini|groq|openrouter), enabled, priority, models jsonb,
-               status, paused_until NULL
 ```
 
 `conversations` y `chat_messages` llevan `created_at` porque el panel lista las
 conversaciones con su fecha y muestra la transcripción en orden (`docs/03` §3.10);
 los mensajes no se editan, así que no llevan `updated_at` (mismo criterio que
 `audit_log`, §1.1). `faq_items.search` se calcula al guardar con
-`to_tsvector('spanish', …)` desde `faq/service.py`. `llm_providers.models` guarda
-los nombres de modelo por tarea (`{"chat": "…"}`): son configuración, no código
-(§7).
+`to_tsvector('spanish', …)` desde `faq/service.py`. El chat es solo FAQ
+(`06` AF-06).
 
 ### 1.6 Índices mínimos
 
@@ -262,7 +259,7 @@ Prefijo `/v1`. Errores `application/problem+json` con `code` estable. Paginació
 | POST | `/requests` | Cuerpo: `empresa`, `correo`, `rubro`, `pais`, `whatsapp`, opcional `origin` (`web`\|`whatsapp`\|`chat`, por defecto `web`), opcional `conversation_id` (vincula la conversación del chat, AF-06) y, opcional, stands con opción de compra. Crea empresa, contacto y lead; asigna; bloquea si hay stands; devuelve código, expiración, ejecutivo y enlaces (`constancia`, `wa.me`) |
 | GET | `/requests/{code}/constancia` | PDF por URL firmada |
 | POST | `/requests/{code}/constancia-link` | Recupera la constancia por código **y correo de la solicitud** (límite de tasa; 404 idéntico exista o no el código) |
-| POST | `/chat` | Mensaje del chat; devuelve respuesta y acción de interfaz |
+| POST | `/chat` | Mensaje del chat (solo FAQ); devuelve la respuesta o el mensaje de respaldo y la acción de interfaz (formulario o WhatsApp) |
 
 ### 6.2 Autenticación (`/v1/auth`)
 
@@ -281,15 +278,15 @@ revoca los refrescos del usuario.
 | Ajustes | `GET/PUT /settings/{key}`, `GET/POST /rubros`, `PATCH /rubros/{id}`, `GET/PUT /event`, `GET /sender-accounts`, `PUT /sender-accounts/{id}`, `POST /sender-accounts/{id}/test` |
 | Inventario | CRUD `/stands`, `POST /stands/{id}/transition`, `GET /stands/{id}/events`, `POST /stands/bulk-price`, CRUD `/zones`; `GET/POST /packages`, `PATCH/DELETE /packages/{id}`, `POST /packages/reorder` («Reordenar») |
 | Empresas | `GET/POST /companies` (filtro `seguimiento`), `PATCH /companies/{id}`, `GET /companies/{id}/contacts`, `GET /companies/{id}/history`, `POST /companies/{id}/do-not-contact`, `POST /companies/bulk-do-not-contact` (AF-09), `POST /companies/bulk-reassign`, `POST /companies/invite` |
-| Importación | `POST /imports`, `POST /imports/parse` (extrae encabezados y filas de `.csv` o `.xlsx` para el mapeo de columnas), `GET /imports/{id}`, `POST /imports/{id}/confirm`, `GET /imports/template` |
+| Importación | `POST /imports`, `POST /imports/parse` (valida las columnas de la plantilla CSV), `GET /imports/{id}`, `POST /imports/{id}/confirm`, `GET /imports/template` |
 | Duplicados | `GET /duplicates`, `POST /duplicates/{id}/resolve` (`vincular`, `distinto`, `fusionar`, `revision`) |
-| Oportunidades | `GET /leads`, `GET /leads/{id}`, `POST /leads/{id}/reassign`; mismas acciones que `/v1/exec/leads/{id}/*` sin filtro de propietario |
+| Oportunidades | `GET /leads` (incluye `items`: stands y paquetes elegidos), `GET /leads/{id}`, `POST /leads/{id}/reassign`, `POST /leads/{id}/change-stand`, `POST /leads/{id}/add-stand`; mismas acciones que `/v1/exec/leads/{id}/*` sin filtro de propietario |
 | Reservas | `GET /reservations` (filtro `status`), `POST /reservations/{id}/sell` (con `currency`, `proof_key`, `contract_key`), `/release`, `/cancel`, `POST /reservations/direct-sale` (con `company` nueva, `currency`, `sale_date`, `proof_key`, `contract_key`) |
 | Plantillas | `GET/POST /templates`, `PATCH /templates/{id}` (nombre), `GET/POST /templates/{id}/versions`, `POST /templates/{id}/publish`, `/preview`, `/duplicate`, `/archive`, `/restore-version`, `/default`, `GET /templates/variables` (lista blanca de `07` §5). «Tema y marca» usa `GET/PUT /settings/templates.theme` |
 | Documentos | `GET /documents`, `POST /documents`, `POST /documents/{id}/send`, `/void`, `GET /documents/{id}/download` |
 | Envíos | `GET /outbound` (filtros `status`, `kind`, `company_id`), `POST /outbound/{id}/cancel`, `GET/POST/DELETE /suppression` |
 | Archivos | `POST /files` (multipart: `file` + `purpose` = `comprobante`\|`contrato`\|`avatar`\|`logo`; máx. 10 MB), `GET /files/url?key=` (URL firmada de lectura). El administrador puede leer todos; el ejecutivo solo su avatar y comprobantes/contratos de sus reservas. Sin R2 configurado responde `storage_not_configured` (`docs/08`) |
-| Chat | CRUD `/faq` y `POST /faq/{id}/test` («Probar»), `GET/PUT /chat/config`, `GET/PUT /llm/providers`, `POST /llm/providers/{id}/test`, `GET /conversations`, `GET /conversations/{id}`, `POST /conversations/{id}/to-lead` |
+| Chat (solo FAQ) | CRUD `/faq` y `POST /faq/{id}/test` («Probar»), `GET /conversations`, `GET /conversations/{id}`, `POST /conversations/{id}/to-lead` |
 | Notificaciones | `GET /notifications` (filtro `unread`), `POST /notifications/{id}/read` — las suyas, para la campana |
 | Otros | `GET /dashboard` (filtros `since`/`until`; incluye `duplicates_pending` e `inactive`), `GET /alerts`, `GET /reports` (filtros `since`, `until`, `executive_id`, `rubro_id`, `country`), `GET /backup` (respaldo manual en XLSX, `03` §3.12), `GET /audit`, `GET /alerts` |
 
@@ -308,15 +305,31 @@ devuelve `new_password`, que también funciona de inmediato.
 `GET /notifications` y `POST /notifications/{id}/read` son las mismas rutas que
 las del administrador: cada usuario solo ve y marca las suyas.
 | Empresas | `GET/POST /companies` (filtro `seguimiento`), `PATCH /companies/{id}`, `GET /companies/{id}/contacts`, `GET /companies/{id}/history`, `GET /companies/{id}/outbound`, `POST /companies/{id}/do-not-contact`, `POST /companies/bulk-do-not-contact`, `POST /companies/invite`, `POST /imports`, `POST /imports/parse`, `POST /imports/{id}/confirm` |
-| Oportunidades | `GET /leads`, `GET /leads/{id}`, `PATCH /leads/{id}`, `POST /leads/{id}/activities`, `/first-contact`, `/stage`, `/discard` |
+| Oportunidades | `GET /leads` (incluye `items`: stands y paquetes elegidos), `GET /leads/{id}`, `PATCH /leads/{id}`, `POST /leads/{id}/activities`, `/first-contact`, `/stage`, `/discard`, `POST /leads/{id}/change-stand`, `POST /leads/{id}/add-stand` |
 | Plano y reservas | `GET /stands`, `POST /stands/{id}/reserve`, `POST /reservations/{id}/sell` (con `currency`, `proof_key`, `contract_key`), `/release` |
 | Documentos | `GET /documents`, `GET /templates` (solo publicadas), `POST /templates/{id}/preview`, `POST /documents`, `POST /documents/{id}/send`, `GET /documents/{id}/download` |
 | Perfil, reportes y archivos | `GET/PUT /profile`, `POST /password/change`, `GET /reports` («Mis reportes»: ocupación general, cartera propia y meta), `GET /backup` (respaldo manual de su cartera en XLSX, `03` §4.5), `POST /files` (`comprobante`, `contrato`, `avatar`), `GET /files/url?key=` |
 
 
+**Stands de la oportunidad.** `GET /leads` y `GET /leads/{id}` devuelven `items`
+(`lead_items`): los stands elegidos en la solicitud web o añadidos desde el panel,
+cada uno con `stand_id`, `stand_code`, `stand_status`, `stand_hold_expires_at`,
+`package_id`, `package_name` y precios. Dos acciones los gestionan (admin y
+ejecutivo, en `/v1/admin` y `/v1/exec`):
+
+- `POST /leads/{id}/change-stand` — cambia el stand de una línea por otro
+  **disponible**. El nuevo queda **Reservado** y el anterior **Disponible**; el
+  paquete se conserva. No se puede cambiar un stand ya **vendido**.
+- `POST /leads/{id}/add-stand` — agrega un stand **disponible** a la oportunidad
+  (queda **Reservado**).
+
+Un stand **bloqueado** por otra solicitud (30 min), **reservado** o **vendido** no
+puede seleccionarse ni venderse hasta volver a **Disponible**. Las acciones solo
+se permiten en oportunidades abiertas (no `vendido` ni `descartado`).
+
 ### 6.5 Interna para n8n (`/v1/internal`)
 
-Todas exigen `X-Internal-Key` (401 sin ella), son idempotentes y registran una fila en `automation_runs`.
+Todas exigen `X-Internal-Key` (401 sin ella), son idempotentes y registran una fila en `automation_runs`. `tick` y `daily` los llama el scheduler interno del backend (APScheduler o similar); `outbound/claim` y `outbound/{id}/result` los sigue llamando n8n para enviar el correo.
 
 | Método | Ruta | Cuerpo | Respuesta |
 |---|---|---|---|
@@ -327,10 +340,10 @@ Todas exigen `X-Internal-Key` (401 sin ella), son idempotentes y registran una f
 | POST | `/daily` | — | `{alerts, cleaned}` |
 | POST | `/alerts/system` | `{workflow, message}` | `{created}` |
 
-`daily` no lleva la alerta de «respaldo antiguo» ni `backup_age_hours`: el
-respaldo es manual desde el panel por decisión del dueño (`09` §17).
+`daily` no incluye alerta de «respaldo antiguo» ni `backup_age_hours`: el
+respaldo es manual desde el panel (`03` §3.12).
 
-Rutas públicas de salud: `GET /health` (sin base), `GET /ready` (con base) y `GET /health/automation` (solo `ok` o `error` según el latido de n8n; responde 503 cuando hay un problema, para que cron-job.org avise).
+Rutas públicas de salud: `GET /health` (sin base), `GET /ready` (con base) y `GET /health/automation` (solo `ok` o `error` según el estado del scheduler del backend y la cola de envío; responde 503 cuando hay un problema, para que cron-job.org avise).
 
 **Webhook API → n8n** (`X-Webhook-Secret`): `outbound-ready` `{count}`.
 
@@ -340,21 +353,18 @@ Rutas públicas de salud: `GET /health` (sin base), `GET /ready` (con base) y `G
 
 ---
 
-## 7. Router de IA (solo chat)
+## 7. Chat (solo FAQ, sin IA)
 
-- Lista ordenada de proveedores (Gemini, Groq, OpenRouter) en `llm_providers`; usa el primero habilitado y no pausado.
-- Ante 429, timeout (20 s) o 5xx pasa al siguiente; tras 3 fallos seguidos el proveedor se pausa 5 minutos.
-- Salida JSON validada con Pydantic; un reintento; luego respuesta fija.
-- Claves `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY` solo en variables de entorno.
-- Los límites gratuitos cambian: se consultan en cada proveedor. Los nombres de modelo son configuración, no código.
-- Capacidad: 20 mensajes por IP cada 10 minutos. El chat solo recibe información pública; nunca datos de clientes.
+- El chat no usa LLM ni proveedores externos: responde solo desde `faq_items` (búsqueda de texto completo en español) y, sin coincidencia, con el mensaje de respaldo configurado (`chat.config`).
+- Ofrece «Déjanos tus datos» (abre el formulario corto, AF-06) y derivar al WhatsApp del ejecutivo; la conversación se vincula al lead cuando se crea (§1.5).
+- Capacidad: 20 mensajes por IP cada 10 minutos. El chat solo recibe información pública; nunca datos de clientes; no crea leads ni bloquea stands por sí mismo.
 
 ## 8. Seguridad
 
 - Acceso de 15 minutos; refresh rotativo en cookie httpOnly; Argon2id; bloqueo de 15 minutos tras 5 intentos fallidos. El login usa correo y contraseña y abre directamente el panel.
 - Rol por ruta; filtro por propietario en repositorio; pruebas negativas.
 - Público: Turnstile, honeypot, límite de tasa por IP y correo, tamaño máximo de carga.
-- Chat: sin herramientas de escritura, salida filtrada, defensa ante inyección.
+- Chat: solo preguntas frecuentes (sin LLM); sin herramientas de escritura; nunca datos de clientes.
 - Interna: `X-Internal-Key` en tiempo constante; webhook con `X-Webhook-Secret`; n8n sin acceso a la base; la API nunca abre SMTP; credenciales SMTP solo en n8n.
 - Archivos: URL firmada con vencimiento; validación de tipo y tamaño.
 - Plantillas: Jinja2 en sandbox con lista blanca; WeasyPrint sin red (`07` §7).

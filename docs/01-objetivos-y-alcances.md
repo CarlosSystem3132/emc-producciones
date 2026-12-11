@@ -17,7 +17,7 @@
 | `docs/03` | Pantallas, campos y botones |
 | `docs/04` | Modelo de datos, estados, permisos, API |
 | `docs/05` | Flujos por rol |
-| `docs/06` | Flujos automáticos, n8n, chat con IA |
+| `docs/06` | Flujos automáticos, n8n (correo) y chat (FAQ) |
 | `docs/07` | Diseño EXPOINCO, variables y bloques de plantillas |
 | `docs/08` | Entornos y despliegue |
 | `docs/09` | Stack definitivo y fases |
@@ -58,7 +58,7 @@ Todos los procesos comerciales se realizan manualmente:
 4. Generar constancias, propuestas, invitaciones comerciales y contratos desde plantillas aprobadas por el administrador, y enviarlos por el correo de EMC.
 5. Enviar invitaciones de texto plano, automáticas o manuales según configuración.
 6. Derivar al cliente al WhatsApp del ejecutivo (`wa.me`).
-7. Atender consultas 24/7 por chat (preguntas frecuentes + IA).
+7. Atender consultas 24/7 por chat (solo preguntas frecuentes + dejar datos y derivar a WhatsApp).
 8. Dar al administrador control total.
 
 | Indicador | Meta |
@@ -76,15 +76,15 @@ Todos los procesos comerciales se realizan manualmente:
 - Sitio público conectado a la API, **sin reconstruirlo**: plano, paquetes, formulario corto, chat y WhatsApp.
 - Paneles de administrador y ejecutivo, **responsive** y con ventanas flotantes.
 - Administración de stands y paquetes desde el panel; el sitio los lee de la API.
-- CRM: empresas, contactos, seguimiento por etapas, importación de Excel, duplicados, asignación equitativa.
+- CRM: empresas, contactos, seguimiento por etapas, importación de CSV (plantilla), duplicados, asignación equitativa.
 - Reservas, ventas y venta directa del ejecutivos y administrador.
 - Documentos PDF con diseño EXPOINCO; correo enviado por n8n desde el correo de EMC.
-- Chat con preguntas frecuentes y un único agente de IA (Atención).
+- Chat solo con preguntas frecuentes (sin IA), con «Déjanos tus datos» y derivación al WhatsApp del ejecutivo.
 - Reportes con exportación CSV, alertas, auditoría y respaldos.
 
 **Excluido**
 
-Facturación electrónica, pasarela de pagos, firma digital, integración contable, publicidad pagada, app móvil, llamadas con IA, WhatsApp Cloud API, scraping y prospección asistida por IA, agentes de IA distintos de Atención, campañas segmentadas, seguimiento N2, resumen semanal, comunicados, aprobación documento por documento, envío de documentos por WhatsApp, plantillas propias de ejecutivos, editor HTML/CSS de layouts, reportes en PDF, liberación automática de reservas.
+Facturación electrónica, pasarela de pagos, firma digital, integración contable, publicidad pagada, app móvil, llamadas con IA, WhatsApp Cloud API, scraping y prospección asistida por IA, **cualquier agente de IA (el chat es solo preguntas frecuentes; no hay IA en el proyecto)**, campañas segmentadas, seguimiento N2, resumen semanal, importación de Excel (solo CSV), comunicados, aprobación documento por documento, envío de documentos por WhatsApp, plantillas propias de ejecutivos, editor HTML/CSS de layouts, reportes en PDF, liberación automática de reservas.
 
 ## 4. Datos de negocio
 

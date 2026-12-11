@@ -23,7 +23,7 @@ Versión 1.4 · 3 de diciembre de 2026 · Flujos: `05`. Datos y API: `04`. Plant
 | Estado | Sitio público | Paneles |
 |---|---|---|
 | Disponible | Disponible (verde) | Disponible (verde) |
-| Bloqueado temporal | Reservado | Bloqueado temporal (ámbar, con cuenta regresiva) |
+| Bloqueado temporal | Reservado | Reservado (bloqueado X min) (ámbar, con cuenta regresiva) |
 | Reservado | Reservado | Reservado (azul) |
 | Vendido | Vendido (rojo) | Vendido (rojo) |
 | Inhabilitado | No se muestra | Gris, solo administrador |
@@ -68,7 +68,7 @@ Código de solicitud (EMC-00123) · cuenta regresiva (solo con stands) · datos 
 
 ### 1.4 Chat flotante
 
-Burbuja que abre y minimiza; bienvenida (asistente virtual); caja de texto (máx. 500 caracteres); sugerencias rápidas («Precios», «Paquetes», «Ver plano», «Hablar con un ejecutivo»); «Dejar mis datos» (abre el formulario flotante); «Nueva conversación»; aviso «Respuestas automáticas; la información final la confirma un ejecutivo».
+Burbuja que abre y minimiza; bienvenida; caja de texto (máx. 500 caracteres); **respuestas solo desde preguntas frecuentes (sin IA)**; sugerencias rápidas («Precios», «Paquetes», «Ver plano», «Hablar con un ejecutivo»); «Déjanos tus datos» (abre el formulario flotante); «Hablar con un ejecutivo» (deriva al WhatsApp del ejecutivo); «Nueva conversación»; aviso «Respuestas de preguntas frecuentes; la información final la confirma un ejecutivo».
 
 ---
 
@@ -89,7 +89,7 @@ Menú: Inicio · Empresas · Plano e inventario · Paquetes · Reservas y ventas
 ### 3.1 Inicio
 
 Tarjetas: ocupación por estado sobre 52, avance de meta (reservado + vendido), ventas y anticipos. Embudo de seguimiento, leads nuevos sin primer contacto, carga por ejecutivo, ocupación por zona y tipo. Filtro de fechas y «Exportar resumen» (CSV).
-**Alertas** (lista con contador; clic abre la empresa o el recurso): stand por expirar, lead sin primer contacto, oportunidad o reserva sin actividad, duplicados pendientes, sistema (n8n detenido, cuenta de envío con error, proveedor de IA agotado, respaldo antiguo).
+**Alertas** (lista con contador; clic abre la empresa o el recurso): stand por expirar, lead sin primer contacto, oportunidad o reserva sin actividad, duplicados pendientes, sistema (n8n detenido, cuenta de envío con error, respaldo antiguo).
 
 ### 3.2 Empresas
 
@@ -100,14 +100,14 @@ Botones: «Nueva empresa», «Importar» (asistente flotante), «Invitar» (sele
 
 | Pestaña | Contenido y acciones |
 |---|---|
-| Resumen | Datos editables (razón social, NIT, rubro, país, departamento, ciudad, web, redes, ejecutivo, No contactar con motivo); contactos (agregar, editar, principal, correo inválido); seguimiento actual |
+| Resumen | Datos editables (razón social, NIT, rubro, país, departamento, ciudad, web, redes, ejecutivo, No contactar con motivo); bloque «Reserva actual» con los stands que la empresa seleccionó y su estado; contactos (agregar, editar, principal, correo inválido); seguimiento actual |
 | Seguimiento | Oportunidades con stands, opción de compra, precio y descuento; línea de tiempo; «Registrar actividad» (tipo*, resumen*, próxima acción), «Cambiar etapa» («Descartado» exige motivo), «Reasignar», «Contacté por WhatsApp», «WhatsApp», «Llamar», «Correo» |
-| Stands | «Reservar stand», «Registrar venta», «Liberar stand» |
+| Stands | Stands seleccionados por oportunidad con su estado (en lenguaje claro y color). Mientras la oportunidad está en negociación: «Cambiar stand» (por otro disponible → el nuevo queda Reservado y el anterior Disponible; el paquete se conserva) y «Agregar stand» (disponible → Reservado). Un stand vendido no se cambia; un stand bloqueado por otro (30 min), reservado o vendido no se selecciona |
 | Documentos | Lista y «Generar documento» (asistente de 3.7.1) |
-| Envíos | Invitaciones y correos enviados y su estado |
+| Envíos | Correos enviados a la empresa con nombre legible («Invitación por correo (texto plano)", «Constancia de reserva", «Correo de seguimiento (N1)", «Aviso interno»…) y su estado |
 | Historial | Auditoría |
 
-**Importar** (ventana en 4 pasos): 1 plantilla CSV descargable y carga (`.csv`, máx. 5 MB; columnas: empresa, rubro, nombre del contacto, cargo, correo, WhatsApp, teléfono, ciudad, país); 2 «Asignar a» (equitativo o un ejecutivo); 3 vista previa (válidas, con error, posibles duplicados) y «Descargar errores»; 4 confirmar y ver resumen. Empresas sin correo, WhatsApp ni teléfono quedan «sin contacto». La carga también acepta `.xlsx` (hasta 5 MB); si los encabezados no son los de la plantilla, aparece el paso de **mapeo de columnas** antes de la vista previa.
+**Importar** (ventana en 4 pasos): 1 plantilla CSV descargable y carga (`.csv`, máx. 5 MB; columnas: empresa, rubro, nombre del contacto, cargo, correo, WhatsApp, teléfono, ciudad, país); 2 «Asignar a» (equitativo o un ejecutivo); 3 vista previa (válidas, con error, posibles duplicados) y «Descargar errores»; 4 confirmar y ver resumen. Empresas sin correo, WhatsApp ni teléfono quedan «sin contacto». La carga es **solo CSV contra la plantilla fija**.
 
 **Duplicados:** comparación lado a lado con «Vincular al existente», «Mantener como distintas», «Fusionar» (confirma) y «Dejar en revisión».
 
@@ -196,10 +196,11 @@ Formulario: nombre*, correo de acceso*, contraseña inicial* (se puede usar inme
 
 ### 3.10 Chat y FAQ
 
+El chat es **solo FAQ (sin IA)**: responde desde las preguntas frecuentes, ofrece «Déjanos tus datos» (formulario corto) y deriva al WhatsApp del ejecutivo. El panel gestiona las preguntas frecuentes y permite revisar las conversaciones para convertirlas en lead.
+
 | Pestaña | Contenido |
 |---|---|
 | Preguntas frecuentes | Pregunta, respuesta, palabras clave, activa; «Nueva», «Editar», «Probar» |
-| Asistente IA | Habilitado, prompt, reglas (tono, temas permitidos y prohibidos, datos que nunca revela), mensaje cuando no hay IA, límites; proveedores (Gemini, Groq, OpenRouter: orden, habilitado, estado, «Probar conexión») |
 | Conversaciones | Fecha, intención, derivada; transcripción; «Convertir en lead» |
 
 ### 3.11 Reportes
@@ -207,6 +208,8 @@ Formulario: nombre*, correo de acceso*, contraseña inicial* (se puede usar inme
 Ocupación (por estado, zona y tipo) · Ventas (monto, anticipos, por paquete, ejecutivo y rubro) · Seguimiento y embudo · Desempeño por ejecutivo (oportunidades, tiempo de primer contacto, ventas, meta) · Origen de leads. Filtros de fecha, ejecutivo, rubro y país; «Exportar CSV».
 
 ### 3.12 Configuración
+
+Son **pocos ajustes esenciales** (los que cambian el negocio): moneda, precio base por m², beneficios básicos, forma de pago, vigencia, descuento máximo del ejecutivo, tiempo de bloqueo, horario y ventana operativa, tope diario, modo de invitaciones y textos legales. No es una lista enorme de parámetros.
 
 | Sección | Campos |
 |---|---|
@@ -218,7 +221,7 @@ Ocupación (por estado, zona y tipo) · Ventas (monto, anticipos, por paquete, e
 | Rubros | Crear, editar, ordenar, activar |
 | Textos legales | Leyenda de la constancia, frase de baja de las invitaciones, aviso de datos |
 | Usuarios | Administradores: crear, bloquear, desactivar |
-| Respaldos | «Descargar respaldo» manual: empresas, contactos, oportunidades, reservas y ventas en Excel. Sin respaldos automáticos (`09` §17); los ejecutivos descargan su cartera desde «Mis reportes» |
+| Respaldos | «Descargar respaldo» manual: empresas, contactos, oportunidades, reservas y ventas en Excel. Sin respaldos automáticos; los ejecutivos descargan su cartera desde «Mis reportes» |
 
 ### 3.13 Auditoría
 
@@ -250,7 +253,7 @@ Lista (código, tipo, empresa, estado, fecha) y «Nuevo documento» (asistente d
 
 ### 4.5 Mis reportes y perfil
 
-Reportes: ocupación general (lectura), mis oportunidades por etapa, mis ventas y mi progreso; «Exportar CSV» y «Descargar respaldo» (mi cartera en Excel, `09` §17). Perfil: nombre, foto, cargo, experiencia, WhatsApp (el cambio lo confirma el administrador), correo público; «Cambiar contraseña».
+Reportes: ocupación general (lectura), mis oportunidades por etapa, mis ventas y mi progreso; «Exportar CSV» y «Descargar respaldo» (mi cartera en Excel). Perfil: nombre, foto, cargo, experiencia, WhatsApp (el cambio lo confirma el administrador), correo público; «Cambiar contraseña».
 
 Notificaciones en la campana: nuevo lead asignado, stand bloqueado, bloqueo por expirar o expirado, reasignación, alerta de seguimiento.
 
@@ -267,9 +270,9 @@ manual de estado con motivo, consulta del inventario completo, exportación de
 reservas/ventas y registro de venta directa para una empresa existente.
 
 La vista tablero y los filtros avanzados de cartera, la acción masiva «No
-contactar», crear empresa dentro de venta directa, la carga `.xlsx` con mapeo de
-columnas, los reportes («Reportes» y «Mis reportes») y la foto de perfil están
-disponibles en la interfaz local. La cartera tiene filtro por etapa y por
+contactar», crear empresa dentro de venta directa, los reportes («Reportes» y «Mis reportes») y la foto de perfil están
+disponibles en la interfaz local. La importación es solo CSV con plantilla. La
+cartera tiene filtro por etapa y por
 ejecutivo, rubro, país, origen, contacto y «No contactar», selección para
 invitar/reasignar y pestaña de duplicados con vincular, mantener distintos,
 fusionar o dejar en revisión. El perfil propio permite editar nombre visible,
@@ -279,7 +282,7 @@ confirma el administrador. La venta directa admite comprobante y contrato
 panel pide la referencia en texto. Las operaciones existentes siguen las
 validaciones y permisos de la API.
 
-**Cierre de brechas de Fase 2 (7 de diciembre de 2026).** El panel añade las
+El panel incluye las
 secciones «Configuración» (§3.12: Empresa, Reservas, Precios, Horario, Evento,
 Documentos, Textos legales, Rubros con crear/editar/ordenar/desactivar, Usuarios
 y Respaldos) y «Auditoría» (§3.13: filtros por entidad y acción, exportación
@@ -297,8 +300,8 @@ detecta que un stand elegido cambió de estado.
 Sigue fuera de la interfaz local únicamente la carga de archivos en la venta
 **cuando no hay almacenamiento configurado**: el panel expone la acción y degrada
 a la referencia en texto; el resto depende de definir las variables `S3_*` de
-`docs/08`. La sección «Respaldos» de Configuración es informativa hasta que el
-workflow `daily` publique el estado del respaldo (Fase 5).
+`docs/08`. La sección «Respaldos» de Configuración es informativa hasta que la
+tarea `daily` (scheduler del backend) publique el estado del respaldo (Fase 5).
 
 **Fase 3 (documentos y envíos).** El administrador añade «Plantillas» (§3.6), con
 creación de borradores, versionado, previsualización de PDF y publicación/aprobación;

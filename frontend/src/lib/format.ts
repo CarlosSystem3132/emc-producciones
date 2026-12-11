@@ -93,6 +93,60 @@ export const STAND_STATUS_LABELS: Record<string, string> = {
   vendido: 'Vendido',
 };
 
+/**
+ * Estado en lenguaje claro para el personal no técnico.
+ * Un bloqueo temporal se muestra como «Reservado (bloqueado 30 min)» con su
+ * cuenta regresiva (`docs/03` §0).
+ */
+export function standDisplayStatus(
+  status: string | null | undefined,
+  holdExpiresAt?: string | null,
+  now: number = Date.now(),
+): string {
+  if (status === 'bloqueado_temporal') {
+    const restante = holdRemainingText(holdExpiresAt, now);
+    return restante ? `Reservado (bloqueado ${restante})` : 'Reservado (bloqueo expirado)';
+  }
+  if (status === 'reservado') return 'Reservado';
+  if (status === 'vendido') return 'Vendido';
+  return 'Disponible';
+}
+
+/** Tiempo restante de un bloqueo en minutos, o cadena vacía si ya venció. */
+export function holdRemainingText(holdExpiresAt?: string | null, now: number = Date.now()): string {
+  if (!holdExpiresAt) return '';
+  const end = new Date(holdExpiresAt).getTime();
+  const diff = end - now;
+  if (!Number.isFinite(diff) || diff <= 0) return '';
+  const mins = Math.ceil(diff / 60000);
+  return `${mins} min`;
+}
+
+/** Clase CSS para colorear el estado (verde/ámbar/azul/gris). */
+export function standStatusClass(status: string | null | undefined): string {
+  if (status === 'disponible') return 'pill pill-green';
+  if (status === 'bloqueado_temporal') return 'pill pill-amber';
+  if (status === 'reservado') return 'pill pill-blue';
+  return 'pill pill-gray';
+}
+
+/** Etiquetas de los tipos de envío (correos) para el panel. */
+export const OUTBOUND_KIND_LABELS: Record<string, string> = {
+  invitacion: 'Invitación por correo (texto plano)',
+  constancia: 'Constancia de reserva',
+  documento: 'Documento (propuesta / contrato)',
+  nutricion: 'Correo de seguimiento (N1)',
+  interno: 'Aviso interno al ejecutivo',
+};
+
+/** Etiquetas del estado de un envío. */
+export const OUTBOUND_STATUS_LABELS: Record<string, string> = {
+  en_cola: 'En espera de envío',
+  enviado: 'Enviado',
+  error: 'Error al enviar',
+  pausado: 'Pausado',
+};
+
 /** Escapa un valor para un archivo CSV. */
 function csvCell(value: unknown): string {
   const text = value === null || value === undefined ? '' : String(value);
