@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { SubmitEvent } from 'react';
 import { apiGet, apiPatch, apiPost, apiPut, apiUpload, ApiError, fetchAllPages, restoreSession, setAccessToken } from '../lib/api';
 import type { AuditEntry, Company, CompanyCreateResult, Contact, DashboardData, ExecutiveHome, ExecutiveOut, FileUploadOut, InviteResult, Lead, OutboundMessageOut, Package, Reservation, Rubro, Stand, StandEvent, TokenResponse, UserOut, Zone } from '../lib/types';
-import { formatDate, formatDateTime, formatMoney, SEGUIMIENTO_LABELS, SEGUIMIENTO_ORDER, STAND_STATUS_LABELS } from '../lib/format';
+import { downloadBlob, formatDate, formatDateTime, formatMoney, toCsv, SEGUIMIENTO_LABELS, SEGUIMIENTO_ORDER, STAND_STATUS_LABELS } from '../lib/format';
 import DocumentsPanel from './DocumentsPanel';
 import DuplicatesPanel from './DuplicatesPanel';
 import ChatFaqPanel from './ChatFaqPanel';
@@ -187,7 +187,7 @@ export default function PanelApp() {
     return () => { active = false; };
   }, []);
 
-  async function login(event: FormEvent<HTMLFormElement>) {
+  async function login(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setError('');
@@ -246,7 +246,7 @@ export default function PanelApp() {
     }
   }
 
-  async function saveStand(event: FormEvent<HTMLFormElement>) {
+  async function saveStand(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (user?.role !== 'admin' || !selected || !('zone_id' in selected)) return;
     const form = new FormData(event.currentTarget);
@@ -276,7 +276,7 @@ export default function PanelApp() {
     }
   }
 
-  async function savePackage(event: FormEvent<HTMLFormElement>) {
+  async function savePackage(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (user?.role !== 'admin' || !selected || !('benefits' in selected)) return;
     const form = new FormData(event.currentTarget);
@@ -304,7 +304,7 @@ export default function PanelApp() {
     }
   }
 
-  async function saveCompany(event: FormEvent<HTMLFormElement>) {
+  async function saveCompany(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!user || !selected || !('legal_name' in selected)) return;
     const company = selected as Company;
@@ -330,7 +330,7 @@ export default function PanelApp() {
     }
   }
 
-  async function createCompany(event: FormEvent<HTMLFormElement>) {
+  async function createCompany(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!user) return;
     const form = new FormData(event.currentTarget);
@@ -365,7 +365,7 @@ export default function PanelApp() {
     }
   }
 
-  async function saveExecutive(event: FormEvent<HTMLFormElement>) {
+  async function saveExecutive(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (user?.role !== 'admin' || !selected || !('profile' in selected)) return;
     const executive = selected as ExecutiveOut;
@@ -396,7 +396,7 @@ export default function PanelApp() {
     }
   }
 
-  async function createExecutive(event: FormEvent<HTMLFormElement>) {
+  async function createExecutive(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (user?.role !== 'admin') return;
     const form = new FormData(event.currentTarget);
@@ -453,7 +453,7 @@ export default function PanelApp() {
     } finally { setBusy(false); }
   }
 
-  async function changeStandStatus(event: FormEvent<HTMLFormElement>) {
+  async function changeStandStatus(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (user?.role !== 'admin' || !selected || !('zone_id' in selected)) return;
     const form = new FormData(event.currentTarget);
@@ -475,7 +475,7 @@ export default function PanelApp() {
     }
   }
 
-  async function saveActivity(event: FormEvent<HTMLFormElement>) {
+  async function saveActivity(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!user || !selected || !('code' in selected) || !('stage' in selected)) return;
     const lead = selected as Lead;
@@ -499,7 +499,7 @@ export default function PanelApp() {
     }
   }
 
-  async function changeLeadStage(event: FormEvent<HTMLFormElement>) {
+  async function changeLeadStage(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!user || !selected || !('stage' in selected) || !('code' in selected)) return;
     const lead = selected as Lead;
@@ -520,7 +520,7 @@ export default function PanelApp() {
     }
   }
 
-  async function reserveStand(event: FormEvent<HTMLFormElement>) {
+  async function reserveStand(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!user || !selected || !('stage' in selected) || !('code' in selected)) return;
     const lead = selected as Lead;
@@ -544,7 +544,7 @@ export default function PanelApp() {
     }
   }
 
-  async function updateReservation(event: FormEvent<HTMLFormElement>, action: 'sell' | 'release' | 'cancel') {
+  async function updateReservation(event: SubmitEvent<HTMLFormElement>, action: 'sell' | 'release' | 'cancel') {
     event.preventDefault();
     if (!user || !selected || !('stand_id' in selected) || !('status' in selected)) return;
     const reservation = selected as Reservation;
@@ -607,7 +607,7 @@ export default function PanelApp() {
     }
   }
 
-  async function createDirectSale(event: FormEvent<HTMLFormElement>) {
+  async function createDirectSale(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (user?.role !== 'admin') return;
     const form = new FormData(event.currentTarget);
@@ -766,7 +766,7 @@ export default function PanelApp() {
   }
 
   /** «Reservar para un cliente» (`docs/03` §4.3 y `docs/05` §2.4). */
-  async function reserveForClient(event: FormEvent<HTMLFormElement>, standId: number) {
+  async function reserveForClient(event: SubmitEvent<HTMLFormElement>, standId: number) {
     event.preventDefault();
     if (!user) return;
     const form = new FormData(event.currentTarget);
@@ -823,7 +823,7 @@ export default function PanelApp() {
   }
 
   /** `docs/03` §3.3: crear un stand en el inventario. */
-  async function createStand(event: FormEvent<HTMLFormElement>) {
+  async function createStand(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (user?.role !== 'admin') return;
     const form = new FormData(event.currentTarget);
@@ -849,7 +849,7 @@ export default function PanelApp() {
   }
 
   /** `docs/03` §3.3: «Ajustar precio masivo» sobre una selección, con vista previa. */
-  async function applyBulkPrice(event: FormEvent<HTMLFormElement>) {
+  async function applyBulkPrice(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (user?.role !== 'admin') return;
     const form = new FormData(event.currentTarget);
@@ -873,7 +873,7 @@ export default function PanelApp() {
   }
 
   /** `docs/03` §3.4: crear un paquete comercial. */
-  async function createPackage(event: FormEvent<HTMLFormElement>) {
+  async function createPackage(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (user?.role !== 'admin') return;
     const form = new FormData(event.currentTarget);
@@ -924,7 +924,7 @@ export default function PanelApp() {
     } finally { setBusy(false); }
   }
 
-  async function saveSelfProfile(event: FormEvent<HTMLFormElement>) {
+  async function saveSelfProfile(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (user?.role !== 'ejecutivo') return;
     const form = new FormData(event.currentTarget);
@@ -949,7 +949,7 @@ export default function PanelApp() {
     finally { setBusy(false); }
   }
 
-  async function changePassword(event: FormEvent<HTMLFormElement>) {
+  async function changePassword(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
@@ -964,7 +964,7 @@ export default function PanelApp() {
     finally { setBusy(false); }
   }
 
-  async function requestRecovery(event: FormEvent<HTMLFormElement>) {
+  async function requestRecovery(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setBusy(true); setError(''); setNotice('');
@@ -977,7 +977,7 @@ export default function PanelApp() {
     } finally { setBusy(false); }
   }
 
-  async function applyResetToken(event: FormEvent<HTMLFormElement>) {
+  async function applyResetToken(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
@@ -1077,12 +1077,20 @@ export default function PanelApp() {
       .map((lead) => new Date(lead.last_activity_at as string).getTime());
     return stamps.length ? formatDate(new Date(Math.max(...stamps)).toISOString()) : '—';
   };
-  /** Nombre del ejecutivo propietario (`docs/03` §3.2: columna «Ejecutivo»). */
-  const executiveNameOf = (company: Company) => {
-    const found = executives.find((item) => item.id === company.owner_executive_id);
-    if (found) return found.profile?.display_name ?? found.full_name;
-    return user && company.owner_executive_id === user.id ? user.full_name : 'Sin ejecutivo';
+  /** Nombre de la empresa por su ID; nunca el número (`docs/03` §3.2). */
+  const companyNameOf = (companyId: number | null | undefined) => {
+    if (!companyId) return '—';
+    return companies.find((item) => item.id === companyId)?.legal_name ?? `Empresa #${companyId}`;
   };
+  /** Nombre visible de un usuario por su ID; nunca el número (`docs/03`). */
+  const executiveLabel = (userId: number | null | undefined) => {
+    if (!userId) return 'Sin ejecutivo';
+    const found = executives.find((item) => item.id === userId);
+    if (found) return found.profile?.display_name ?? found.full_name;
+    return user && user.id === userId ? user.full_name : `Ejecutivo #${userId}`;
+  };
+  /** Nombre del ejecutivo propietario (`docs/03` §3.2: columna «Ejecutivo»). */
+  const executiveNameOf = (company: Company) => executiveLabel(company.owner_executive_id);
   /** Empresas visibles con los filtros en chips (`docs/03` §3.2). */
   const visibleCompanies = companies.filter((company) =>
     (!stageFilter || company.seguimiento === stageFilter)
@@ -1122,15 +1130,11 @@ export default function PanelApp() {
       ...summary.inactive.items.map((item) => [item.lead_code, item.company, item.last_activity_at]),
     ];
     const csv = rows.map((row) => row.map(quote).join(',')).join('\r\n');
-    const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }));
-    const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'resumen-inicio-emc.csv'; anchor.click(); URL.revokeObjectURL(url);
+    downloadBlob('resumen-inicio-emc.csv', `\uFEFF${csv}`);
   };
   const exportCompanies = () => {
-    const quote = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`;
-    const csv = [['empresa', 'pais', 'ciudad', 'seguimiento', 'origen', 'no_contactar'], ...companies.map((company) => [company.legal_name, company.country, company.city, company.seguimiento, company.origin, company.do_not_contact ? 'sí' : 'no'])]
-      .map((row) => row.map(quote).join(',')).join('\r\n');
-    const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' }));
-    const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'empresas-emc.csv'; anchor.click(); URL.revokeObjectURL(url);
+    const rows = [['empresa', 'pais', 'ciudad', 'seguimiento', 'origen', 'no_contactar'], ...companies.map((company) => [company.legal_name, company.country, company.city ?? '', company.seguimiento ?? 'sin_seguimiento', company.origin ?? '', company.do_not_contact ? 'sí' : 'no'])];
+    downloadBlob('empresas-emc.csv', toCsv(rows), 'text/csv');
   };
 
   return (
@@ -1227,7 +1231,7 @@ export default function PanelApp() {
                     }
                   />
                 </label>
-                <button onClick={() => openCompany(company)}>
+                <button type="button" className="panel-list-row-main" onClick={() => openCompany(company)}>
                   <strong>{company.legal_name}</strong>
                   <span>
                     {rubros.find((item) => item.id === company.rubro_id)?.name ?? 'Sin rubro'} · {executiveNameOf(company)} ·{' '}
@@ -1238,6 +1242,12 @@ export default function PanelApp() {
                     {company.contact_status === 'con_contacto' ? 'Contacto ✓' : 'Sin contacto —'}{company.do_not_contact ? ' · No contactar' : ''}
                   </small>
                 </button>
+                <div className="panel-row-actions">
+                  <button type="button" className="btn btn-secondary" onClick={() => openCompany(company)}>Ver detalle</button>
+                  {!company.do_not_contact && (
+                    <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => inviteCompanies([company.id])}>Invitar</button>
+                  )}
+                </div>
               </div>
             ))}{visibleCompanies.length === 0 && <p>No hay empresas con los filtros elegidos.</p>}</div>
           )}
@@ -1440,7 +1450,9 @@ export default function PanelApp() {
           <h1>Oportunidades</h1>
           <div className="panel-list">{leads.map((lead) => (
             <button key={lead.id} onClick={() => setSelected(lead)}>
-              <strong>{lead.code}</strong><span>{SEGUIMIENTO_LABELS[lead.stage] ?? lead.stage}</span><small>{lead.message ?? 'Solicitud comercial'}</small>
+              <strong>{lead.code} · {companyNameOf(lead.company_id)}</strong>
+              <span>{SEGUIMIENTO_LABELS[lead.stage] ?? lead.stage} · {executiveLabel(lead.executive_id)}</span>
+              <small>{lead.message ?? 'Solicitud comercial'}</small>
             </button>
           ))}{leads.length === 0 && <p>No hay oportunidades asignadas.</p>}</div>
         </section>}
@@ -1449,17 +1461,32 @@ export default function PanelApp() {
           {error && <p role="alert">{error}</p>}
           {notice && <p role="status">{notice}</p>}
           {user.role === 'admin' && <div className="panel-toolbar"><button className="btn btn-primary" onClick={() => { setError(''); setCreatingDirectSale(true); }}>Registrar venta directa</button><button className="btn btn-secondary" onClick={() => {
-            const quote = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`;
-            const csv = [['empresa_id', 'stand_id', 'paquete_id', 'estado', 'monto', 'anticipo', 'ejecutivo_id'], ...reservations.map((row) => [row.lead_id, row.stand_id, row.package_id, row.status, row.total_amount, row.advance_amount, row.executive_id])].map((row) => row.map(quote).join(',')).join('\r\n');
-            const url = URL.createObjectURL(new Blob([`\uFEFF${csv}`], { type: 'text/csv;charset=utf-8' })); const anchor = document.createElement('a'); anchor.href = url; anchor.download = 'reservas-ventas.csv'; anchor.click(); URL.revokeObjectURL(url);
+            const rows = [
+              ['stand', 'oportunidad', 'empresa', 'paquete', 'estado', 'monto', 'anticipo', 'moneda', 'ejecutivo'],
+              ...reservations.map((row) => {
+                const lead = leads.find((item) => item.id === row.lead_id);
+                return [
+                  stands.find((item) => item.id === row.stand_id)?.code ?? `#${row.stand_id}`,
+                  lead?.code ?? `#${row.lead_id}`,
+                  companyNameOf(lead?.company_id),
+                  packages.find((item) => item.id === row.package_id)?.name ?? 'Beneficios básicos',
+                  row.status,
+                  row.total_amount ?? '',
+                  row.advance_amount ?? '',
+                  row.currency ?? '$us',
+                  executiveLabel(row.executive_id),
+                ];
+              }),
+            ];
+            downloadBlob('reservas-ventas.csv', toCsv(rows), 'text/csv');
           }}>Exportar CSV</button></div>}
           <div className="panel-list">{reservations.map((reservation) => {
             const stand = stands.find((row) => row.id === reservation.stand_id);
             const lead = leads.find((row) => row.id === reservation.lead_id);
             return <button key={reservation.id} onClick={() => { setError(''); setSelected(reservation); }}>
-              <strong>{stand?.code ?? `Stand #${reservation.stand_id}`} · {lead?.code ?? `EMC-${reservation.lead_id}`}</strong>
-              <span>{reservation.status === 'vendido' ? 'Vendido' : 'Reservado'}</span>
-              <small>{reservation.currency ?? '$us'} {reservation.total_amount ?? 'Pendiente de venta'}</small>
+              <strong>{stand?.code ?? `Stand #${reservation.stand_id}`} · {lead?.code ?? `#${reservation.lead_id}`}</strong>
+              <span>{companyNameOf(lead?.company_id)} · {executiveLabel(reservation.executive_id)}</span>
+              <small>{reservation.status === 'vendido' ? 'Vendido' : reservation.status === 'cancelado' ? 'Cancelado' : 'Reservado'} · {reservation.currency ?? '$us'} {reservation.total_amount ?? 'Pendiente de venta'}</small>
             </button>;
           })}{reservations.length === 0 && <p>No hay reservas asignadas.</p>}</div>
         </section>}
@@ -1486,8 +1513,8 @@ export default function PanelApp() {
                 if (!visible) return null;
                 const lead = reservation ? leads.find((row) => row.id === reservation.lead_id) : null;
                 return <>
-                  <dt>Empresa</dt><dd>{lead ? companies.find((company) => company.id === lead.company_id)?.legal_name ?? `Empresa #${lead.company_id}` : '—'}</dd>
-                  <dt>Ejecutivo</dt><dd>{reservation ? executives.find((item) => item.id === reservation.executive_id)?.full_name ?? reservation.executive_id ?? '—' : '—'}</dd>
+                  <dt>Empresa</dt><dd>{lead ? companyNameOf(lead.company_id) : '—'}</dd>
+                  <dt>Ejecutivo</dt><dd>{reservation ? executiveLabel(reservation.executive_id) : '—'}</dd>
                 </>;
               })()}
             </dl>
@@ -1502,7 +1529,7 @@ export default function PanelApp() {
             {user.role === 'ejecutivo' && selected.enabled && selected.status === 'disponible' && (
               <form className="panel-edit-form" onSubmit={(event) => void reserveForClient(event, selected.id)}>
                 <h3>Reservar para un cliente</h3>
-                <label>Oportunidad propia<select name="lead_id" required defaultValue="">{leads.filter((lead) => lead.executive_id === user.id && !['vendido', 'descartado'].includes(lead.stage)).map((lead) => <option key={lead.id} value={lead.id}>{lead.code} · {companies.find((company) => company.id === lead.company_id)?.legal_name ?? lead.company_id}</option>)}</select></label>
+                <label>Oportunidad propia<select name="lead_id" required defaultValue="">{leads.filter((lead) => lead.executive_id === user.id && !['vendido', 'descartado'].includes(lead.stage)).map((lead) => <option key={lead.id} value={lead.id}>{lead.code} · {companyNameOf(lead.company_id)}</option>)}</select></label>
                 <label>Paquete<select name="package_id"><option value="">Beneficios básicos</option>{packages.filter((item) => item.active).map((item) => <option key={item.id} value={item.id}>{item.name} · {item.currency} {item.price}</option>)}</select></label>
                 <button className="btn btn-primary" disabled={busy || !leads.some((lead) => lead.executive_id === user.id && !['vendido', 'descartado'].includes(lead.stage))}>Reservar para un cliente</button>
               </form>
@@ -1547,7 +1574,7 @@ export default function PanelApp() {
             </div>}
           </> : 'stage' in selected ? <>
             <span className="section-tag">Oportunidad</span><h2>{(selected as Lead).code}</h2>
-            <dl><dt>Etapa</dt><dd>{(selected as Lead).stage}</dd><dt>Empresa</dt><dd>{(selected as Lead).company_id}</dd><dt>Última actividad</dt><dd>{(selected as Lead).last_activity_at ? formatDateTime((selected as Lead).last_activity_at!) : '—'}</dd></dl>
+            <dl><dt>Etapa</dt><dd>{SEGUIMIENTO_LABELS[(selected as Lead).stage] ?? (selected as Lead).stage}</dd><dt>Empresa</dt><dd>{companyNameOf((selected as Lead).company_id)}</dd><dt>Ejecutivo</dt><dd>{executiveLabel((selected as Lead).executive_id)}</dd><dt>Última actividad</dt><dd>{(selected as Lead).last_activity_at ? formatDateTime((selected as Lead).last_activity_at!) : '—'}</dd></dl>
             {error && <p role="alert">{error}</p>}
             <form className="panel-edit-form" onSubmit={changeLeadStage}>
               <h3>Seguimiento</h3>
@@ -1615,7 +1642,7 @@ export default function PanelApp() {
             const tabLabel = { resumen: 'Resumen', seguimiento: 'Seguimiento', stands: 'Stands', documentos: 'Documentos', envios: 'Envíos', historial: 'Historial' } as const;
             return <>
               <span className="section-tag">Empresa</span><h2>{company.legal_name}</h2>
-              <dl><dt>Seguimiento</dt><dd>{company.seguimiento?.replaceAll('_', ' ') ?? 'Sin seguimiento'}</dd><dt>Origen</dt><dd>{company.origin ?? '—'}</dd><dt>Ejecutivo</dt><dd>{company.owner_executive_id ?? 'Sin asignar'}</dd></dl>
+              <dl><dt>Seguimiento</dt><dd>{company.seguimiento?.replaceAll('_', ' ') ?? 'Sin seguimiento'}</dd><dt>Origen</dt><dd>{company.origin ?? '—'}</dd><dt>Ejecutivo</dt><dd>{executiveNameOf(company)}</dd></dl>
               {error && <p role="alert">{error}</p>}
               <div className="panel-toolbar">
                 {(Object.keys(tabLabel) as (keyof typeof tabLabel)[]).map((item) => (
@@ -1689,7 +1716,7 @@ export default function PanelApp() {
                   ))}
                   {companyReservations.length === 0 && <p>Sin stands reservados.</p>}
                 </div>
-                {user.role !== 'admin' && companyLeads.length > 0 && (
+                {companyLeads.length > 0 && (
                   <form className="panel-edit-form" onSubmit={(event) => {
                     event.preventDefault();
                     const standId = Number(new FormData(event.currentTarget).get('stand_id'));
@@ -1738,8 +1765,8 @@ export default function PanelApp() {
             </>;
           })() : <>
             <span className="section-tag">Reserva</span>
-            <h2>Stand {stands.find((stand) => stand.id === (selected as Reservation).stand_id)?.code ?? (selected as Reservation).stand_id}</h2>
-            <dl><dt>Estado</dt><dd>{(selected as Reservation).status}</dd><dt>Oportunidad</dt><dd>{leads.find((lead) => lead.id === (selected as Reservation).lead_id)?.code ?? (selected as Reservation).lead_id}</dd><dt>Monto</dt><dd>{(selected as Reservation).currency ?? '$us'} {(selected as Reservation).total_amount ?? 'Por confirmar'}</dd></dl>
+            <h2>Stand {stands.find((stand) => stand.id === (selected as Reservation).stand_id)?.code ?? `Stand #${(selected as Reservation).stand_id}`}</h2>
+            <dl><dt>Estado</dt><dd>{(selected as Reservation).status === 'vendido' ? 'Vendido' : (selected as Reservation).status === 'cancelado' ? 'Cancelado' : 'Reservado'}</dd><dt>Oportunidad</dt><dd>{leads.find((lead) => lead.id === (selected as Reservation).lead_id)?.code ?? `#${(selected as Reservation).lead_id}`}</dd><dt>Empresa</dt><dd>{companyNameOf(leads.find((lead) => lead.id === (selected as Reservation).lead_id)?.company_id)}</dd><dt>Ejecutivo</dt><dd>{executiveLabel((selected as Reservation).executive_id)}</dd><dt>Monto</dt><dd>{(selected as Reservation).currency ?? '$us'} {(selected as Reservation).total_amount ?? 'Por confirmar'}</dd></dl>
             {error && <p role="alert">{error}</p>}
             {(selected as Reservation).status === 'reservado' && <>
               <form className="panel-edit-form" onSubmit={(event) => updateReservation(event, 'sell')}>

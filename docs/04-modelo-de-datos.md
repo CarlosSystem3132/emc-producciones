@@ -291,7 +291,7 @@ revoca los refrescos del usuario.
 | Archivos | `POST /files` (multipart: `file` + `purpose` = `comprobante`\|`contrato`\|`avatar`\|`logo`; máx. 10 MB), `GET /files/url?key=` (URL firmada de lectura). El administrador puede leer todos; el ejecutivo solo su avatar y comprobantes/contratos de sus reservas. Sin R2 configurado responde `storage_not_configured` (`docs/08`) |
 | Chat | CRUD `/faq` y `POST /faq/{id}/test` («Probar»), `GET/PUT /chat/config`, `GET/PUT /llm/providers`, `POST /llm/providers/{id}/test`, `GET /conversations`, `GET /conversations/{id}`, `POST /conversations/{id}/to-lead` |
 | Notificaciones | `GET /notifications` (filtro `unread`), `POST /notifications/{id}/read` — las suyas, para la campana |
-| Otros | `GET /dashboard` (filtros `since`/`until`; incluye `duplicates_pending` e `inactive`), `GET /alerts`, `GET /reports` (filtros `since`, `until`, `executive_id`, `rubro_id`, `country`), `GET /audit`, `GET /alerts` |
+| Otros | `GET /dashboard` (filtros `since`/`until`; incluye `duplicates_pending` e `inactive`), `GET /alerts`, `GET /reports` (filtros `since`, `until`, `executive_id`, `rubro_id`, `country`), `GET /backup` (respaldo manual en XLSX, `03` §3.12), `GET /audit`, `GET /alerts` |
 
 `POST /users` exige que el administrador envíe la contraseña inicial de la
 cuenta. El usuario puede iniciar sesión con ella inmediatamente; la API no
@@ -311,7 +311,7 @@ las del administrador: cada usuario solo ve y marca las suyas.
 | Oportunidades | `GET /leads`, `GET /leads/{id}`, `PATCH /leads/{id}`, `POST /leads/{id}/activities`, `/first-contact`, `/stage`, `/discard` |
 | Plano y reservas | `GET /stands`, `POST /stands/{id}/reserve`, `POST /reservations/{id}/sell` (con `currency`, `proof_key`, `contract_key`), `/release` |
 | Documentos | `GET /documents`, `GET /templates` (solo publicadas), `POST /templates/{id}/preview`, `POST /documents`, `POST /documents/{id}/send`, `GET /documents/{id}/download` |
-| Perfil, reportes y archivos | `GET/PUT /profile`, `POST /password/change`, `GET /reports` («Mis reportes»: ocupación general, cartera propia y meta), `POST /files` (`comprobante`, `contrato`, `avatar`), `GET /files/url?key=` |
+| Perfil, reportes y archivos | `GET/PUT /profile`, `POST /password/change`, `GET /reports` («Mis reportes»: ocupación general, cartera propia y meta), `GET /backup` (respaldo manual de su cartera en XLSX, `03` §4.5), `POST /files` (`comprobante`, `contrato`, `avatar`), `GET /files/url?key=` |
 
 
 ### 6.5 Interna para n8n (`/v1/internal`)
@@ -324,8 +324,11 @@ Todas exigen `X-Internal-Key` (401 sin ella), son idempotentes y registran una f
 | GET | `/documents/{id}/pdf?claim_token=` | — | `application/pdf` |
 | POST | `/outbound/{id}/result` | `{claim_token, status: enviado\|fallido, error}` | `{status, next_attempt_at}` |
 | POST | `/tick` | — | `{released, alerts, invitations_scheduled, requeued, health}` |
-| POST | `/daily` | — | `{alerts, backup_age_hours, cleaned}` |
+| POST | `/daily` | — | `{alerts, cleaned}` |
 | POST | `/alerts/system` | `{workflow, message}` | `{created}` |
+
+`daily` no lleva la alerta de «respaldo antiguo» ni `backup_age_hours`: el
+respaldo es manual desde el panel por decisión del dueño (`09` §17).
 
 Rutas públicas de salud: `GET /health` (sin base), `GET /ready` (con base) y `GET /health/automation` (solo `ok` o `error` según el latido de n8n; responde 503 cuando hay un problema, para que cron-job.org avise).
 

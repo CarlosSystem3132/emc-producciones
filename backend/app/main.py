@@ -11,7 +11,9 @@ prefijo de rol, de modo que la superficie de `docs/04` §6.3 (admin) y §6.4
 
 from __future__ import annotations
 
-from fastapi import FastAPI, HTTPException
+from collections.abc import Awaitable, Callable
+
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -22,6 +24,8 @@ from app.core.errors import ProblemError, http_exception_handler
 from app.modules.assignment.router import admin_router as assignment_admin
 from app.modules.audit.router import admin_router as audit_admin
 from app.modules.auth.router import router as auth_routes
+from app.modules.backup.router import admin_router as backup_admin
+from app.modules.backup.router import exec_router as backup_exec
 from app.modules.chat.router import admin_router as chat_admin
 from app.modules.chat.router import public_router as chat_public
 from app.modules.companies.router import admin_router as companies_admin
@@ -90,6 +94,7 @@ ADMIN_ROUTERS = (
     notifications_admin,
     dashboard_admin,
     reports_admin,
+    backup_admin,
     files_admin,
 )
 
@@ -105,6 +110,7 @@ EXEC_ROUTERS = (
     notifications_exec,
     dashboard_exec,
     reports_exec,
+    backup_exec,
     outbound_exec,
     files_exec,
 )
@@ -126,6 +132,21 @@ def create_app() -> FastAPI:
             allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
             allow_headers=["Authorization", "Content-Type", "X-Internal-Key", "Idempotency-Key"],
         )
+
+    @application.middleware("http")
+    async def security_headers(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        """Cabeceras de seguridad (`docs/04` §8); HSTS solo cuando llega por HTTPS."""
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        if request.url.scheme == "https":
+            response.headers.setdefault(
+                "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+            )
+        return response
 
     application.add_exception_handler(ProblemError, http_exception_handler)
     application.add_exception_handler(HTTPException, http_exception_handler)

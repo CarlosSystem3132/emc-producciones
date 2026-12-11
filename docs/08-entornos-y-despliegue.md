@@ -77,7 +77,9 @@ N8N_BLOCK_ENV_ACCESS_IN_NODE=false (solo con acceso restringido a editores confi
 **Local:** copiar `.env.example` de la raíz a `.env`; Compose lee ese archivo y
 reenvía `GEMINI_API_KEY`, `GROQ_API_KEY` y `OPENROUTER_API_KEY` únicamente a la
 API. Las claves se pueden dejar vacías para usar FAQ y la respuesta de respaldo.
-`backend/.env.example` lista la configuración de FastAPI fuera de Compose. Nunca
+Para correr la API fuera de Compose no hay un `.env` aparte: ver `11` §4
+(variables mínimas por `export`); el `.env.example` de la raíz es la única
+referencia completa de variables del backend. Nunca
 poner claves de IA en `frontend/.env` (`PUBLIC_*` se envía al navegador). La
 plantilla `frontend/.env.example` apunta a `http://localhost:8000` para evitar
 que las pruebas locales llamen a producción. El contenedor `n8n` usa `API_BASE_URL=http://api:8000`
@@ -163,6 +165,11 @@ El navegador bloquea las cookies entre sitios distintos. En local, un proxy (Cad
 - Producción: SMTP de Hostinger desde n8n; `Reply-To` = correo público del ejecutivo; SPF, DKIM y DMARC del dominio verificados antes del primer envío; tope diario y calentamiento por cuenta (`sender_accounts`).
 
 ## 8. Respaldos y monitoreo
+
+> **Decisión del dueño (9 de diciembre de 2026):** el respaldo se realiza de
+> manera **manual desde el panel**; se omite la automatización de `pg_dump`/R2 y
+> la restauración programada (`09` §17). El bloque siguiente queda como
+> referencia de la opción automatizada, no como alcance de entrega.
 
 - GitHub Actions: `pg_dump` diario, cifrado, a R2; retención 14–30 días (`06` AF-11).
 - Restauración probada antes del lanzamiento y luego mensual en una rama temporal de Neon.

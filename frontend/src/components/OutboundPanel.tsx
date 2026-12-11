@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { SubmitEvent } from 'react';
 import { apiDelete, apiGet, apiPost, apiPut, ApiError, fetchAllPages } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import type { OutboundMessageOut, SenderAccountOut, SuppressionItem } from '../lib/types';
@@ -89,7 +89,7 @@ export default function OutboundPanel() {
     }, 'No se pudo cancelar el envío.');
   }
 
-  async function addSuppression(event: FormEvent<HTMLFormElement>) {
+  async function addSuppression(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     await run(async () => {
@@ -117,7 +117,7 @@ export default function OutboundPanel() {
     }, 'No se pudo retirar el registro.');
   }
 
-  async function saveCap(account: SenderAccountOut, event: FormEvent<HTMLFormElement>) {
+  async function saveCap(account: SenderAccountOut, event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const raw = String(form.get('daily_cap') ?? '').trim();
@@ -140,7 +140,7 @@ export default function OutboundPanel() {
     }, 'No se pudo encolar el correo de prueba.');
   }
 
-  async function saveInvitations(event: FormEvent<HTMLFormElement>) {
+  async function saveInvitations(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     await run(async () => {
       await apiPut('/v1/admin/settings/invitations.mode', { value: mode }, { auth: true });

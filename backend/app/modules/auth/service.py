@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import utc_now
@@ -184,7 +184,12 @@ async def request_password_reset(session: AsyncSession, email: str) -> None:
 
     from app.modules.outbound import service as outbound_service
 
-    base = (get_settings().panel_url or "").rstrip("/")
+    # Enlace absoluto: `panel_url` o, en su defecto, el sitio público + /panel
+    # (un enlace relativo en el correo no funciona desde el buzón, `docs/09` §20).
+    settings = get_settings()
+    base = (settings.panel_url or "").rstrip("/")
+    if not base and settings.public_site_url:
+        base = f"{settings.public_site_url.rstrip('/')}/panel"
     link = f"{base}/?reset_token={raw}" if base else f"/?reset_token={raw}"
     await outbound_service.enqueue(
         session,
@@ -230,3 +235,20 @@ async def reset_password(session: AsyncSession, token: str, new_password: str) -
             refresh.revoked_at = now
     await session.commit()
     return user
+
+
+async def purge_expired_tokens(session: AsyncSession) -> int:
+    """Elimina los tokens vencidos (limpieza de `daily`, `docs/06` AF-02).
+
+    Borra `refresh_tokens` y `password_reset_tokens` ya vencidos; los vigentes
+    no se tocan. Devuelve la cantidad de filas eliminadas.
+    """
+    now = utc_now()
+    refreshes = await session.execute(
+        delete(RefreshToken).where(RefreshToken.expires_at < now)
+    )
+    resets = await session.execute(
+        delete(PasswordResetToken).where(PasswordResetToken.expires_at < now)
+    )
+    await session.commit()
+    return int(refreshes.rowcount or 0) + int(resets.rowcount or 0)

@@ -15,11 +15,13 @@ Pydantic antes de mostrarse. El chat nunca recibe datos de clientes.
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.clock import utc_now
 from app.core.errors import ProblemError
 from app.core.public_guard import check_chat_rate_limit
 from app.modules.chat import tools
@@ -47,6 +49,9 @@ DERIVED_ACTIONS = frozenset({"abrir_formulario", "hablar_ejecutivo"})
 
 #: Historia que se envía al modelo; suficiente para el contexto sin crecer.
 HISTORY_TURNS = 6
+
+#: Días que se conserva una conversación antes de la limpieza de `daily`.
+CHAT_RETENTION_DAYS = 90
 
 #: Roles internos del chat hacia los roles que exige la API del proveedor.
 #: Sin este mapeo el proveedor rechaza la conversación por rol desconocido.
@@ -371,3 +376,15 @@ async def convert_to_lead(
         created_by=user_id,
     )
     return result
+
+
+async def purge_old_sessions(db: AsyncSession, *, days: int = CHAT_RETENTION_DAYS) -> int:
+    """Elimina las sesiones de chat antiguas (limpieza de `daily`, `docs/06` AF-02).
+
+    Los mensajes caen con la cascada de `conversations` (`docs/04` §1.5).
+    Devuelve la cantidad de conversaciones eliminadas.
+    """
+    cutoff = utc_now() - timedelta(days=days)
+    result = await db.execute(delete(Conversation).where(Conversation.updated_at < cutoff))
+    await db.commit()
+    return int(result.rowcount or 0)

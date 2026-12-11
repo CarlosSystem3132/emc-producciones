@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { SubmitEvent } from 'react';
 import { apiPost, ApiError } from '../lib/api';
 import { openRequestForm } from '../lib/publicState';
 import type { ChatAction, ChatReplyOut } from '../lib/types';
@@ -152,7 +152,7 @@ export default function ChatWidget() {
     }
   }
 
-  function submit(event: FormEvent<HTMLFormElement>): void {
+  function submit(event: SubmitEvent<HTMLFormElement>): void {
     event.preventDefault();
     void send(draft);
   }

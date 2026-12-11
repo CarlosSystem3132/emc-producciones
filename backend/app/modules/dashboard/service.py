@@ -194,7 +194,7 @@ async def duplicates_pending(db: AsyncSession) -> int:
 
 
 async def inactive_items(
-    db: AsyncSession, *, limit: int = 10, executive_id: int | None = None
+    db: AsyncSession, *, limit: int | None = 10, executive_id: int | None = None
 ) -> dict[str, Any]:
     """Oportunidades abiertas sin actividad tras `alerts.inactive_days` (`docs/03` §3.1).
 
@@ -207,15 +207,15 @@ async def inactive_items(
     conditions = [Lead.stage.in_(OPEN_STAGES), Lead.last_activity_at <= threshold]
     if executive_id is not None:
         conditions.append(Lead.executive_id == executive_id)
-    rows = (
-        await db.execute(
-            select(Lead.id, Lead.code, Company.legal_name, Lead.last_activity_at)
-            .join(Company, Company.id == Lead.company_id)
-            .where(*conditions)
-            .order_by(Lead.last_activity_at.asc())
-            .limit(limit)
-        )
-    ).all()
+    stmt = (
+        select(Lead.id, Lead.code, Company.legal_name, Lead.last_activity_at, Lead.executive_id)
+        .join(Company, Company.id == Lead.company_id)
+        .where(*conditions)
+        .order_by(Lead.last_activity_at.asc())
+    )
+    if limit is not None:
+        stmt = stmt.limit(limit)
+    rows = (await db.execute(stmt)).all()
     total = _as_int(
         (await db.execute(select(func.count(Lead.id)).where(*conditions))).scalar_one()
     )
@@ -228,8 +228,9 @@ async def inactive_items(
                 "lead_code": code,
                 "company": legal_name,
                 "last_activity_at": last_activity.isoformat() if last_activity else None,
+                "executive_id": executive_id,
             }
-            for lead_id, code, legal_name, last_activity in rows
+            for lead_id, code, legal_name, last_activity, executive_id in rows
         ],
     }
 

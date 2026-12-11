@@ -27,11 +27,14 @@ En Windows los comprobaciones de esta guía usan **PowerShell**; en Linux/macOS,
 ```
 backend/          API FastAPI (app/, alembic/, tests/, scripts/)
 frontend/         Sitio público y paneles (Astro + islas React)
-`.env.example`   Variables locales de Docker Compose, incluidas las claves IA vacías
 templates/        Layouts EXPOINCO para los PDF (membrete, invitación, fuentes)
 n8n/              Workflows exportados (sin credenciales)
 design/           HTML de diseño original y prueba de render
+tools/            Auditorías estáticas (imports, duplicados, rutas)
 docs/             Documentación (01–11)
+docs/informes/    Auditorías y reportes de validación (fechados)
+.env.example      Variables del backend: Compose y API fuera de Docker (claves IA vacías)
+frontend/.env.example  Solo variables `PUBLIC_*` del build de Astro (nunca secretos)
 docker-compose.yml  Entorno local: db, test-db, api, n8n, mailpit
 render.yaml       Despliegue de la API en Render
 ```
@@ -49,8 +52,9 @@ Copy-Item .env.example .env
 Las claves de IA se agregan en ese `.env` de la raíz, en `GEMINI_API_KEY`,
 `GROQ_API_KEY` o `OPENROUTER_API_KEY`. Compose las inyecta únicamente al
 contenedor de FastAPI. No deben agregarse a `frontend/.env` ni llevar prefijo
-`PUBLIC_`. `backend/.env.example` documenta las mismas variables para ejecutar
-la API fuera de Docker. Después de cambiar el `.env`, recrear la API para que
+`PUBLIC_`. Para ejecutar la API fuera de Docker ver §4 (variables mínimas por
+`export`); el `.env.example` de la raíz es la única referencia completa del
+backend y los hostnames de los servicios cambian (`db` → `127.0.0.1`). Después de cambiar el `.env`, recrear la API para que
 lea las claves:
 
 ```powershell

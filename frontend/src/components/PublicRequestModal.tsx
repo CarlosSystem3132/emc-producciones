@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { SubmitEvent } from 'react';
 import { apiGet, apiPost, ApiError, apiUrl } from '../lib/api';
 import {
   clearSelection,
@@ -124,7 +124,7 @@ export default function PublicRequestModal() {
     };
   }, [open]);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setPending(true);
     setMessage('');
@@ -161,7 +161,7 @@ export default function PublicRequestModal() {
   }
 
   /** `docs/05` §1.1: si se cerró la página, la constancia se descarga con el código. */
-  async function recover(event: FormEvent<HTMLFormElement>) {
+  async function recover(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setRecoverPending(true);
     setRecoverMessage('');

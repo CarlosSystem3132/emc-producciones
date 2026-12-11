@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import BackupButton from './BackupButton';
 import { apiGet, apiPatch, apiPost, apiPut, ApiError } from '../lib/api';
 import type { Rubro, UserOut } from '../lib/types';
 
@@ -469,12 +470,13 @@ export default function SettingsPanel() {
       {section === 'respaldos' && (
         <div>
           <p>
-            El respaldo lo ejecuta GitHub Actions: <code>pg_dump</code> diario cifrado a Cloudflare R2,
-            con retención de 14 a 30 días.
+            El respaldo se realiza de manera manual desde el panel (`docs/09` §17): la descarga
+            incluye empresas, contactos, oportunidades, reservas y ventas en un libro de Excel.
           </p>
+          <BackupButton mode="admin" />
           <p>
-            El estado (último respaldo y antigüedad) se publica con el workflow <code>daily</code>,
-            pendiente de la Fase 5. Hasta entonces esta sección es informativa.
+            Los ejecutivos descargan el respaldo de su cartera desde «Mis reportes». No hay
+            respaldos automáticos configurados.
           </p>
         </div>
       )}

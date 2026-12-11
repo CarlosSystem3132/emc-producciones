@@ -643,6 +643,18 @@ body:has(.panel-modal-backdrop) {
     gap: 0.6rem 1rem;
 }
 
+/* Red de seguridad: ningún botón del panel queda invisible (Tailwind resetea
+   los botones a fondo transparente sin borde). */
+.panel-shell button:not([class]) {
+    padding: 0.45rem 0.85rem;
+    color: inherit;
+    font: inherit;
+    background: #1b1c19;
+    border: 1px solid #41423a;
+    border-radius: 0.5rem;
+    cursor: pointer;
+}
+
 .panel-list-row > .panel-list-row-main {
     flex: 1 1 18rem;
     padding: 0;

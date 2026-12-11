@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import BackupButton from './BackupButton';
 import { apiGet, ApiError } from '../lib/api';
 import { downloadBlob, formatMoney, toCsv } from '../lib/format';
 import type { ExecutiveOut, ExecutiveReportData, ReportData, Rubro } from '../lib/types';
@@ -129,6 +130,7 @@ export default function ReportsPanel({ mode, executives = [], rubros = [], execu
       </>}
       <button className="btn btn-secondary" disabled={busy} onClick={() => setReloadKey((key) => key + 1)}>{busy ? 'Cargando…' : 'Aplicar filtros'}</button>
       <button className="btn btn-primary" disabled={isAdmin ? !report : !execReport} onClick={isAdmin ? exportAdminCsv : exportExecCsv}>Exportar CSV</button>
+      <BackupButton mode={isAdmin ? 'admin' : 'ejecutivo'} />
     </div>
 
     {execReport && !isAdmin && <>

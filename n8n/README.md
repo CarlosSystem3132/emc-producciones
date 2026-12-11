@@ -12,7 +12,7 @@ accede a la base de datos**: solo llama a `/v1/internal/*`.
 |---|---|---|---|
 | `dispatch_outbound` | Cada minuto en la ventana operativa + webhook `outbound-ready` | `POST /v1/internal/outbound/claim` → envía → `POST /v1/internal/outbound/{id}/result` | 2 |
 | `tick` | Cada 5 min en la ventana operativa | `POST /v1/internal/tick` | 2 |
-| `daily` | Diario 08:00 | `POST /v1/internal/daily` | 5 (aún no exportado) |
+| `daily` | Diario 08:00 (lun–sáb) | `POST /v1/internal/daily` | 5 |
 | `error_notify` | Error Trigger | `POST /v1/internal/alerts/system` | 2 |
 
 El contrato completo de cada endpoint está en `docs/04` §6.5 y los flujos en
@@ -34,11 +34,13 @@ repositorio.
 workflows/
   dispatch_outbound.json
   tick.json
+  daily.json
   error_notify.json
 ```
 
-Estos tres archivos corresponden a Fase 2. `daily.json` corresponde a Fase 5 y
-se agregará cuando se implemente ese flujo.
+Los tres primeros corresponden a Fase 2 y `daily` a Fase 5. Sin la alerta de
+respaldo antiguo: el dueño decidió que el respaldo es manual desde el panel
+(`docs/09` §17).
 
 ## Importación en n8n
 

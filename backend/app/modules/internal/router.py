@@ -20,6 +20,9 @@ from sqlalchemy import select, update
 from app.core import business_hours
 from app.core.clock import utc_now
 from app.core.deps import DbSession, require_internal_key
+from app.modules.auth import service as auth_service
+from app.modules.chat import service as chat_service
+from app.modules.dashboard import service as dashboard_service
 from app.modules.documents import service as documents_service
 from app.modules.internal import service as internal_service
 from app.modules.leads.models import Lead
@@ -35,8 +38,6 @@ router = APIRouter(
     tags=["interna"],
     dependencies=[Depends(require_internal_key)],
 )
-
-_NOT_IMPLEMENTED = status.HTTP_501_NOT_IMPLEMENTED
 
 # Un reclamo sin resultado tras este tiempo vuelve a la cola (`docs/06` AF-02).
 STALE_CLAIM_MINUTES = 10
@@ -176,9 +177,63 @@ async def system_alert(body: SystemAlertRequest, db: DbSession) -> dict[str, int
     return {"created": created}
 
 
-@router.post("/daily", status_code=_NOT_IMPLEMENTED)
-async def daily() -> dict[str, Any]:
-    return {"detail": "not_implemented"}
+@router.post("/daily")
+async def daily(db: DbSession) -> dict[str, Any]:
+    """Tareas programadas diarias (`docs/06` AF-02).
+
+    **La alerta de respaldo antiguo no se implementa:** el dueño decidió que el
+    respaldo se realiza de manera manual desde el panel (`docs/09` §17).
+    """
+    alerts = await _alert_inactive_items(db)
+    cleaned = await _cleanup_expired(db)
+    await _record(
+        db,
+        "daily",
+        alerts,
+        detail={"inactive_alerts": alerts, "cleaned": cleaned},
+    )
+    return {"alerts": alerts, "cleaned": cleaned}
+
+
+async def _alert_inactive_items(db: DbSession) -> int:
+    """«Sin actividad»: oportunidad abierta o reserva inactiva (`docs/06` AF-02).
+
+    La inactividad de la reserva se mide sobre su lead (`dashboard.inactive_items`).
+    El aviso va al ejecutivo y al administrador, deduplicado por día y lead.
+    """
+    inactive = await dashboard_service.inactive_items(db, limit=None)
+    created = 0
+    today = utc_now().date().isoformat()
+    for item in inactive["items"]:
+        payload = {
+            "lead": item["lead_code"],
+            "company": item["company"],
+            "days": inactive["days"],
+        }
+        dedup_key = f"sin_actividad:{item['lead_id']}:{today}"
+        if item["executive_id"] is not None:
+            created += await notify_user(
+                db,
+                user_id=item["executive_id"],
+                kind="sin_actividad",
+                payload=payload,
+                dedup_key=dedup_key,
+            )
+        created += await notify_admins(
+            db, kind="sin_actividad", payload=payload, dedup_key=dedup_key
+        )
+    return created
+
+
+async def _cleanup_expired(db: DbSession) -> dict[str, int]:
+    """Limpieza diaria (`docs/06` AF-02): tokens vencidos y sesiones de chat antiguas.
+
+    Los enlaces firmados no se guardan (se emiten con vencimiento, `files`),
+    así que no hay nada que purgar de ellos.
+    """
+    tokens = await auth_service.purge_expired_tokens(db)
+    chat_sessions = await chat_service.purge_old_sessions(db)
+    return {"tokens": tokens, "chat_sessions": chat_sessions}
 
 
 async def _alert_expiring_holds(db: DbSession) -> int:

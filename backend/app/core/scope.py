@@ -12,7 +12,7 @@ from typing import Any, cast
 from sqlalchemy import Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.companies.models import Company
+from app.modules.companies.models import Company, Contact
 from app.modules.documents.models import Document
 from app.modules.leads.models import Activity, Lead
 from app.modules.reservations.models import Reservation
@@ -54,6 +54,13 @@ def reservations(user: User, stmt: Select[Any]) -> Select[Any]:
     if is_admin(user):
         return stmt
     return stmt.where(Reservation.lead_id.in_(_owned_lead_ids(user)))
+
+
+def contacts(user: User, stmt: Select[Any]) -> Select[Any]:
+    """El ejecutivo solo ve contactos de empresas de su cartera (`docs/04` §5)."""
+    if is_admin(user):
+        return stmt
+    return stmt.where(Contact.company_id.in_(_owned_company_ids(user)))
 
 
 def activities(user: User, stmt: Select[Any]) -> Select[Any]:

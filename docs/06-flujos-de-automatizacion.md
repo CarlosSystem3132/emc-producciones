@@ -68,7 +68,7 @@ n8n solo llama a la API; la API ejecuta, deduplica y registra.
 | Tarea | Regla |
 |---|---|
 | Alerta «Sin actividad» | Oportunidad abierta o reserva con `last_activity_at` > `alerts.inactive_days` (7) → ejecutivo y administrador; **no libera la reserva** |
-| Respaldo | Si el último respaldo tiene más de 26 horas → alerta de sistema |
+| Respaldo | **Omitido por decisión del dueño:** el respaldo se realiza de manera manual desde el panel (`09` §17). No se implementa la alerta de «respaldo antiguo» |
 | Limpieza | Tokens vencidos, enlaces firmados y sesiones de chat antiguas |
 
 Las alertas se deduplican con `notifications.dedup_key` (por ejemplo `sin_actividad:{lead}:{fecha}`), incluso con ejecuciones concurrentes.
@@ -158,6 +158,11 @@ Mismas reglas de envío en ambos modos: lote de 8–12, separación aleatoria de
 Los correos internos son `outbound_messages` de tipo `interno`, enviados por AF-03; no cuentan para el tope de invitaciones.
 
 ### AF-11 Respaldos
+
+> **Omitido por decisión del dueño (9 de diciembre de 2026):** el respaldo se
+> realiza de manera manual desde el panel; no se automatiza `pg_dump`/R2 ni la
+> restauración programada (`09` §17). Se conserva la especificación como
+> referencia.
 
 1. GitHub Actions ejecuta `pg_dump` diario, cifra y sube a R2; retención 14–30 días. n8n no ejecuta `pg_dump`.
 2. `daily` verifica la antigüedad del último respaldo (AF-02).

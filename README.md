@@ -36,6 +36,7 @@ docs/
   09-plan-de-desarrollo.md                  stack definitivo y plan por fases
   10-skill_versiones-stack-emc-expo-2027.md                  versiones de stack
   11-guia-de-implementacion.md            guía práctica: local, Docker, migraciones, configuración
+  informes/                               auditorías y reportes de validación (fechados)
 design/
   EXPOINCO_PLANTILLA.html                   HTML de diseño original del dueño (referencia inmutable)
   render_test.py                            prueba de render (Carta y A4, 1 hoja, seguridad)

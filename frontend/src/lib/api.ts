@@ -187,6 +187,21 @@ export async function apiDownload(
   } catch {
     throw new ApiError(0, 'network_error');
   }
+
+  if (response.status === 401 && auth) {
+    // Mismo refresco que `apiFetch`: una descarga con el access token vencido no
+    // debe mandar al usuario al login (`docs/09` §18).
+    const refreshed = await refreshAccessToken();
+    if (refreshed) {
+      headers['Authorization'] = `Bearer ${refreshed}`;
+      try {
+        response = await fetch(apiUrl(path), { method, headers, credentials: 'include' });
+      } catch {
+        throw new ApiError(0, 'network_error');
+      }
+    }
+  }
+
   if (!response.ok) {
     const contentType = response.headers.get('content-type') ?? '';
     const problem = contentType.includes('json')
@@ -259,34 +274,24 @@ export const apiDelete = <T,>(path: string, options?: RequestOptions): Promise<T
 /** Restaura la sesión una sola vez incluso si React remonta el panel durante el arranque. */
 export function restoreSession(): Promise<TokenResponse | null> {
   if (sessionRestoreInFlight) return sessionRestoreInFlight;
-  const fallbackToken = storedAccessToken();
   const restoring = (async (): Promise<TokenResponse | null> => {
-    try {
-      const session = await apiPost<TokenResponse>('/v1/auth/refresh');
-      setAccessToken(session.access_token);
-      return session;
-    } catch (error) {
-      if (!(error instanceof ApiError) || error.status !== 401) throw error;
-      if (error.code !== 'missing_refresh_token') {
-        setAccessToken(null);
-        return null;
-      }
-      if (!fallbackToken) {
-        setAccessToken(null);
-        return null;
-      }
-      setAccessToken(fallbackToken);
+    // 1) Refresco con la cookie httpOnly. Pasa por el mismo candado que los 401
+    //    de `apiFetch`, para que nunca salgan dos rotaciones de la cookie a la vez.
+    // 2) Si el refresco falla (cookie ausente o inválida), se intenta con el token
+    //    guardado en esta pestaña antes de volver al login (`docs/09` §18).
+    const candidates = [await refreshAccessToken(), storedAccessToken()];
+    for (const token of candidates) {
+      if (!token) continue;
+      setAccessToken(token);
       try {
         const user = await apiGet<UserOut>('/v1/auth/me', { auth: true });
-        return { access_token: fallbackToken, token_type: 'bearer', expires_in: 0, user };
-      } catch (fallbackError) {
-        if (fallbackError instanceof ApiError && fallbackError.status === 401) {
-          setAccessToken(null);
-          return null;
-        }
-        throw fallbackError;
+        return { access_token: token, token_type: 'bearer', expires_in: 0, user };
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 401) throw error;
       }
     }
+    setAccessToken(null);
+    return null;
   })().finally(() => { sessionRestoreInFlight = null; });
   sessionRestoreInFlight = restoring;
   return restoring;

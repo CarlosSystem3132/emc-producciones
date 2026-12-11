@@ -163,6 +163,40 @@ async def test_refresh_rota_el_token(
     assert reuso.json()["detail"] == "invalid_refresh_token"
 
 
+def _set_cookie_headers(response: httpx.Response) -> list[str]:
+    return response.headers.get_list("set-cookie")
+
+
+async def test_refresh_invalido_no_borra_la_cookie(
+    client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
+) -> None:
+    """Un refresco rechazado no debe tocar la cookie del navegador (`docs/09` §18).
+
+    Si hubo una rotación concurrente (otra pestaña), la cookie puede ser ya la
+    nueva y válida; borrarla destruiría la sesión y enviaría al usuario al login.
+    """
+    login_response = await login(client, ADMIN_EMAIL, ADMIN_PASSWORD)
+    primer_refresh = _cookie_value(login_response, "emc_refresh")
+    assert primer_refresh is not None
+
+    client.cookies.set("emc_refresh", primer_refresh, path="/v1/auth")
+    primera_rotacion = await client.post("/v1/auth/refresh")
+    assert primera_rotacion.status_code == 200
+    segundo_refresh = _cookie_value(primera_rotacion, "emc_refresh")
+    assert segundo_refresh is not None
+
+    # Reutilizar el token viejo responde 401 sin cabeceras Set-Cookie.
+    client.cookies.set("emc_refresh", primer_refresh, path="/v1/auth")
+    reuso = await client.post("/v1/auth/refresh")
+    assert reuso.status_code == 401
+    assert _set_cookie_headers(reuso) == []
+
+    # La cookie vigente (la de la rotación) sigue funcionando.
+    client.cookies.set("emc_refresh", segundo_refresh, path="/v1/auth")
+    sigue_viva = await client.post("/v1/auth/refresh")
+    assert sigue_viva.status_code == 200
+
+
 async def test_logout_revoca_el_refresh(
     client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
 ) -> None:

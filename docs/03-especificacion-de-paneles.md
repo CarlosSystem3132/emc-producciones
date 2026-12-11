@@ -218,7 +218,7 @@ Ocupación (por estado, zona y tipo) · Ventas (monto, anticipos, por paquete, e
 | Rubros | Crear, editar, ordenar, activar |
 | Textos legales | Leyenda de la constancia, frase de baja de las invitaciones, aviso de datos |
 | Usuarios | Administradores: crear, bloquear, desactivar |
-| Respaldos | Último respaldo y estado (solo lectura) |
+| Respaldos | «Descargar respaldo» manual: empresas, contactos, oportunidades, reservas y ventas en Excel. Sin respaldos automáticos (`09` §17); los ejecutivos descargan su cartera desde «Mis reportes» |
 
 ### 3.13 Auditoría
 
@@ -250,7 +250,7 @@ Lista (código, tipo, empresa, estado, fecha) y «Nuevo documento» (asistente d
 
 ### 4.5 Mis reportes y perfil
 
-Reportes: ocupación general (lectura), mis oportunidades por etapa, mis ventas y mi progreso; «Exportar CSV». Perfil: nombre, foto, cargo, experiencia, WhatsApp (el cambio lo confirma el administrador), correo público; «Cambiar contraseña».
+Reportes: ocupación general (lectura), mis oportunidades por etapa, mis ventas y mi progreso; «Exportar CSV» y «Descargar respaldo» (mi cartera en Excel, `09` §17). Perfil: nombre, foto, cargo, experiencia, WhatsApp (el cambio lo confirma el administrador), correo público; «Cambiar contraseña».
 
 Notificaciones en la campana: nuevo lead asignado, stand bloqueado, bloqueo por expirar o expirado, reasignación, alerta de seguimiento.
 

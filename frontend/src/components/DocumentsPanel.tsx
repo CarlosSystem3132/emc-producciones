@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { SubmitEvent } from 'react';
 import { apiDownload, apiPost, ApiError, fetchAllPages } from '../lib/api';
 import { formatDate, formatDateTime } from '../lib/format';
 import type {
@@ -160,7 +160,7 @@ export default function DocumentsPanel({ user, companies, wizardCompany, onWizar
     }));
   }
 
-  async function generate(event: FormEvent<HTMLFormElement>) {
+  async function generate(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!wizard.companyId || !wizard.templateId) return;
     setBusy(true);
@@ -600,7 +600,7 @@ export default function DocumentsPanel({ user, companies, wizardCompany, onWizar
               <dt>Tipo</dt>
               <dd>{KIND_LABELS[selected.kind] ?? selected.kind}</dd>
               <dt>Empresa</dt>
-              <dd>{selectedCompany(selected.company_id)?.legal_name ?? selected.company_id}</dd>
+              <dd>{selectedCompany(selected.company_id)?.legal_name ?? `Empresa #${selected.company_id}`}</dd>
               <dt>Estado</dt>
               <dd>{selected.status}</dd>
               <dt>Creado</dt>

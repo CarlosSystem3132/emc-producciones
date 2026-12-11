@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { SubmitEvent } from 'react';
 import { apiGet, apiPatch, apiPost, apiPut, apiUpload, ApiError, apiUrl, getAccessToken } from '../lib/api';
 import type { FileUploadOut, TemplateBlock, TemplateOut, TemplateVersionOut } from '../lib/types';
 
@@ -163,7 +163,7 @@ export default function TemplatesPanel() {
     }
   }
 
-  async function createTemplate(event: FormEvent<HTMLFormElement>) {
+  async function createTemplate(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault(); const formElement = event.currentTarget; const form = new FormData(formElement); setBusy(true); setError('');
     try {
       const created = await apiPost<TemplateOut>('/v1/admin/templates', {

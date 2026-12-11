@@ -65,6 +65,7 @@ Una fase a la vez; no se adelanta alcance de otra.
 | 2. Sitio y panel del ejecutivo | 🟡 Implementación local; aceptación pendiente | Sitio conectado (stands, paquetes, rubros y solicitud), constancia PDF firmada, `/panel/` con login por rol mediante correo y contraseña, sin cambio obligatorio al primer ingreso; paneles y tres workflows locales. Cierre de brechas en §11 (Configuración, Auditoría, campana, recuperación de contraseña, tablero/alertas, filtros y cuenta regresiva del sitio) |
 | 3. Documentos e invitaciones | ✅ Implementación local completa; aceptación de correo pendiente | Suite completa PostgreSQL en verde; flujos AF-04/AF-05, plantillas EXPOINCO, PDF, invitación, N1 y panel Envíos. Pendientes: conectar/importar n8n local con Mailpit y probar extremo a extremo; prueba del dueño con 5 empresas, SMTP real y despliegue autorizado |
 | 4. Chat | 🟡 Iniciada; validada localmente | Suite completa PostgreSQL en verde; AF-06, FAQ, proveedores IA, defensa de entrada/salida, panel y widget público montado. Pendientes: claves reales de proveedores y aceptación del administrador |
+| 5. Reportes y endurecimiento | 🟡 Iniciada (9 de diciembre de 2026) | Reportes y «Mis reportes» con CSV (§17); `daily` implementado y workflow versionado. Sin respaldos automáticos por decisión del dueño; pendiente definir el respaldo manual desde el panel |
 
 **Última ejecución registrada (5 de diciembre de 2026, antes de las pruebas
 nuevas de Fase 2):** suite completa en verde sobre PostgreSQL 16 (70 pruebas,
@@ -585,3 +586,214 @@ Esta revisión confirma el funcionamiento local de los flujos cubiertos por la
 suite y la disponibilidad del stack después del reinicio. La aceptación
 comercial con los cuatro ejecutivos, el envío a destinatarios reales y el
 despliegue continúan pendientes.
+
+## 17. Inicio de Fase 5 (9 de diciembre de 2026)
+
+Alcance ajustado por el dueño: **la fase se concentra en las funcionalidades
+comerciales** (reportes, dashboards, CSV y alertas comerciales). Los respaldos
+automáticos se **omite**n por completo: no se implementa GitHub Actions con
+`pg_dump`/R2, ni la alerta de «respaldo antiguo» de AF-02, ni la restauración
+programada de AF-11. **El respaldo se realiza de manera manual desde el panel**
+(administrador y ejecutivo): el dueño confirmó la opción de una descarga
+propia de los datos comerciales en Excel, implementada más abajo.
+
+**Implementado en esta entrega**
+
+1. **`POST /v1/internal/daily`** (`docs/06` AF-02): alerta «Sin actividad»
+   (oportunidad abierta o reserva sin actividad tras `alerts.inactive_days`,
+   aviso al ejecutivo y al administrador, dedup `sin_actividad:{lead}:{fecha}`)
+   y limpieza de tokens vencidos (`refresh_tokens`, `password_reset_tokens`) y
+   sesiones de chat antiguas. Los enlaces firmados no se guardan (se emiten con
+   vencimiento), así que no hay nada que purgar de ellos. La alerta de respaldo
+   antiguo y `backup_age_hours` no existen (`docs/04` §6.5 actualizado).
+2. **`n8n/workflows/daily.json`**: 08:00, lunes a sábado (`America/La_Paz`),
+   timeout 90 s y 3 reintentos, latido en `automation_runs`. Los cuatro
+   workflows quedan versionados (`n8n/README.md` actualizado).
+3. **Reportes y «Mis reportes»** (`docs/03` §3.11 y §4.5) quedaron en el árbol
+   con la verificación de flujos: ocupación por estado/zona/tipo, ventas con
+   anticipos y desgloses por paquete, ejecutivo y rubro, embudo, origen de
+   leads, desempeño por ejecutivo con tiempo de primer contacto y meta, filtros
+   de fecha/ejecutivo/rubro/país y «Exportar CSV» por `toCsv`/`downloadBlob`.
+4. **Respaldo manual** (`GET /v1/admin/backup` y `GET /v1/exec/backup`, módulo
+   `app/modules/backup/`): libro de Excel con empresas, contactos, oportunidades,
+   reservas y ventas; el ejecutivo descarga solo su cartera (`core/scope.py`,
+   nuevo filtro `contacts`). Botón «Descargar respaldo» en Configuración →
+   Respaldos (administrador) y en «Mis reportes» (ejecutivo).
+
+**Pruebas** (`tests/test_internal.py`): `daily` responde 200 con la clave y 401
+sin ella; la alerta «Sin actividad» se crea una sola vez por día y lead para el
+ejecutivo y el administrador; la limpieza borra solo lo vencido/antiguo y no
+genera alertas de sistema. (`tests/test_fase5_respaldo.py`): el administrador
+descarga todo, el ejecutivo solo su cartera, el ejecutivo no alcanza el
+respaldo del administrador y las rutas exigen sesión.
+
+**Verificación de esta entrega:** `python -m compileall` sobre `app`, `tests`,
+`scripts` y `alembic` correcto; `tools/audit/audit_py.py` sin hallazgos de
+imports, funciones duplicadas ni rutas duplicadas; `daily.json` con sintaxis
+JSON válida. **La suite no se ejecutó en esta revisión:** el entorno no tiene
+Docker Engine, PostgreSQL de pruebas ni `pytest` instalados. Queda pendiente
+correr `docker compose --profile testing run --rm test-runner` (`docs/08` §10).
+
+**Decisiones y pendientes**
+
+1. **Respaldos manuales desde el panel:** resuelto — descarga en Excel de los
+   datos comerciales, con el ejecutivo limitado a su cartera (opción acordada
+   con el dueño).
+2. **Retención de conversaciones:** la limpieza de `daily` borra las sesiones de
+   chat con más de **90 días** (`CHAT_RETENTION_DAYS`); el plazo se ajusta si el
+   dueño prefiere conservar las transcripciones por más tiempo.
+3. **Endurecimiento** (lista de seguridad de `docs/04` §8, prueba de carga de
+   `docs/08` §8 y paso a LLM de pago): continúa en la fase, detrás de lo
+   comercial, salvo que el dueño lo difiera.
+
+**Funciones comerciales verificadas como ya implementadas** (se revisó el
+código para no repetir trabajo, a petición del dueño): importación `.csv`/`.xlsx`
+con mapeo de columnas (`imports`, `ImportCompaniesPanel`), vista tablero por
+etapa y filtros en chips de Empresas, acciones masivas «Marcar No contactar» y
+«Reasignar», venta directa con empresa existente o nueva (aviso de duplicados)
+y formularios completos de alta de stands y paquetes. No se reimplementaron.
+
+## 18. Sesión que no se mantenía en los paneles (9 de diciembre de 2026)
+
+El dueño reportó que al recargar la página el panel volvía al login y que, con
+el tiempo, también perdía la sesión. Revisión del flujo (access token de 15
+minutos en la pestaña + refresh rotativo en cookie httpOnly):
+
+### Defectos corregidos
+
+1. **El refresco rechazado borraba la cookie del navegador**
+   (`auth/router.py`). Al presentar un refresh token revocado (rotación
+   concurrente: otra pestaña, un reintento o un remontaje de React), la API
+   respondía 401 **y además enviaba `delete_cookie`**. Si la cookie del navegador
+   ya era la nueva de una rotación reciente, esa cabecera la destruía: la sesión
+   quedaba muerta y cualquier recarga volvía al login. Ahora un refresco
+   rechazado no toca la cookie (el logout sigue limpiándola).
+2. **Dos caminos de refresco sin candado común.** `restoreSession()` llamaba
+   `/v1/auth/refresh` directamente mientras `apiFetch` usaba `refreshAccessToken()`
+   con su propio candado; ambos podían salir a la vez y provocar el punto 1.
+   Ahora `restoreSession()` usa ese mismo candado: como mucho hay una rotación
+   en vuelo.
+3. **El reintento con el token de la pestaña se cortaba.** `restoreSession()` solo
+   probaba el token guardado (`sessionStorage`) si la cookie faltaba; si la
+   cookie existía pero era inválida (`invalid_refresh_token`) volvía al login sin
+   intentar nada más. Ahora prueba, en orden, el refresco con la cookie y el
+   token guardado, y solo vuelve al login cuando ambos fallan con 401.
+4. **Las descargas no refrescaban el token.** `apiDownload()` (PDF de documentos
+   y respaldo) no renovaba el access token vencido y fallaba con 401; ahora
+   reintenta con el mismo refresco que el resto de llamadas.
+
+### Verificación
+
+Prueba nueva `test_refresh_invalido_no_borra_la_cookie` (`tests/test_auth.py`):
+un refresco rechazado no emite `Set-Cookie` y la cookie vigente de la rotación
+sigue funcionando. `python -m compileall` correcto; la suite completa queda
+pendiente de ejecutarse en el entorno con Docker (`docs/08` §10).
+
+### Causa de entorno que puede quedar (por confirmar)
+
+La cookie solo viaja si el panel y la API comparten «sitio» para el navegador.
+Con `SameSite=lax` y la configuración local (`PUBLIC_API_URL=http://localhost:8000`)
+funciona al abrir el panel en `http://localhost:4321`; si se abre por
+`127.0.0.1`, una IP de red o un dominio de túnel, el navegador considera otro
+sitio y **no guarda la cookie** (entonces sobrevive 15 minutos por el token de
+la pestaña y después vuelve al login). Opciones: abrir siempre por `localhost`,
+usar el proxy de mismo origen de `docs/08` §6, o en HTTPS poner
+`REFRESH_COOKIE_SAMESITE=none` con `REFRESH_COOKIE_SECURE=true`.
+
+## 19. Organización del repositorio (9 de diciembre de 2026)
+
+A petición del dueño se revisó la estructura de la raíz y la configuración por
+entorno.
+
+**Plantillas de variables de entorno: de 3 a 2.** Cada archivo tiene un dueño y
+un ciclo de vida distinto: el `.env.example` de la raíz lo lee Docker Compose (y
+sirve de referencia para correr la API sin Docker, `11` §4) y
+`frontend/.env.example` contiene solo las variables `PUBLIC_*` que Astro incrusta
+en el build. `backend/.env.example` se **eliminó**: duplicaba ~30 claves del
+archivo de la raíz, ya se había desincronizado (faltaban las variables de
+semilla) y nada lo cargaba automáticamente (sin `python-dotenv` ni `--env-file`).
+La referencia completa de variables del backend es ahora el `.env.example` de la
+raíz (`docs/08` §5 y `docs/11` §2–3 actualizados).
+
+**Informes fuera de la raíz.** `INFORME-AUDITORIA-EMC-2026-12-08.md`,
+`INFORME-TESTS-Y-LIMPIEZA-2026-12-08.md` y `reporte-validacion-flujos.md` se
+movieron a `docs/informes/` (sin referencias que actualizar). `GUIA-PRUEBAS-REALES.md`
+permanece en la raíz porque README la enlaza como guía de arranque. La estructura
+de `docs/11` §2 y el índice de README se actualizaron (incluye `tools/`, que
+faltaba en el diagrama).
+
+## 20. Endurecimiento: lista de seguridad (9 de diciembre de 2026)
+
+Verificación ítem por ítem de `docs/04` §8 contra el código, con los huecos
+cerrados en esta entrega.
+
+| Ítem (`docs/04` §8) | Estado |
+|---|---|
+| Acceso 15 min, refresh rotativo en cookie httpOnly, Argon2id, bloqueo tras 5 intentos (15 min) | ✅ Verificado (`auth/service.py`: `MAX_FAILED_LOGINS`, `LOCK_MINUTES`) |
+| Rol por ruta, filtro por propietario (`core/scope.py`) y pruebas negativas | ✅ Verificado |
+| Público: Turnstile, honeypot, límite de tasa, tamaño máximo de carga | ✅ Verificado (`core/public_guard.py`, `leads/router.py`) |
+| Chat: sin herramientas de escritura, salida filtrada, defensa ante inyección | ✅ Fase 4 (`chat/guard.py`) |
+| Interna: `X-Internal-Key` en tiempo constante, `X-Webhook-Secret`, n8n sin acceso a la base, la API nunca abre SMTP | ✅ Verificado |
+| Archivos: URL firmada con vencimiento y validación de tipo/tamaño | ✅ Verificado (`files/service.py`) |
+| Plantillas: Jinja2 en sandbox, WeasyPrint sin red | ✅ Verificado (`documents/pdf.py`: `SandboxedEnvironment`, `SafeFetcher`) |
+| Auditoría de estados, reasignaciones, publicación, descuentos y exportaciones | ✅ Verificado; en esta entrega se añadió la auditoría de la **descarga del respaldo** (`respaldo_descargado`). El CSV de reportes se arma en el navegador con datos ya autorizados |
+| CI con `pip-audit` y `npm audit` | ✅ Nuevo `.github/workflows/quality.yml`: Ruff, compilación, `pip-audit`, `npm audit`, suite PostgreSQL 16 y build de Astro (WeasyPrint con sus librerías de sistema) |
+| HTTPS, cabeceras de seguridad y CORS estricto | ✅ CORS ya era estricto (orígenes explícitos + credenciales); **cabeceras nuevas** en `main.py`: `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy` y HSTS cuando la petición llega por HTTPS |
+| Respaldos | ⛔ Omitidos por decisión del dueño (`§17`) |
+
+**Defecto corregido** (del reporte de validación): el correo de restablecimiento
+podía llevar un **enlace relativo** si `panel_url` no estaba configurado. Ahora
+la base es `panel_url` y, en su defecto, `public_site_url` + `/panel`; solo como
+último recurso queda el enlace relativo (`auth/service.py`).
+
+**Pruebas:** `test_fase5_respaldo.py` comprueba además las cabeceras de
+seguridad y que la descarga del respaldo escribe el registro de auditoría.
+`compileall` correcto; YAML del workflow validado. La suite completa y el build
+de Astro quedan pendientes de ejecutarse en el entorno del dueño o en CI.
+
+**Pendiente de la fase:** prueba de carga (k6 o Locust, `docs/08` §8) y paso a
+LLM de pago (proveedor y presupuesto por decidir con el dueño).
+
+## 21. Corrección de visualización en los paneles (9 de diciembre de 2026)
+
+El dueño reportó que las tablas mostraban códigos y números en lugar de nombres
+y que los botones no aparecían. Revisión de `PanelApp.tsx`, `panel.css` y los
+demás paneles contra `docs/03`:
+
+**IDs crudos en lugar de nombres (corregidos)**
+
+1. Ventana de la oportunidad: «Empresa» mostraba `company_id` (número) y no
+   había fila de ejecutivo. Ahora muestra nombre de empresa, ejecutivo y etapa
+   con su etiqueta.
+2. Ventana de la empresa: «Ejecutivo» mostraba `owner_executive_id` (número).
+   Ahora el nombre visible del ejecutivo.
+3. Ventana de la reserva: sin empresa ni ejecutivo y estado en crudo; ahora
+   empresa, ejecutivo y estado con etiqueta.
+4. Lista de Oportunidades: solo el código `EMC-xxxxx`; ahora empresa y ejecutivo.
+5. Lista de Reservas y ventas: solo códigos de stand y oportunidad; ahora empresa
+   y ejecutivo. El «Exportar CSV» de esta lista exportaba `lead_id` bajo el
+   encabezado `empresa_id`; ahora exporta nombres (stand, oportunidad, empresa,
+   paquete, ejecutivo) por la vía única `toCsv`/`downloadBlob` (recomendación del
+   informe de limpieza).
+
+Se centralizaron las traducciones en los helpers `companyNameOf()` y
+`executiveLabel()` (el ejecutivo se resuelve por la lista de ejecutivos, el
+perfil propio o el nombre del usuario en sesión; nunca el número).
+
+**Botones que no aparecían (corregidos)**
+
+6. La fila de Empresas no usaba la estructura del panel (`panel-list-row-main` +
+   `panel-row-actions`) y su botón quedaba sin estilo; ahora la fila usa la
+   estructura canónica y lleva las acciones «Ver detalle» e «Invitar».
+7. Con el reset de Tailwind cualquier botón sin clase quedaba **transparente**
+   (fondo sin borde): se añadió en `panel.css` una regla de seguridad que da
+   estilo a todo botón sin clase dentro del panel. No puede volver a haber
+   botones invisibles.
+
+**Otras mejoras de la revisión:** el formulario «Reservar stand» de la ventana de
+la empresa estaba limitado al ejecutivo y el administrador no podía usarlo; ya
+está disponible para ambos roles (la API lo permite, `docs/04` §6.4).
+
+**Verificación:** auditorías estáticas web sin hallazgos (`audit_web.py imports`);
+el build de Astro y la revisión visual quedan pendientes de ejecutarse en el
+entorno del dueño.

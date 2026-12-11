@@ -9,7 +9,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { SubmitEvent } from 'react';
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut, ApiError, fetchAllPages } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import type {
@@ -104,7 +104,7 @@ export default function ChatFaqPanel() {
 
   // ------------------------------------------------------------ Preguntas frecuentes
 
-  async function saveFaq(event: FormEvent<HTMLFormElement>) {
+  async function saveFaq(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editing) return;
     const form = new FormData(event.currentTarget);
@@ -136,7 +136,7 @@ export default function ChatFaqPanel() {
     }, 'No se pudo eliminar la pregunta frecuente.');
   }
 
-  async function runFaqTest(event: FormEvent<HTMLFormElement>) {
+  async function runFaqTest(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!testing) return;
     await run(async () => {
@@ -151,7 +151,7 @@ export default function ChatFaqPanel() {
 
   // ------------------------------------------------------------ Asistente IA
 
-  async function saveConfig(event: FormEvent<HTMLFormElement>) {
+  async function saveConfig(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!config) return;
     const form = new FormData(event.currentTarget);
@@ -227,7 +227,7 @@ export default function ChatFaqPanel() {
     }, 'No se pudo abrir la conversación.');
   }
 
-  async function convertToLead(event: FormEvent<HTMLFormElement>) {
+  async function convertToLead(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!openConversation) return;
     const form = new FormData(event.currentTarget);
