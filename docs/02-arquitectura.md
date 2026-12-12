@@ -21,17 +21,16 @@ Versión 1.4 · 3 de diciembre de 2026 · Datos y API: `04`. Flujos: `06`. Entor
                        │
                        │  [Scheduler interno de la API]── tick cada 5 min · daily 08:00
 [cron-job.org] ── GET /health/automation (fuera de la ventana operativa)
-[GitHub Actions] ── pg_dump cifrado diario → R2 · CI
 ```
 
 | Componente | Responsabilidad |
 |---|---|
 | Sitio público | Plano, paquetes, formulario corto, chat, WhatsApp. Lee de `/v1/public`; **la página existente no se reconstruye** |
 | Paneles | App Astro con islas interactivas en `panel.dominio`, responsive |
-| API FastAPI (Render) | **Toda la lógica de negocio**; única que escribe en la base de la aplicación. Su scheduler interno (APScheduler o similar) ejecuta `tick` y `daily` |
+| API FastAPI (Render) | **Toda la lógica de negocio**; única que escribe en la base de la aplicación. Un bucle `asyncio` configurable (`SCHEDULER_ENABLED`) ejecuta `tick` y `daily` dentro de la ventana operativa |
 | n8n (Northflank) | **Solo envía correo por SMTP.** Sin reglas de negocio ni acceso a la base de la aplicación |
 | PostgreSQL (Neon) | Fuente de verdad y auditoría |
-| Cloudflare R2 | Comprobantes, contratos subidos y respaldos |
+| Cloudflare R2 | Comprobantes y contratos subidos |
 | Hostinger | Dominio, sitio y paneles estáticos, buzón SMTP de EMC |
 
 **Por qué n8n en Northflank:** Render Free bloquea el SMTP saliente (465/587) y duerme la API tras 15 minutos. Northflank Sandbox es always-on y permite el envío. n8n existe en el proyecto **solo para enviar el correo** por SMTP; las tareas programadas (`tick`, `daily`) las ejecuta el scheduler interno del backend, de modo que el seguimiento y los estados funcionan aunque n8n esté caído.
@@ -49,7 +48,7 @@ Versión 1.4 · 3 de diciembre de 2026 · Datos y API: `04`. Flujos: `06`. Entor
 
 ### 1.2 n8n y el scheduler del backend
 
-n8n solo envía el correo: `dispatch_outbound` es su único trabajo esencial (junto al menor `error_notify`). Las tareas programadas `tick` (cada 5 min) y `daily` (08:00) las ejecuta el scheduler interno del backend (APScheduler o similar).
+n8n solo envía el correo: `dispatch_outbound` es su único trabajo esencial (junto al workflow auxiliar `error_notify`). Las tareas programadas `tick` (cada 5 min) y `daily` (08:00) las ejecuta el bucle `asyncio` del backend. El bucle invoca las mismas rutinas de servicio que exponen `/v1/internal/tick` y `/v1/internal/daily`; no hace una llamada HTTP a sí mismo. `SCHEDULER_ENABLED=false` lo desactiva.
 
 | Workflow / tarea | Disparador | Llamada |
 |---|---|---|

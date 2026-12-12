@@ -177,7 +177,7 @@ python -m venv .venv
 pip install -r requirements.txt
 
 export DATABASE_URL=postgresql+asyncpg://emc:emc@127.0.0.1:5432/emc_local
-export JWT_SECRET=solo-desarrollo-cambiar
+export JWT_SECRET=clave-local-de-pruebas-con-mas-de-treinta-y-dos-caracteres
 export INTERNAL_API_KEY=solo-desarrollo-cambiar
 # PowerShell: $env:DATABASE_URL = "..."; $env:JWT_SECRET = "..."; $env:INTERNAL_API_KEY = "..."
 
@@ -300,6 +300,7 @@ prompts (`AGENTS.md` regla 10).
 | `TURNSTILE_SECRET` | (vacío) | Cloudflare Turnstile; vacío = local sin Turnstile |
 | `SIGNING_SECRET` | (vacío) | Firma de enlaces (constancias) |
 | `TEMPLATES_DIR` | `templates/layouts/expoinco` | Layouts PDF (en el contenedor: `/srv/templates/layouts/expoinco`) |
+| `SCHEDULER_ENABLED` | `true` | Scheduler interno del backend: dispara `tick` (cada 5 min) y `daily` (08:00) dentro de la ventana operativa (`docs/06` AF-02). `false` lo desactiva, por ejemplo en la suite de pruebas |
 | `N8N_WEBHOOK_BASE_URL` | (vacía) | Base de los webhooks a n8n (sin barra final) |
 | `N8N_WEBHOOK_SECRET` | (vacía) | Cabecera `X-Webhook-Secret` hacia n8n |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_KEY`, `S3_SECRET`, `SENTRY_DSN` | — | Reservadas para R2/Sentry; no están conectadas en el código local actual |

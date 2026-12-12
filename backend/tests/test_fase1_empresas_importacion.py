@@ -45,7 +45,7 @@ async def test_importa_cinco_empresas(
 
     preview = await client.post(
         "/v1/admin/imports",
-        json={"filename": "base-clientes.xlsx", "rows": CINCO_EMPRESAS},
+        json={"filename": "base-clientes.csv", "rows": CINCO_EMPRESAS},
         headers=headers,
     )
     assert preview.status_code == 201

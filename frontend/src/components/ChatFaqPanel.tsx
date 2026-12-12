@@ -1,33 +1,41 @@
 /**
- * «Chat y FAQ» (solo administrador, `docs/03` §3.10): preguntas frecuentes,
- * asistente de IA (configuración y proveedores) y conversaciones del chat público.
+ * «Chat y FAQ» (solo administrador, `docs/03` §3.10): preguntas frecuentes y
+ * conversaciones del chat público.
  *
- * El asistente solo responde con la información aprobada por el backend
- * (`AGENTS.md` regla 3); aquí se administra esa configuración y se revisan las
- * conversaciones. «Convertir en lead» registra los datos que deja el
- * administrador y sigue el mismo alta que la solicitud pública (AF-01).
+ * El chat es **solo FAQ, sin IA** (`docs/01` §3, `docs/04` §7): responde desde
+ * las preguntas frecuentes y, sin coincidencia, con el mensaje de respaldo.
+ * El panel gestiona las preguntas frecuentes, permite revisar las conversaciones
+ * para convertirlas en lead y configura el mensaje de respaldo y los límites
+ * (`chat.config`, `docs/04` §1.1). «Convertir en lead» registra los datos que
+ * deja el administrador y sigue el mismo alta que la solicitud pública (AF-01).
  */
 
 import { useEffect, useState } from 'react';
 import type { SubmitEvent } from 'react';
-import { apiDelete, apiGet, apiPatch, apiPost, apiPut, ApiError, fetchAllPages } from '../lib/api';
+import {
+  apiDelete,
+  apiGet,
+  apiPatch,
+  apiPost,
+  apiPut,
+  ApiError,
+  fetchAllPages,
+} from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import type {
   ChatConfig,
   ConversationOut,
   FaqItemOut,
   FaqTestResult,
-  LlmProviderOut,
-  LlmProviderTestResult,
   ToLeadIn,
 } from '../lib/types';
 
-type ChatPanelTab = 'faq' | 'asistente' | 'conversaciones';
+type ChatPanelTab = 'faq' | 'conversaciones' | 'config';
 
 const TABS: Array<{ id: ChatPanelTab; label: string }> = [
   { id: 'faq', label: 'Preguntas frecuentes' },
-  { id: 'asistente', label: 'Asistente IA' },
   { id: 'conversaciones', label: 'Conversaciones' },
+  { id: 'config', label: 'Configuración' },
 ];
 
 const EMPTY_FAQ: FaqItemOut = {
@@ -37,12 +45,6 @@ const EMPTY_FAQ: FaqItemOut = {
   keywords: [],
   language: 'es',
   active: true,
-};
-
-const PROVIDER_LABELS: Record<string, string> = {
-  gemini: 'Gemini',
-  groq: 'Groq',
-  openrouter: 'OpenRouter',
 };
 
 const INTENT_LABELS: Record<string, string> = {
@@ -59,7 +61,6 @@ export default function ChatFaqPanel() {
   const [tab, setTab] = useState<ChatPanelTab>('faq');
   const [faq, setFaq] = useState<FaqItemOut[]>([]);
   const [config, setConfig] = useState<ChatConfig | null>(null);
-  const [providers, setProviders] = useState<LlmProviderOut[]>([]);
   const [conversations, setConversations] = useState<ConversationOut[]>([]);
   const [editing, setEditing] = useState<FaqItemOut | null>(null);
   const [testing, setTesting] = useState<FaqItemOut | null>(null);
@@ -72,20 +73,18 @@ export default function ChatFaqPanel() {
   const [notice, setNotice] = useState('');
 
   async function load() {
-    const [faqRows, chatConfig, providerRows, conversationRows] = await Promise.all([
+    const [faqRows, chatConfig, conversationRows] = await Promise.all([
       fetchAllPages<FaqItemOut>('/v1/admin/faq', { auth: true }),
       apiGet<ChatConfig>('/v1/admin/chat/config', { auth: true }),
-      apiGet<{ items: LlmProviderOut[] }>('/v1/admin/llm/providers', { auth: true }),
       fetchAllPages<ConversationOut>('/v1/admin/conversations', { auth: true }),
     ]);
     setFaq(faqRows);
     setConfig(chatConfig);
-    setProviders(providerRows.items);
     setConversations(conversationRows);
   }
 
   useEffect(() => {
-    load().catch(() => setError('No se pudo cargar la configuración del chat.'));
+    load().catch(() => setError('No se pudo cargar el chat y las preguntas frecuentes.'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -149,71 +148,23 @@ export default function ChatFaqPanel() {
     }, 'No se pudo probar la pregunta frecuente.');
   }
 
-  // ------------------------------------------------------------ Asistente IA
+  // ------------------------------------------------------------ Configuración
 
   async function saveConfig(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!config) return;
     const form = new FormData(event.currentTarget);
-    const list = (name: string) =>
-      String(form.get(name) ?? '')
-        .split(',')
-        .map((word) => word.trim())
-        .filter(Boolean);
     const payload: ChatConfig = {
-      habilitado: form.get('habilitado') === 'on',
-      prompt: String(form.get('prompt') ?? ''),
-      reglas: {
-        tono: String(form.get('tono') ?? ''),
-        temas_permitidos: list('temas_permitidos'),
-        temas_prohibidos: list('temas_prohibidos'),
-        datos_nunca_revela: list('datos_nunca_revela'),
-      },
       limites: {
         max_caracteres: Number(form.get('max_caracteres') ?? 500),
         mensajes_por_ip: Number(form.get('mensajes_por_ip') ?? 20),
         ventana_minutos: Number(form.get('ventana_minutos') ?? 10),
       },
-      mensaje_sin_ia: String(form.get('mensaje_sin_ia') ?? ''),
+      mensaje_sin_ia: String(form.get('mensaje_sin_ia') ?? '').trim(),
     };
     await run(async () => {
       setConfig(await apiPut<ChatConfig>('/v1/admin/chat/config', payload, { auth: true }));
-      setNotice('Configuración del asistente guardada.');
-    }, 'No se pudo guardar la configuración del asistente.');
-  }
-
-  async function saveProviders() {
-    await run(async () => {
-      const response = await apiPut<{ items: LlmProviderOut[] }>(
-        '/v1/admin/llm/providers',
-        {
-          providers: providers.map((provider) => ({
-            name: provider.name,
-            enabled: provider.enabled,
-            priority: provider.priority,
-            models: provider.models,
-          })),
-        },
-        { auth: true },
-      );
-      setProviders(response.items);
-      setNotice('Proveedores de IA guardados.');
-    }, 'No se pudieron guardar los proveedores.');
-  }
-
-  async function testProvider(provider: LlmProviderOut) {
-    await run(async () => {
-      const result = await apiPost<LlmProviderTestResult>(
-        `/v1/admin/llm/providers/${provider.id}/test`,
-        undefined,
-        { auth: true },
-      );
-      setNotice(
-        result.ok
-          ? `${PROVIDER_LABELS[provider.name]} respondió: ${result.detail}`
-          : `${PROVIDER_LABELS[provider.name]} no respondió (${result.detail}).`,
-      );
-    }, 'No se pudo probar la conexión del proveedor.');
+      setNotice('Configuración del chat guardada.');
+    }, 'No se pudo guardar la configuración del chat.');
   }
 
   // ------------------------------------------------------------ Conversaciones
@@ -235,7 +186,7 @@ export default function ChatFaqPanel() {
       empresa: String(form.get('empresa') ?? '').trim(),
       correo: String(form.get('correo') ?? '').trim(),
       rubro: String(form.get('rubro') ?? '').trim(),
-      pais: String(form.get('pais') ?? 'Bolivia'),
+      pais: String(form.get('pais') ?? 'Bolivia') as ToLeadIn['pais'],
       whatsapp: String(form.get('whatsapp') ?? '').trim(),
     };
     setConverting(true);
@@ -251,6 +202,10 @@ export default function ChatFaqPanel() {
   return (
     <section>
       <h1>Chat y FAQ</h1>
+      <p className="panel-help">
+        El chat responde solo desde las preguntas frecuentes; sin coincidencia ofrece dejar datos y
+        derivar al WhatsApp del ejecutivo.
+      </p>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
 
@@ -298,147 +253,65 @@ export default function ChatFaqPanel() {
         </>
       )}
 
-      {tab === 'asistente' && config && (
-        <>
-          <form className="panel-edit-form" onSubmit={saveConfig}>
-            <label className="panel-check">
-              <input type="checkbox" name="habilitado" defaultChecked={config.habilitado} />
-              Asistente IA habilitado
-            </label>
+      {tab === 'config' && config && (
+        <form className="panel-edit-form" onSubmit={saveConfig}>
+          <h2>Configuración del chat</h2>
+          <label>
+            Respuesta cuando no hay coincidencia en preguntas frecuentes
+            <textarea
+              name="mensaje_sin_ia"
+              rows={3}
+              required
+              maxLength={4000}
+              defaultValue={config.mensaje_sin_ia}
+            />
+          </label>
+          <p className="panel-help">
+            Es la respuesta que recibe el visitante cuando su consulta no coincide con ninguna
+            pregunta frecuente. Se le ofrece dejar sus datos y derivarlo al WhatsApp del ejecutivo.
+          </p>
+          <fieldset>
+            <legend>Límites del chat</legend>
             <label>
-              Instrucciones adicionales
-              <textarea name="prompt" rows={3} defaultValue={config.prompt} />
-            </label>
-            <label>
-              Tono
-              <input name="tono" defaultValue={config.reglas.tono} />
-            </label>
-            <label>
-              Temas permitidos (separados por coma)
-              <input name="temas_permitidos" defaultValue={config.reglas.temas_permitidos.join(', ')} />
-            </label>
-            <label>
-              Temas prohibidos (separados por coma)
-              <input name="temas_prohibidos" defaultValue={config.reglas.temas_prohibidos.join(', ')} />
-            </label>
-            <label>
-              Datos que nunca revela (separados por coma)
+              Caracteres por mensaje
               <input
-                name="datos_nunca_revela"
-                defaultValue={config.reglas.datos_nunca_revela.join(', ')}
+                type="number"
+                name="max_caracteres"
+                min={50}
+                max={2000}
+                required
+                defaultValue={config.limites.max_caracteres}
               />
             </label>
             <label>
-              Mensaje cuando no hay IA
-              <textarea name="mensaje_sin_ia" rows={2} defaultValue={config.mensaje_sin_ia} />
+              Mensajes por IP
+              <input
+                type="number"
+                name="mensajes_por_ip"
+                min={1}
+                max={200}
+                required
+                defaultValue={config.limites.mensajes_por_ip}
+              />
             </label>
-            <fieldset>
-              <legend>Límites</legend>
-              <label>
-                Caracteres por mensaje
-                <input
-                  type="number"
-                  name="max_caracteres"
-                  min={50}
-                  max={2000}
-                  defaultValue={config.limites.max_caracteres}
-                />
-              </label>
-              <label>
-                Mensajes por IP
-                <input
-                  type="number"
-                  name="mensajes_por_ip"
-                  min={1}
-                  max={200}
-                  defaultValue={config.limites.mensajes_por_ip}
-                />
-              </label>
-              <label>
-                Ventana (minutos)
-                <input
-                  type="number"
-                  name="ventana_minutos"
-                  min={1}
-                  max={240}
-                  defaultValue={config.limites.ventana_minutos}
-                />
-              </label>
-            </fieldset>
+            <label>
+              Ventana (minutos)
+              <input
+                type="number"
+                name="ventana_minutos"
+                min={1}
+                max={240}
+                required
+                defaultValue={config.limites.ventana_minutos}
+              />
+            </label>
+          </fieldset>
+          <div className="panel-toolbar">
             <button className="btn btn-primary" disabled={busy}>
               {busy ? 'Guardando…' : 'Guardar configuración'}
             </button>
-          </form>
-
-          <h2>Proveedores de IA</h2>
-          <div className="panel-chat-rows">
-            {providers.map((provider) => (
-              <div key={provider.id} className="panel-provider-row">
-                <strong>{PROVIDER_LABELS[provider.name] ?? provider.name}</strong>
-                <label className="panel-check">
-                  <input
-                    type="checkbox"
-                    checked={provider.enabled}
-                    onChange={(event) =>
-                      setProviders((current) =>
-                        current.map((row) =>
-                          row.id === provider.id ? { ...row, enabled: event.target.checked } : row,
-                        ),
-                      )
-                    }
-                  />
-                  Habilitado
-                </label>
-                <label>
-                  Orden
-                  <input
-                    type="number"
-                    min={0}
-                    max={99}
-                    value={provider.priority}
-                    onChange={(event) =>
-                      setProviders((current) =>
-                        current.map((row) =>
-                          row.id === provider.id
-                            ? { ...row, priority: Number(event.target.value) }
-                            : row,
-                        ),
-                      )
-                    }
-                  />
-                </label>
-                <label>
-                  Modelo del chat
-                  <input
-                    value={provider.models.chat ?? ''}
-                    placeholder="sin configurar"
-                    onChange={(event) =>
-                      setProviders((current) =>
-                        current.map((row) =>
-                          row.id === provider.id
-                            ? { ...row, models: { ...row.models, chat: event.target.value } }
-                            : row,
-                        ),
-                      )
-                    }
-                  />
-                </label>
-                <span>
-                  {provider.has_key ? 'Clave cargada' : 'Sin clave'} · {provider.status ?? '—'}
-                  {provider.paused_until ? ` · pausado hasta ${formatDateTime(provider.paused_until)}` : ''}
-                </span>
-                <button type="button" disabled={busy} onClick={() => void testProvider(provider)}>
-                  Probar conexión
-                </button>
-              </div>
-            ))}
           </div>
-          <div className="panel-toolbar">
-            <button className="btn btn-primary" disabled={busy} onClick={() => void saveProviders()}>
-              {busy ? 'Guardando…' : 'Guardar proveedores'}
-            </button>
-          </div>
-        </>
+        </form>
       )}
 
       {tab === 'conversaciones' && (
@@ -520,10 +393,8 @@ export default function ChatFaqPanel() {
             {testResult && (
               <p role="status">
                 {testResult.matched
-                  ? 'Esta entrada resuelve la pregunta.'
-                  : testResult.best
-                    ? `La pregunta la resuelve otra entrada: «${testResult.best.question}».`
-                    : 'Ninguna entrada resuelve la pregunta; la tomará el asistente de IA.'}
+                  ? `Coincide con «${testResult.item?.question ?? testing.question}».`
+                  : 'Sin coincidencia: el chat responderá con el mensaje de respaldo.'}
               </p>
             )}
           </form>
@@ -533,26 +404,27 @@ export default function ChatFaqPanel() {
       {openConversation && (
         <section className="panel-modal" role="dialog" aria-modal="true">
           <div className="panel-edit-form">
-            <span className="section-tag">Conversación #{openConversation.id}</span>
+            <span className="section-tag">Conversación</span>
             <h2>
-              {openConversation.created_at
-                ? formatDateTime(openConversation.created_at)
-                : 'Transcripción'}
+              {openConversation.created_at ? formatDateTime(openConversation.created_at) : `#${openConversation.id}`}
             </h2>
-            <div className="chat-transcript">
+            <p>
+              {INTENT_LABELS[openConversation.intent ?? ''] ?? openConversation.intent ?? '—'} ·{' '}
+              {openConversation.status === 'derivada'
+                ? 'Derivada'
+                : openConversation.status === 'cerrada'
+                  ? 'Cerrada'
+                  : 'Abierta'}
+            </p>
+            <div className="panel-chat-transcript">
               {(openConversation.messages ?? []).map((message) => (
                 <p key={message.id} className={`chat-line chat-line-${message.role}`}>
-                  {message.content}
+                  <strong>{message.role === 'usuario' ? 'Visitante' : 'Chat'}:</strong> {message.content}
                 </p>
               ))}
-              {(openConversation.messages ?? []).length === 0 && (
-                <p>Sin mensajes registrados.</p>
-              )}
             </div>
 
-            {openConversation.lead_id ? (
-              <p role="status">Vinculada a la oportunidad {openConversation.lead_code ?? openConversation.lead_id}.</p>
-            ) : (
+            {!openConversation.lead_id ? (
               <form className="panel-edit-form" onSubmit={convertToLead}>
                 <h3>Convertir en lead</h3>
                 <label>
@@ -561,7 +433,7 @@ export default function ChatFaqPanel() {
                 </label>
                 <label>
                   Correo
-                  <input name="correo" type="email" required />
+                  <input name="correo" type="email" required maxLength={254} />
                 </label>
                 <label>
                   Rubro
@@ -578,29 +450,34 @@ export default function ChatFaqPanel() {
                   </select>
                 </label>
                 <label>
-                  WhatsApp (con prefijo internacional)
-                  <input name="whatsapp" required placeholder="+591…" />
+                  WhatsApp
+                  <input name="whatsapp" required minLength={5} maxLength={32} />
                 </label>
                 <div className="panel-toolbar">
                   <button className="btn btn-primary" disabled={busy || converting}>
                     {converting ? 'Convirtiendo…' : 'Convertir en lead'}
                   </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => setOpenConversation(null)}
+                  >
+                    Cerrar
+                  </button>
                 </div>
               </form>
+            ) : (
+              <div className="panel-toolbar">
+                <p>Ya vinculada a la oportunidad {openConversation.lead_code ?? openConversation.lead_id}.</p>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setOpenConversation(null)}
+                >
+                  Cerrar
+                </button>
+              </div>
             )}
-
-            <div className="panel-toolbar">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => {
-                  setOpenConversation(null);
-                  void load();
-                }}
-              >
-                Cerrar
-              </button>
-            </div>
           </div>
         </section>
       )}

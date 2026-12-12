@@ -3,7 +3,8 @@
 `conversations` y `chat_messages` llevan `created_at` porque el panel muestra la
 fecha de la conversación y la transcripción en orden (`docs/03` §3.10). Los
 mensajes no se editan, así que no llevan `updated_at` (mismo criterio que
-`audit_log`, `docs/04` §1.1).
+`audit_log`, `docs/04` §1.1). El chat es solo FAQ: los mensajes no registran
+proveedor, modelo ni tokens (`docs/04` §1.5).
 """
 
 from __future__ import annotations
@@ -47,9 +48,6 @@ class ChatMessage(Base):
     )
     role: Mapped[str] = mapped_column(String(20), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
-    provider: Mapped[str | None] = mapped_column(String(30))
-    model: Mapped[str | None] = mapped_column(String(60))
-    tokens: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

@@ -1,4 +1,4 @@
-"""Modelo ORM del módulo `imports`: Carga de empresas desde Excel/CSV (docs/03 §3.2)."""
+"""Modelo ORM del módulo `imports`: Carga de empresas desde CSV (docs/03 §3.2)."""
 
 from __future__ import annotations
 

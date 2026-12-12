@@ -75,6 +75,7 @@ Todos los procesos comerciales se realizan manualmente:
 
 - Sitio público conectado a la API, **sin reconstruirlo**: plano, paquetes, formulario corto, chat y WhatsApp.
 - Paneles de administrador y ejecutivo, **responsive** y con ventanas flotantes.
+- Sección «Agentes IA» como prototipo visual en los paneles: captura temporal de contexto e instrucciones y muestra de ejemplo ilustrativa; sin generación real, envío ni guardado del prompt.
 - Administración de stands y paquetes desde el panel; el sitio los lee de la API.
 - CRM: empresas, contactos, seguimiento por etapas, importación de CSV (plantilla), duplicados, asignación equitativa.
 - Reservas, ventas y venta directa del ejecutivos y administrador.
@@ -84,7 +85,7 @@ Todos los procesos comerciales se realizan manualmente:
 
 **Excluido**
 
-Facturación electrónica, pasarela de pagos, firma digital, integración contable, publicidad pagada, app móvil, llamadas con IA, WhatsApp Cloud API, scraping y prospección asistida por IA, **cualquier agente de IA (el chat es solo preguntas frecuentes; no hay IA en el proyecto)**, campañas segmentadas, seguimiento N2, resumen semanal, importación de Excel (solo CSV), comunicados, aprobación documento por documento, envío de documentos por WhatsApp, plantillas propias de ejecutivos, editor HTML/CSS de layouts, reportes en PDF, liberación automática de reservas.
+Facturación electrónica, pasarela de pagos, firma digital, integración contable, publicidad pagada, app móvil, llamadas con IA, WhatsApp Cloud API, scraping y prospección asistida por IA, generación real por agentes de IA, proveedores de modelos y envío o persistencia de prompts, campañas segmentadas, seguimiento N2, resumen semanal, importación de Excel (solo CSV), comunicados, aprobación documento por documento, envío de documentos por WhatsApp, plantillas propias de ejecutivos, editor HTML/CSS de layouts, reportes en PDF, liberación automática de reservas. El chat permanece limitado a preguntas frecuentes; la sección «Agentes IA» es únicamente un prototipo visual descrito en `docs/03`.
 
 ## 4. Datos de negocio
 

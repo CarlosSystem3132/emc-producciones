@@ -55,7 +55,11 @@ def strip_comments(text: str) -> str:
 def files_of(root: Path) -> list[Path]:
     out = []
     for pattern in ("*.ts", "*.tsx", "*.astro", "*.mjs"):
-        out.extend(p for p in root.rglob(pattern) if "node_modules" not in p.parts)
+        out.extend(
+            p
+            for p in root.rglob(pattern)
+            if p.is_file() and not {"node_modules", "dist", ".astro"}.intersection(p.parts)
+        )
     return sorted(out)
 
 

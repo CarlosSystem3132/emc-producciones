@@ -1,5 +1,4 @@
-"""Modelo ORM del módulo `internal`: API interna para n8n (docs/04 §6.5): routers delgados, sin
-reglas de negocio."""
+"""Modelo ORM para registrar ejecuciones del scheduler y de n8n (`docs/06`)."""
 
 from __future__ import annotations
 
@@ -14,7 +13,7 @@ from app.core.db import Base
 
 
 class AutomationRun(Base):
-    """Registro de ejecuciones de n8n (`docs/06` §0)."""
+    """Registro idempotente de tareas del backend y workflows de n8n (`docs/06` §0)."""
 
     __tablename__ = "automation_runs"
     __table_args__ = (CheckConstraint("status IN ('ok', 'error')", name="status"),)

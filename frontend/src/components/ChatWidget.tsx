@@ -1,11 +1,12 @@
 /**
  * Chat flotante del sitio público (`docs/03` §1.4).
  *
- * Burbuja que abre y minimiza, bienvenida del asistente virtual, caja de texto
- * de 500 caracteres, sugerencias rápidas, «Dejar mis datos» (abre el formulario
- * flotante único), «Nueva conversación» y el aviso de respuestas automáticas.
- * La sesión es anónima: el identificador vive en `sessionStorage` y
- * «Nueva conversación» genera otro.
+ * Burbuja que abre y minimiza, bienvenida, caja de texto de 500 caracteres,
+ * sugerencias rápidas, «Dejar mis datos» (abre el formulario flotante único),
+ * «Nueva conversación» y el aviso de preguntas frecuentes. **Responde solo desde
+ * las preguntas frecuentes, sin IA** (`docs/01` §3, `docs/04` §7). La sesión es
+ * anónima: el identificador vive en `sessionStorage` y «Nueva conversación»
+ * genera otro.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -16,12 +17,12 @@ import type { ChatAction, ChatReplyOut } from '../lib/types';
 
 const text = {
   welcome:
-    'Hola, soy el asistente virtual de EMC Producciones. ¿En qué le puedo ayudar con la Expo Inmobiliaria y Construcción El Alto 2027?',
+    'Hola, ¿en qué le puedo ayudar con la Expo Inmobiliaria y Construcción El Alto 2027?',
   placeholder: 'Escriba su consulta…',
   send: 'Enviar',
   newChat: 'Nueva conversación',
   leaveData: 'Dejar mis datos',
-  notice: 'Respuestas automáticas; la información final la confirma un ejecutivo',
+  notice: 'Respuestas de preguntas frecuentes; la información final la confirma un ejecutivo',
   maxChars: 500,
 };
 
@@ -160,10 +161,10 @@ export default function ChatWidget() {
   return (
     <div className={`chat-widget${open ? ' is-open' : ''}`}>
       {open && (
-        <section className="chat-panel" role="dialog" aria-label="Asistente virtual EMC">
+        <section className="chat-panel" role="dialog" aria-label="Chat de preguntas frecuentes EMC">
           <header className="chat-head">
             <div>
-              <strong>Asistente virtual</strong>
+              <strong>Chat de EMC</strong>
               <span>EMC Producciones</span>
             </div>
             <button type="button" className="chat-icon-btn" onClick={resetConversation}>

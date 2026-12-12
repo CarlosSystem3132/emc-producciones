@@ -75,8 +75,7 @@ def public_display_status(stand: Stand) -> str:
     """Los 3 estados públicos del sitio (`docs/03` §0): el bloqueo se publica
     Reservado y un bloqueo vencido se publica Disponible.
 
-    Única fuente para el plano público y las herramientas del chat
-    (`app.modules.chat.tools`); no se reimplementa por módulo.
+    Única fuente para el plano público; no se reimplementa por módulo.
     """
     status = public_status(stand)
     return STAND_RESERVADO if status == STAND_BLOQUEADO_TEMPORAL else status

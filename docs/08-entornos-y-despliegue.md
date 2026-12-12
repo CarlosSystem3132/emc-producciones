@@ -22,9 +22,9 @@ Migraciones Alembic antes de levantar la API; compatibles hacia atrás.
 | Render | Free, Docker, 512 MB, 0,1 CPU | Se duerme tras 15 min sin tráfico (~1 min en despertar); **bloquea el SMTP saliente (465 y 587)**; disco efímero | La API no envía correo; n8n llama con timeout de 90 s y 3 intentos; el scheduler del backend ejecuta `tick` cada 5 min en la ventana; un PDF a la vez |
 | Neon | Free, 1 GB | 100 h de cómputo al mes; suspende la base tras 5 min de inactividad | Ventana operativa lunes–sábado 08:00–20:00; `/health` no toca la base |
 | Northflank | Sandbox | Always-on; 2 servicios, 1 base de datos y 2 cron jobs | n8n corre allí con su propia base (solo envío de correo: `dispatch_outbound` y `error_notify`); no se usan los cron jobs de Northflank (`tick` y `daily` los ejecuta el scheduler del backend) |
-| Cloudflare R2 | Free, 10 GB | — | Comprobantes, contratos subidos y respaldos |
+| Cloudflare R2 | Free, 10 GB | — | Comprobantes y contratos subidos |
 | Hostinger | Premium | Buzón SMTP del dominio, 200 correos/hora | Tope diario y lotes por debajo de ese límite |
-| GitHub Actions | Free, 2.000 min/mes | — | CI y respaldo diario |
+| GitHub Actions | Free, 2.000 min/mes | — | CI |
 | cron-job.org / UptimeRobot | Free | — | Vigila fuera de la ventana operativa (`GET /health/automation`) |
 | Sentry | Free, 5.000 errores/mes | — | Errores de API y frontend |
 
@@ -41,7 +41,7 @@ Migraciones Alembic antes de levantar la API; compatibles hacia atrás.
 - Servicio con la imagen oficial `n8nio/n8n` (versión fija, Community Edition) y su base PostgreSQL del plan Sandbox.
 - URL pública HTTPS para los webhooks (`WEBHOOK_URL`); la API los llama con `X-Webhook-Secret`.
 - **Credenciales:** una credencial SMTP por cuenta de envío (Hostinger: `smtp.hostinger.com`, puerto 465, buzón del dominio), creada en n8n con el mismo nombre que `sender_accounts.n8n_credential`. Las contraseñas SMTP no existen en la API.
-- **Workflows:** n8n solo ejecuta `dispatch_outbound` (envío de correo) y, como menor, `error_notify`; `tick` y `daily` los ejecuta el scheduler interno del backend (APScheduler) dentro de la API. JSON sin secretos; credenciales y activación: `n8n/README.md`.
+- **Workflows:** n8n solo ejecuta `dispatch_outbound` (envío de correo) y, como auxiliar, `error_notify`; `tick` y `daily` los ejecuta el bucle `asyncio` interno del backend dentro de la API. JSON sin secretos; credenciales y activación: `n8n/README.md`.
 - **Zona horaria:** `America/La_Paz`. **Purga:** ejecuciones a los 7 días.
 - Verificación de salida a producción: un correo de prueba enviado por n8n con la credencial SMTP de Hostinger debe llegar (confirma que Northflank permite el puerto 465).
 
@@ -70,8 +70,6 @@ EXECUTIONS_DATA_PRUNE=true, EXECUTIONS_DATA_MAX_AGE=168
 API_BASE_URL, INTERNAL_API_KEY, N8N_WEBHOOK_SECRET
 N8N_BLOCK_ENV_ACCESS_IN_NODE=false (solo con acceso restringido a editores confiables)
 ```
-
-**GitHub Actions (secretos):** URL de la base para `pg_dump`, frase de cifrado del respaldo y credenciales de R2.
 
 **Local:** copiar `.env.example` de la raíz a `.env`; Compose lee ese archivo. Para
 correr la API fuera de Compose no hay un `.env` aparte: ver `11` §4 (variables

@@ -98,10 +98,11 @@ async def parse_import_file(
     file: Annotated[UploadFile, File()],
     user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
-    """Extrae encabezados y filas de un `.csv` o `.xlsx` (`docs/03` §3.2).
+    """Extrae encabezados y filas de un `.csv` (`docs/03` §3.2).
 
-    El panel muestra el paso de «mapeo de columnas» con estos encabezados y
-    luego llama a `POST /imports` con las filas ya mapeadas.
+    La carga es solo CSV contra la plantilla fija. El panel muestra el paso de
+    «mapeo de columnas» con estos encabezados y luego llama a `POST /imports`
+    con las filas ya mapeadas.
     """
     data = await file.read(imports_service.MAX_IMPORT_BYTES + 1)
     headers, rows = imports_service.parse_upload(file.filename or "", data)

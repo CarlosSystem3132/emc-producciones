@@ -42,18 +42,11 @@ class ChatOut(BaseModel):
     sugerencias: list[str] = Field(default_factory=lambda: list(SUGGESTIONS))
 
 
-class ChatReglas(BaseModel):
-    """Reglas del asistente IA (`docs/03` §3.10): tono, temas y datos protegidos."""
-
-    model_config = ConfigDict(extra="forbid")
-
-    tono: str = ""
-    temas_permitidos: list[str] = Field(default_factory=list)
-    temas_prohibidos: list[str] = Field(default_factory=list)
-    datos_nunca_revela: list[str] = Field(default_factory=list)
-
-
 class ChatLimites(BaseModel):
+    """Límites operativos del chat (`docs/03` §1.4: caja de 500 caracteres;
+    `docs/06` AF-06: 20 mensajes por IP cada 10 minutos).
+    """
+
     model_config = ConfigDict(extra="forbid")
 
     max_caracteres: int = Field(default=500, ge=50, le=MAX_MESSAGE_CHARS)
@@ -62,13 +55,15 @@ class ChatLimites(BaseModel):
 
 
 class ChatConfig(BaseModel):
-    """Contenido de `organization_settings['chat.config']` (`docs/04` §1.1)."""
+    """Contenido de `organization_settings['chat.config']` (`docs/04` §1.1).
+
+    El chat es solo preguntas frecuentes (`docs/04` §7): sin prompt, sin reglas
+    de asistente y sin proveedores. El único texto configurable es el mensaje
+    de respaldo cuando no hay coincidencia en el FAQ.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
-    habilitado: bool = False
-    prompt: str = ""
-    reglas: ChatReglas = Field(default_factory=ChatReglas)
     limites: ChatLimites = Field(default_factory=ChatLimites)
     mensaje_sin_ia: str = (
         "En este momento no puedo responder, déjanos tus datos y un ejecutivo te contactará"
@@ -116,7 +111,5 @@ def message_out(row: ChatMessage) -> dict[str, Any]:
         "id": row.id,
         "role": row.role,
         "content": row.content,
-        "provider": row.provider,
-        "model": row.model,
         "created_at": row.created_at.isoformat() if row.created_at else None,
     }

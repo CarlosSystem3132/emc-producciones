@@ -1,7 +1,8 @@
 """Rutas HTTP del módulo `chat` (`docs/04` §6.1 y §6.3).
 
 Público: `POST /v1/public/chat` (AF-06). Administrador: «Chat y FAQ» de
-`docs/03` §3.10 (configuración del asistente y conversaciones).
+`docs/03` §3.10 (preguntas frecuentes y conversaciones). El chat es solo FAQ:
+la configuración se reduce a los límites y al mensaje de respaldo.
 """
 
 from __future__ import annotations

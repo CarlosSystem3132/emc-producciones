@@ -26,6 +26,9 @@ addopts = "-q"
 [tool.ruff.lint.per-file-ignores]
 # Migraciones generadas por Alembic: no se reescriben a mano.
 "alembic/versions/*" = ["E501"]
+# Semilla local: literales de negocio (FAQ y plantillas EXPOINCO) cuyo texto
+# coincide literalmente con `docs/03` §5 y `docs/01` §4; no se parten.
+"scripts/*" = ["E501"]
 # FastAPI ejecuta `Depends(...)` en argumentos como parte de la inyección.
 "app/modules/*/router.py" = ["B008"]
 

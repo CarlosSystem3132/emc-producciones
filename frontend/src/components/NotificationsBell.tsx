@@ -2,26 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPost } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import type { NotificationItem, UserOut } from '../lib/types';
-
-/** Texto visible de cada tipo de alerta (`docs/03` §2 y §4.5). */
-const KIND_LABELS: Record<string, string> = {
-  nuevo_lead_asignado: 'Nuevo lead asignado',
-  stand_bloqueado: 'Stand bloqueado',
-  bloqueo_por_expirar: 'Stand por expirar',
-  bloqueo_expirado: 'Bloqueo expirado',
-  reasignacion: 'Oportunidad reasignada',
-  envio_fallido: 'Envío fallido',
-  lead_sin_primer_contacto: 'Lead sin primer contacto',
-  sin_actividad: 'Oportunidad sin actividad',
-  alerta_sistema: 'Alerta del sistema',
-  cuenta_envio_pausada: 'Cuenta de envío pausada',
-  solicitud_empresa_existente: 'Solicitud de empresa ya registrada',
-  asignacion_sin_candidatos: 'Asignación sin candidatos',
-  reserva_sin_actividad: 'Reserva sin actividad',
-};
+import { PANEL_TEXT } from '../lib/panelText';
 
 export function notificationLabel(kind: string): string {
-  return KIND_LABELS[kind] ?? kind;
+  return PANEL_TEXT.notifications[kind as keyof typeof PANEL_TEXT.notifications] ?? kind;
 }
 
 /** Resumen del payload para la lista de la campana. */
@@ -38,10 +22,11 @@ function notificationDetail(item: NotificationItem): string {
 interface Props {
   user: UserOut;
   onOpenTab?: (tab: string) => void;
+  onOpenNotification?: (item: NotificationItem) => void;
 }
 
 /** Campana de notificaciones de la barra superior (`docs/03` §2). */
-export default function NotificationsBell({ user, onOpenTab }: Props) {
+export default function NotificationsBell({ user, onOpenTab, onOpenNotification }: Props) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [failed, setFailed] = useState(false);
@@ -108,7 +93,8 @@ export default function NotificationsBell({ user, onOpenTab }: Props) {
                   type="button"
                   onClick={() => {
                     void markRead(item);
-                    if (onOpenTab) onOpenTab(item.kind === 'alerta_sistema' ? 'envios' : 'inicio');
+                    if (onOpenNotification) onOpenNotification(item);
+                    else if (onOpenTab) onOpenTab(item.kind === 'alerta_sistema' ? 'envios' : 'inicio');
                     setOpen(false);
                   }}
                 >

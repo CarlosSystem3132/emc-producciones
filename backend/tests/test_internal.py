@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.auth.models import PasswordResetToken, RefreshToken
 from app.modules.chat.models import Conversation
 from app.modules.notifications.models import Notification
-from tests.conftest import seed_company, seed_lead, seed_users
+from tests.conftest import seed_company, seed_lead
 
 CLAVE_OK = "clave-interna-de-pruebas"
 CLAVE_MALA = "clave-incorrecta"

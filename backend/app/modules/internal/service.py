@@ -1,8 +1,8 @@
 """Salud de la automatización (`docs/06` AF-02 «Salud», AF-11).
 
-Reúne las cuatro comprobaciones que `tick` debe hacer y que `GET /health/automation`
-expone fuera de la ventana operativa: latido de n8n (`automation_runs`), atraso de
-la cola de envío, estado de las cuentas de envío y proveedores de IA.
+Reúne las comprobaciones que `tick` debe hacer y que `GET /health/automation`
+expone fuera de la ventana operativa: latido de n8n (`automation_runs`), atraso
+de la cola de envío y estado de las cuentas de envío.
 
 No hay reglas de negocio aquí: solo lectura y diagnóstico.
 """
@@ -33,6 +33,19 @@ QUEUE_LAG_MINUTES = 30
 async def last_heartbeat(db: AsyncSession) -> datetime | None:
     return (
         await db.execute(select(func.max(AutomationRun.created_at)))
+    ).scalar_one_or_none()
+
+
+async def last_run_at(db: AsyncSession, workflow: str) -> datetime | None:
+    """Última ejecución registrada de un workflow (`docs/06` §3.1).
+
+    El scheduler lo usa para deduplicar `daily` después de un reinicio del
+    proceso: una tarea programada no debe repetirse el mismo día.
+    """
+    return (
+        await db.execute(
+            select(func.max(AutomationRun.created_at)).where(AutomationRun.workflow == workflow)
+        )
     ).scalar_one_or_none()
 
 
@@ -108,18 +121,5 @@ async def automation_health(db: AsyncSession) -> dict[str, Any]:
     ).scalar_one()
     if not active_accounts:
         problems.append({"check": "sender_accounts", "detail": 0})
-
-    # 4) Proveedores de IA: solo si el chat está habilitado (Fase 4).
-    chat_config = await get_setting(db, "chat.config")
-    if isinstance(chat_config, dict) and chat_config.get("habilitado"):
-        from app.modules.llm_router.models import LlmProvider
-
-        available = (
-            await db.execute(
-                select(func.count(LlmProvider.id)).where(LlmProvider.enabled.is_(True))
-            )
-        ).scalar_one()
-        if not available:
-            problems.append({"check": "llm_providers", "detail": 0})
 
     return {"status": "error" if problems else "ok", "problems": problems}

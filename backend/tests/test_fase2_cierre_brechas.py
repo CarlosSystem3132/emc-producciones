@@ -186,7 +186,7 @@ async def test_tick_reporta_salud_y_alerta_al_admin(
 async def test_alerta_de_lead_sin_primer_contacto_llega_al_admin(
     db: AsyncSession, seed_users: dict[str, int]
 ) -> None:
-    from app.modules.internal import router as internal_router
+    from app.modules.internal import tasks as internal_tasks
 
     company_id = await seed_company(db, "Empresa Tardía", owner=seed_users["ejecutivo"])
     lead = Lead(
@@ -197,7 +197,7 @@ async def test_alerta_de_lead_sin_primer_contacto_llega_al_admin(
     db.add(lead)
     await db.commit()
 
-    created = await internal_router._alert_leads_without_first_contact(db)
+    created = await internal_tasks.alert_leads_without_first_contact(db)
 
     assert created >= 2  # ejecutivo + administrador
     recipients = {

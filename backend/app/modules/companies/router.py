@@ -36,6 +36,7 @@ from app.modules.companies.schemas import (
 from app.modules.companies.service import create_company, do_not_contact, patch_company
 from app.modules.leads.models import Lead
 from app.modules.reservations.models import Reservation
+from app.modules.stands.models import Stand
 from app.modules.users.models import User
 
 admin_router = APIRouter(prefix="/v1/admin", tags=["admin-empresas"])
@@ -139,6 +140,85 @@ async def list_companies(
             raise ProblemError(422, "validation_error", reason="unknown_seguimiento")
         items = [i for i in items if i["seguimiento"] == seguimiento]
     return page_dict(items, next_cursor)
+
+
+async def _global_search(
+    db: DbSession, user: User, query: str, limit: int
+) -> dict[str, Any]:
+    """Búsqueda global de navegación con el alcance de datos del rol actual."""
+    term = query.strip()
+    if len(term) < 2:
+        raise ProblemError(422, "validation_error", field="q")
+    escaped_term = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    pattern = f"%{escaped_term}%"
+    items: list[dict[str, Any]] = []
+
+    company_stmt = scope.companies(
+        user,
+        select(Company)
+        .where(Company.legal_name.ilike(pattern))
+        .order_by(Company.legal_name)
+        .limit(limit),
+    )
+    for company in (await db.execute(company_stmt)).scalars().all():
+        items.append({
+            "kind": "company", "id": company.id, "company_id": company.id,
+            "label": company.legal_name, "detail": f"Empresa · {company.country}",
+        })
+
+    contact_stmt = scope.contacts(
+        user,
+        select(Contact, Company)
+        .join(Company, Company.id == Contact.company_id)
+        .where(or_(
+            Contact.full_name.ilike(pattern), Contact.email.ilike(pattern),
+            Contact.whatsapp_e164.ilike(pattern), Contact.phone.ilike(pattern),
+        ))
+        .order_by(Contact.full_name, Contact.id)
+        .limit(limit),
+    )
+    for contact, company in (await db.execute(contact_stmt)).all():
+        items.append({
+            "kind": "contact", "id": contact.id, "company_id": company.id,
+            "label": contact.full_name or contact.email or contact.whatsapp_e164 or "Contacto",
+            "detail": f"Contacto · {company.legal_name}",
+        })
+
+    lead_stmt = scope.leads(
+        user,
+        select(Lead, Company)
+        .join(Company, Company.id == Lead.company_id)
+        .where(Lead.code.ilike(pattern))
+        .order_by(Lead.id.desc())
+        .limit(limit),
+    )
+    for lead, company in (await db.execute(lead_stmt)).all():
+        items.append({
+            "kind": "lead", "id": lead.id, "lead_id": lead.id,
+            "company_id": company.id, "label": lead.code,
+            "detail": f"Oportunidad · {company.legal_name}",
+        })
+
+    stand_stmt = select(Stand).where(Stand.code.ilike(pattern)).order_by(Stand.code).limit(limit)
+    for stand in (await db.execute(stand_stmt)).scalars().all():
+        items.append({
+            "kind": "stand", "id": stand.id, "stand_id": stand.id,
+            "label": stand.code,
+            "detail": f"Stand · {stand.status.replace('_', ' ')}",
+        })
+
+    return {"items": items[: limit * 4]}
+
+
+@exec_router.get("/search", dependencies=[Depends(require_roles("ejecutivo", "admin"))])
+@admin_router.get("/search", dependencies=[Depends(require_roles("admin"))])
+async def global_search(
+    db: DbSession,
+    user: User = Depends(get_current_user),
+    q: str = Query(..., min_length=2, max_length=80),
+    limit: int = Query(6, ge=1, le=10),
+) -> dict[str, Any]:
+    return await _global_search(db, user, q, limit)
 
 
 @exec_router.patch("/companies/{company_id}", dependencies=[Depends(require_roles("ejecutivo", "admin"))])

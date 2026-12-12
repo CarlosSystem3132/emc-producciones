@@ -1,4 +1,12 @@
-# Workflows versionados, sin secretos: Fase 2 (`dispatch_outbound`, `tick`,
-# `error_notify`) y Fase 5 (`daily`, sin la alerta de respaldo: es manual desde
-# el panel, `docs/09` §17).
-# Importación, credenciales requeridas y activación: ../README.md.
+# Workflows versionados, sin secretos
+
+n8n **solo envía el correo** (`docs/06` §3). Son dos workflows:
+
+- `dispatch_outbound` (Fase 2): toma los mensajes de `outbound_messages` y los
+  envía por SMTP desde el correo de EMC.
+- `error_notify` (menor): avisa por correo al administrador ante un error.
+
+Las tareas `tick` y `daily` **no están en n8n**: las ejecuta el scheduler del
+backend (AF-02). El respaldo es manual desde el panel (`docs/03` §3.12).
+
+Importación, credenciales requeridas y activación: ../README.md.

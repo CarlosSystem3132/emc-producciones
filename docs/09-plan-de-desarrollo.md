@@ -23,9 +23,10 @@ El frontend público ya existe en Astro. No se reconstruye: se reutilizan su est
 | Backend | Python 3.12, FastAPI, Pydantic v2 | Render Free (Docker, 512 MB RAM, 0,1 CPU) |
 | Datos | PostgreSQL 16, SQLAlchemy 2.0 async, Alembic; `pg_trgm`, `unaccent`, `citext` | Neon Free (1 GB, no expira, SSL) |
 | Autenticación | JWT corto + refresh rotativo en cookie httpOnly; Argon2id | Dentro de FastAPI |
-| Tareas programadas | Scheduler interno del backend (APScheduler o similar): `tick` (cada 5 min) y `daily` (08:00) | Dentro del contenedor de FastAPI |
+| Tareas programadas | Bucle `asyncio` interno configurable con `SCHEDULER_ENABLED`: `tick` (cada 5 min) y `daily` (08:00) | Dentro del contenedor de FastAPI; consulta la base solo dentro de la ventana operativa |
 | Automatización | n8n Community: **solo envío de correo por SMTP** (`dispatch_outbound`); llama a `/v1/internal/*` | Northflank Sandbox (always-on, base propia). No va en Render Free: se duerme y bloquea el SMTP |
 | Chat | Solo preguntas frecuentes (FAQ); sin IA ni proveedores externos | Dentro de FastAPI |
+| Agentes IA (paneles) | Prototipo visual de frontend; ejemplos estáticos, sin llamadas, guardado de prompts ni backend | Panel de administrador y ejecutivo |
 | PDF y plantillas | Jinja2 (sandbox) + WeasyPrint (Pango/Cairo en el Dockerfile) | Dentro del contenedor de FastAPI |
 | Correo | SMTP de Hostinger (`smtp.hostinger.com:465`), buzón del dominio, enviado desde n8n; Mailpit en local | Incluido en el plan Premium (200 correos/hora) |
 | Teléfonos | `phonenumbers` | FastAPI |

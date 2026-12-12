@@ -25,18 +25,17 @@ MAX_IMPORT_BYTES = 5 * 1024 * 1024
 
 
 def parse_upload(filename: str, data: bytes) -> tuple[list[str], list[list[str]]]:
-    """Lee un `.csv` o `.xlsx` y devuelve encabezados y filas (`docs/03` §3.2).
+    """Lee un `.csv` y devuelve encabezados y filas (`docs/03` §3.2).
 
-    El mapeo de columnas lo hace el panel con estos encabezados; aquí solo se
-    extrae la tabla. El `.xlsx` usa `openpyxl` (hoja activa).
+    La carga es **solo CSV contra la plantilla fija** (`docs/01` §3 excluye la
+    importación de Excel). El mapeo de columnas lo hace el panel con estos
+    encabezados; aquí solo se extrae la tabla.
     """
     if len(data) > MAX_IMPORT_BYTES:
         raise ProblemError(422, "file_too_large")
     if not data:
         raise ProblemError(422, "unsupported_file")
     lowered = (filename or "").lower()
-    if lowered.endswith(".xlsx"):
-        return _parse_xlsx(data)
     if lowered.endswith(".csv"):
         return _parse_csv(data)
     raise ProblemError(422, "unsupported_file")
@@ -49,26 +48,6 @@ def _parse_csv(data: bytes) -> tuple[list[str], list[list[str]]]:
     text = data.decode("utf-8-sig", errors="replace")
     reader = csv.reader(io.StringIO(text))
     table = [[cell.strip() for cell in row] for row in reader if any(cell.strip() for cell in row)]
-    return _split_header(table)
-
-
-def _parse_xlsx(data: bytes) -> tuple[list[str], list[list[str]]]:
-    import io
-
-    try:
-        import openpyxl
-    except ImportError as exc:  # pragma: no cover - dependencia declarada en requirements
-        raise ProblemError(422, "unsupported_file") from exc
-    try:
-        workbook = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
-    except Exception as exc:  # zip/XML inválido
-        raise ProblemError(422, "unsupported_file") from exc
-    sheet = workbook.active
-    table = [
-        ["" if value is None else str(value).strip() for value in row]
-        for row in sheet.iter_rows(values_only=True)
-    ]
-    table = [row for row in table if any(cell for cell in row)]
     return _split_header(table)
 
 

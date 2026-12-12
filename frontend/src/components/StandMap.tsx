@@ -2,6 +2,7 @@ import type { KeyboardEvent } from 'react';
 import { STAND_COORDS } from '../lib/planoGeometry';
 import type { Stand } from '../lib/types';
 import ExpoArena from './ExpoArena';
+import MapViewport from './MapViewport';
 
 interface Props {
   stands: Stand[];
@@ -26,11 +27,12 @@ export default function StandMap({ stands, onSelect }: Props) {
   return (
     <div className="panel-map-wrap">
       <div className="arena-svg-container">
+        <MapViewport label="Controles para explorar el plano de stands">
         <ExpoArena label="Plano interactivo de stands">
           {ordered.map((stand, index) => {
             const coords = STAND_COORDS[slotOf(stand, index)];
             if (!coords) return null;
-            const stateClass = !stand.enabled ? 'disabled' : stand.status === 'vendido' ? 'sold' : stand.status === 'reservado' || stand.status === 'bloqueado_temporal' ? 'reserved' : 'available';
+            const stateClass = !stand.enabled ? 'disabled' : stand.status === 'vendido' ? 'sold' : stand.status === 'bloqueado_temporal' ? 'held' : stand.status === 'reservado' ? 'reserved' : 'available';
             return (
               <g key={stand.id} className={`stand-node ${stateClass}`} role="button" tabIndex={0}
                 aria-label={`Stand ${stand.code}, ${stand.enabled ? stand.status : 'inhabilitado'}`} onClick={() => onSelect(stand)}
@@ -41,10 +43,12 @@ export default function StandMap({ stands, onSelect }: Props) {
             );
           })}
         </ExpoArena>
+        </MapViewport>
       </div>
       <div className="panel-map-legend" aria-label="Estados">
         <span><i className="available" /> Disponible</span>
-        <span><i className="reserved" /> Bloqueado / reservado</span>
+        <span><i className="held" /> Bloqueado temporal</span>
+        <span><i className="reserved" /> Reservado</span>
         <span><i className="sold" /> Vendido</span>
         <span><i className="disabled" /> Inhabilitado</span>
       </div>

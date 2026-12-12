@@ -3,6 +3,7 @@ import type { KeyboardEvent, MouseEvent } from 'react';
 import { motion } from 'framer-motion';
 import { STAND_COORDS } from '../lib/planoGeometry';
 import ExpoArena from './ExpoArena';
+import MapViewport from './MapViewport';
 import { apiGet } from '../lib/api';
 import { formatMoney, formatNumber } from '../lib/format';
 import type { PublicEvent, PublicPackage, PublicStand } from '../lib/types';
@@ -260,6 +261,7 @@ export default function InteractivePlano() {
                 </div>
               )}
 
+              <MapViewport label="Controles para explorar el plano de stands">
               <ExpoArena label="Plano de stands del Polideportivo Héroes de Octubre">
                 {stands.map((stand) => {
                   const coords = STAND_COORDS[stand.slot];
@@ -290,6 +292,7 @@ export default function InteractivePlano() {
                   );
                 })}
               </ExpoArena>
+              </MapViewport>
             </div>
 
             <div className="legend">

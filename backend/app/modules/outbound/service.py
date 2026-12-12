@@ -252,7 +252,13 @@ async def _notify_send_failed(db: AsyncSession, message: OutboundMessage) -> Non
         db,
         executive_id,
         "envio_fallido",
-        {"outbound_id": message.id, "to": message.to_address, "error": message.error},
+        {
+            "outbound_id": message.id,
+            "company_id": message.company_id,
+            "lead_id": message.lead_id,
+            "to": message.to_address,
+            "error": message.error,
+        },
         dedup_key=f"envio_fallido:{message.id}",
     )
 

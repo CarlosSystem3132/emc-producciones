@@ -9,7 +9,7 @@ Versión 1.4 · 3 de diciembre de 2026 · Arquitectura: `02`. API interna: `04` 
 ## 0. Principios
 
 1. **El backend decide.** Precios, disponibilidad, estados y permisos solo los determina el código. El chat es solo preguntas frecuentes (sin IA).
-2. **n8n solo envía el correo.** El scheduler interno del backend (APScheduler o similar) programa `tick` y `daily`; n8n solo envía el correo por SMTP. Toda regla vive en la API.
+2. **n8n solo envía el correo.** El scheduler interno `asyncio` del backend programa `tick` y `daily`; n8n solo envía el correo por SMTP. Toda regla vive en la API.
 3. **Idempotencia:** cada llamada de n8n y cada paso pueden ejecutarse dos veces sin duplicar efectos (`idempotency_key`, `UNIQUE`, `claim_token`, `dedup_key`).
 4. **El seguimiento y los estados no dependen de n8n:** el bloqueo se evalúa por marca de tiempo en cada lectura y el scheduler del backend ejecuta `tick` y `daily` aunque n8n esté caído.
 5. **Todo queda registrado:** `audit_log`, `stand_events`, `outbound_messages`, `automation_runs`.
@@ -49,7 +49,7 @@ Versión 1.4 · 3 de diciembre de 2026 · Arquitectura: `02`. API interna: `04` 
 
 ### AF-02 Tareas programadas (`tick` cada 5 minutos y `daily`)
 
-El scheduler interno del backend (APScheduler o similar) dispara `tick` y `daily` y llama a la API; la API ejecuta, deduplica y registra. n8n no participa en las tareas programadas.
+El scheduler interno del backend (tarea `asyncio` dentro del contenedor de FastAPI) dispara `tick` y `daily` y ejecuta las mismas rutinas que exponen `/v1/internal/tick` y `/v1/internal/daily`; la API ejecuta, deduplica y registra. n8n no participa en las tareas programadas.
 
 **`POST /v1/internal/tick`** (cada 5 min en la ventana operativa):
 
@@ -67,8 +67,9 @@ El scheduler interno del backend (APScheduler o similar) dispara `tick` y `daily
 | Tarea | Regla |
 |---|---|
 | Alerta «Sin actividad» | Oportunidad abierta o reserva con `last_activity_at` > `alerts.inactive_days` (7) → ejecutivo y administrador; **no libera la reserva** |
-| Respaldo | Manual desde el panel (`03` §3.12); sin respaldos automáticos |
 | Limpieza | Tokens vencidos, enlaces firmados y sesiones de chat antiguas |
+
+El respaldo se descarga manualmente desde el panel (`03` §3.12); `daily` no lo ejecuta.
 
 Las alertas se deduplican con `notifications.dedup_key` (por ejemplo `sin_actividad:{lead}:{fecha}`), incluso con ejecuciones concurrentes.
 
@@ -76,7 +77,7 @@ Las alertas se deduplican con `notifications.dedup_key` (por ejemplo `sin_activi
 
 ### AF-03 Envío de correo (`dispatch_outbound`)
 
-**Disparador:** cada minuto en la ventana operativa y webhook `outbound-ready`. Es el **único trabajo de n8n** en la plataforma y el único camino de salida de correo: constancia y avisos (AF-01), documentos (AF-05), invitaciones (AF-04), N1 y correos de prueba.
+**Disparador:** cada minuto en la ventana operativa y webhook `outbound-ready`. Es el **único flujo de envío de correo de n8n** y el único camino de salida de correo: constancia y avisos (AF-01), documentos (AF-05), invitaciones (AF-04), N1 y correos de prueba. `error_notify` solo comunica errores a la API.
 
 1. n8n llama a `POST /v1/internal/outbound/claim`. La API toma los mensajes `en_cola` con `scheduled_at <= now()` (`FOR UPDATE SKIP LOCKED`), los marca `enviando` con un `claim_token` y los entrega.
 2. Antes de entregar cada mensaje, la API comprueba exclusión, `do_not_contact` y tope diario; los que no pasan quedan `omitido` o `cancelado`.

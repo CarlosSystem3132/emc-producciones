@@ -1,8 +1,8 @@
 """Aplicación FastAPI de la Plataforma Comercial EMC.
 
 Punto de entrada: `uvicorn app.main:app`. La lógica de negocio vive en la API
-(`docs/02` §1.1); n8n solo orquesta. Errores en `application/problem+json`
-(`docs/04` §6).
+(`docs/02` §1.1); n8n solo envía correo y comunica errores a la API. Los errores
+usan `application/problem+json` (`docs/04` §6).
 
 Los routers viven en `app/modules/<dominio>/router.py` y aquí se montan con el
 prefijo de rol, de modo que la superficie de `docs/04` §6.3 (admin) y §6.4
@@ -11,7 +11,8 @@ prefijo de rol, de modo que la superficie de `docs/04` §6.3 (admin) y §6.4
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -20,6 +21,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core import health
 from app.core.config import get_settings
+from app.core.db import get_sessionmaker
 from app.core.errors import ProblemError, http_exception_handler
 from app.modules.assignment.router import admin_router as assignment_admin
 from app.modules.audit.router import admin_router as audit_admin
@@ -41,10 +43,10 @@ from app.modules.files.router import exec_router as files_exec
 from app.modules.imports.router import admin_router as imports_admin
 from app.modules.imports.router import exec_router as imports_exec
 from app.modules.internal.router import router as internal_routes
+from app.modules.internal.scheduler import Scheduler
 from app.modules.leads.router import admin_router as leads_admin
 from app.modules.leads.router import exec_router as leads_exec
 from app.modules.leads.router import public_router as leads_public
-from app.modules.llm_router.router import admin_router as llm_admin
 from app.modules.notifications.router import admin_router as notifications_admin
 from app.modules.notifications.router import exec_router as notifications_exec
 from app.modules.outbound.router import admin_router as outbound_admin
@@ -90,7 +92,6 @@ ADMIN_ROUTERS = (
     documents_admin,
     faq_admin,
     chat_admin,
-    llm_admin,
     notifications_admin,
     dashboard_admin,
     reports_admin,
@@ -118,11 +119,27 @@ EXEC_ROUTERS = (
 
 def create_app() -> FastAPI:
     settings = get_settings()
+
+    @asynccontextmanager
+    async def lifespan(_application: FastAPI) -> AsyncIterator[None]:
+        """Scheduler interno del backend (`docs/06` AF-02, `docs/09`).
+
+        Dispara `tick` y `daily` dentro del contenedor de la API. Sin él, las
+        tareas programadas no se ejecutan: n8n solo envía el correo (`docs/06` §3).
+        """
+        scheduler = Scheduler(get_sessionmaker(), enabled=settings.scheduler_enabled)
+        scheduler.start()
+        try:
+            yield
+        finally:
+            await scheduler.stop()
+
     application = FastAPI(
         title="API Plataforma Comercial EMC — Expo El Alto 2027",
         version="0.2.0",
         docs_url="/docs",
         redoc_url=None,
+        lifespan=lifespan,
     )
     if settings.allowed_origins:
         application.add_middleware(

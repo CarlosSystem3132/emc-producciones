@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { SubmitEvent } from 'react';
 import { apiGet, apiPatch, apiPost, apiPut, apiUpload, ApiError, fetchAllPages, restoreSession, setAccessToken } from '../lib/api';
-import type { AuditEntry, Company, CompanyCreateResult, Contact, DashboardData, ExecutiveHome, ExecutiveOut, FileUploadOut, InviteResult, Lead, LeadItem, OutboundMessageOut, Package, Reservation, Rubro, Stand, StandEvent, TokenResponse, UserOut, Zone } from '../lib/types';
-import { downloadBlob, formatDate, formatDateTime, formatMoney, toCsv, SEGUIMIENTO_LABELS, SEGUIMIENTO_ORDER, STAND_STATUS_LABELS, standDisplayStatus, holdRemainingText, standStatusClass, OUTBOUND_KIND_LABELS, OUTBOUND_STATUS_LABELS } from '../lib/format';
+import type { AuditEntry, Company, CompanyCreateResult, Contact, DashboardData, ExecutiveHome, ExecutiveOut, FileUploadOut, GlobalSearchResult, InviteResult, Lead, LeadItem, NotificationItem, OutboundMessageOut, Package, Reservation, Rubro, Stand, StandEvent, TokenResponse, UserOut, Zone } from '../lib/types';
+import { countdownTo, downloadBlob, formatDate, formatDateTime, formatMoney, toCsv, SEGUIMIENTO_LABELS, SEGUIMIENTO_ORDER, STAND_STATUS_LABELS, standDisplayStatus, standStatusClass, OUTBOUND_KIND_LABELS, OUTBOUND_STATUS_LABELS } from '../lib/format';
 import DocumentsPanel from './DocumentsPanel';
 import DuplicatesPanel from './DuplicatesPanel';
 import ChatFaqPanel from './ChatFaqPanel';
@@ -14,29 +14,11 @@ import SettingsPanel from './SettingsPanel';
 import AuditPanel from './AuditPanel';
 import StandMap from './StandMap';
 import TemplatesPanel from './TemplatesPanel';
+import SalesAgentsPanel from './SalesAgentsPanel';
+import GlobalSearch from './GlobalSearch';
+import { PANEL_TEXT } from '../lib/panelText';
 
-type PanelTab = 'inicio' | 'empresas' | 'importar' | 'duplicados' | 'stands' | 'paquetes' | 'oportunidades' | 'reservas' | 'ejecutivos' | 'plantillas' | 'documentos' | 'envios' | 'chat' | 'reportes' | 'configuracion' | 'auditoria' | 'perfil';
-
-/** Menú de paneles (`docs/03` §3 y §4). */
-const TAB_LABELS: Record<PanelTab, string> = {
-  inicio: 'Inicio',
-  empresas: 'Empresas',
-  importar: 'Importar',
-  duplicados: 'Duplicados',
-  stands: 'Plano e inventario',
-  paquetes: 'Paquetes',
-  oportunidades: 'Oportunidades',
-  reservas: 'Reservas y ventas',
-  ejecutivos: 'Ejecutivos',
-  plantillas: 'Plantillas',
-  documentos: 'Documentos',
-  envios: 'Envíos',
-  chat: 'Chat y FAQ',
-  reportes: 'Reportes',
-  configuracion: 'Configuración',
-  auditoria: 'Auditoría',
-  perfil: 'Mi perfil',
-};
+type PanelTab = keyof typeof PANEL_TEXT.tabs;
 
 export default function PanelApp() {
   const [user, setUser] = useState<UserOut | null>(null);
@@ -53,6 +35,7 @@ export default function PanelApp() {
   const [zones, setZones] = useState<Zone[]>([]);
   const [selected, setSelected] = useState<Stand | Lead | Package | Reservation | Company | ExecutiveOut | null>(null);
   const [creatingCompany, setCreatingCompany] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [creatingExecutive, setCreatingExecutive] = useState(false);
   const [creatingDirectSale, setCreatingDirectSale] = useState(false);
   /** `docs/03` §3.3–3.4: crear stand, ajuste masivo de precio y crear paquete. */
@@ -70,6 +53,7 @@ export default function PanelApp() {
   const [stageFilter, setStageFilter] = useState('');
   /** Filtros en chips de Empresas (`docs/03` §3.2) y vista lista/tablero. */
   const [companyView, setCompanyView] = useState<'lista' | 'tablero'>('lista');
+  const [companyCursorStack, setCompanyCursorStack] = useState<number[]>([0]);
   const [execFilter, setExecFilter] = useState('');
   const [rubroFilter, setRubroFilter] = useState('');
   const [countryFilter, setCountryFilter] = useState('');
@@ -102,6 +86,67 @@ export default function PanelApp() {
   const [recovering, setRecovering] = useState(false);
   const [summary, setSummary] = useState<DashboardData | null>(null);
   const [homeSummary, setHomeSummary] = useState<ExecutiveHome | null>(null);
+  const [standClock, setStandClock] = useState(() => Date.now());
+  const [activeModalElement, setActiveModalElement] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const observer = new MutationObserver(() => {
+      const dialog = document.querySelector<HTMLElement>('.panel-modal-backdrop [role="dialog"][aria-modal="true"]');
+      if (dialog && !dialog.hasAttribute('aria-label') && !dialog.hasAttribute('aria-labelledby')) {
+        const title = dialog.querySelector<HTMLElement>('h1, h2');
+        if (title) {
+          if (!title.id) title.id = `panel-dialog-title-${Date.now()}`;
+          dialog.setAttribute('aria-labelledby', title.id);
+        }
+      }
+      if (dialog !== activeModalElement) setActiveModalElement(dialog);
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [activeModalElement]);
+
+  useEffect(() => {
+    if (!activeModalElement) return undefined;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusable = () => [...activeModalElement.querySelectorAll<HTMLElement>(
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    )].filter((element) => element.getAttribute('aria-hidden') !== 'true' && element.getClientRects().length > 0);
+    const initial = focusable()[0];
+    initial?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        const close = activeModalElement.querySelector<HTMLButtonElement>('[aria-label="Cerrar"]');
+        if (close) { event.preventDefault(); close.click(); }
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const elements = focusable();
+      if (!elements.length) { event.preventDefault(); activeModalElement.tabIndex = -1; activeModalElement.focus(); return; }
+      const first = elements[0];
+      const last = elements[elements.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !activeModalElement.contains(document.activeElement))) {
+        event.preventDefault(); last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !activeModalElement.contains(document.activeElement))) {
+        event.preventDefault(); first.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown, true);
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [activeModalElement]);
+
+  useEffect(() => {
+    if (!selected || !('zone_id' in selected) || selected.status !== 'bloqueado_temporal') return undefined;
+    setStandClock(Date.now());
+    const timer = window.setInterval(() => setStandClock(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [selected && 'zone_id' in selected ? selected.id : null, selected && 'zone_id' in selected ? selected.status : null]);
+
+  useEffect(() => {
+    setCompanyCursorStack([0]);
+  }, [stageFilter, execFilter, rubroFilter, countryFilter, originFilter, contactFilter, noContactFilter]);
 
   async function loadDashboard(sinceValue = dashSince, untilValue = dashUntil, currentUser: UserOut | null = user) {
     if (currentUser?.role !== 'admin') return;
@@ -717,6 +762,59 @@ export default function PanelApp() {
     setSelected(company);
   }
 
+  function openSearchResult(result: GlobalSearchResult) {
+    setError('');
+    if (result.kind === 'stand' && result.stand_id) {
+      const stand = stands.find((row) => row.id === result.stand_id);
+      if (stand) { setTab('stands'); setSelected(stand); }
+      return;
+    }
+    if (result.kind === 'lead' && result.lead_id) {
+      const lead = leads.find((row) => row.id === result.lead_id);
+      if (lead) { setTab('oportunidades'); setSelected(lead); }
+      return;
+    }
+    const company = companies.find((row) => row.id === result.company_id);
+    if (company) {
+      setTab('empresas');
+      openCompany(company);
+      if (result.kind === 'contact') {
+        setCompanyTab('seguimiento');
+        void loadCompanyTab(company.id, 'seguimiento');
+      }
+    }
+  }
+
+  function openAlert(item: NotificationItem) {
+    const payload = item.payload ?? {};
+    const numberValue = (...values: unknown[]): number | null => {
+      for (const value of values) {
+        const parsed = typeof value === 'number' ? value : Number(value);
+        if (Number.isInteger(parsed) && parsed > 0) return parsed;
+      }
+      return null;
+    };
+    const companyId = numberValue(payload.company_id);
+    const leadRef = payload.lead_id ?? payload.lead;
+    const leadId = numberValue(payload.lead_id, typeof leadRef === 'number' ? leadRef : null);
+    const lead = leads.find((row) => (leadId !== null && row.id === leadId) || (typeof leadRef === 'string' && row.code === leadRef));
+    const standRef = payload.stand_id ?? payload.stand;
+    const standId = numberValue(payload.stand_id, typeof standRef === 'number' ? standRef : null);
+    const stand = stands.find((row) => (standId !== null && row.id === standId) || (typeof standRef === 'string' && row.code === standRef));
+    const reservationId = numberValue(payload.reservation_id);
+    const reservation = reservationId === null ? undefined : reservations.find((row) => row.id === reservationId);
+
+    if (stand) { setTab('stands'); setSelected(stand); return; }
+    if (reservation) { setTab('reservas'); setSelected(reservation); return; }
+    if (lead) { setTab('oportunidades'); setSelected(lead); return; }
+    const company = companyId === null ? undefined : companies.find((row) => row.id === companyId);
+    if (company) { setTab('empresas'); openCompany(company); return; }
+    if (item.kind.includes('envio') || item.kind.includes('cuenta') || item.kind === 'alerta_sistema') { setTab(user?.role === 'admin' ? 'envios' : 'inicio'); return; }
+    if (item.kind.includes('duplicado')) { setTab(user?.role === 'admin' ? 'duplicados' : 'empresas'); return; }
+    if (item.kind.includes('reasignacion') || item.kind.includes('asignacion')) { setTab(user?.role === 'admin' ? 'ejecutivos' : 'empresas'); return; }
+    setTab(item.kind.includes('stand') || item.kind.includes('bloqueo') ? 'stands' : 'empresas');
+  }
+
   /** Carga los datos de la pestaña activa de la ventana de la empresa. */
   async function loadCompanyTab(companyId: number, tab: typeof companyTab) {
     if (!user) return;
@@ -1172,10 +1270,20 @@ export default function PanelApp() {
     && (!contactFilter || company.contact_status === contactFilter)
     && (!noContactFilter || (noContactFilter === 'si' ? company.do_not_contact : !company.do_not_contact)),
   );
+  const companyCursor = companyCursorStack.at(-1) ?? 0;
+  const companyPageSize = 25;
+  const pageCompanies = visibleCompanies
+    .filter((company) => company.id > companyCursor)
+    .slice(0, companyPageSize);
+  const hasNextCompanyPage = pageCompanies.length > 0
+    && visibleCompanies.some((company) => company.id > pageCompanies[pageCompanies.length - 1].id);
+  const activeCompanyFilterCount = [stageFilter, execFilter, rubroFilter, countryFilter, originFilter, contactFilter, noContactFilter]
+    .filter(Boolean).length;
   /** Paquetes en orden (`docs/03` §3.4: «Reordenar»). */
   const orderedPackages = [...packages].sort((a, b) => a.sort_order - b.sort_order);
   /** Países presentes en la cartera (filtro de Empresas y de Reportes). */
   const companyCountries = [...new Set(companies.map((company) => company.country))].sort();
+
   /** `docs/03` §3.1: «Exportar resumen» (CSV) del Inicio. */
   const exportSummary = () => {
     if (!summary) return;
@@ -1222,13 +1330,14 @@ export default function PanelApp() {
           ><span /><span /><span /></button>
           <a href="/" aria-label="EMC Producciones">EMC <span>· Panel comercial</span></a>
         </div>
-        <div className="panel-user-menu"><NotificationsBell user={user} onOpenTab={(next) => setTab(next as PanelTab)} /><span>{user.full_name}</span><button type="button" onClick={logout}>Salir</button></div>
+        <GlobalSearch user={user} onSelect={openSearchResult} />
+        <div className="panel-user-menu"><NotificationsBell user={user} onOpenNotification={openAlert} /><span>{user.full_name}</span><button type="button" onClick={logout}>Salir</button></div>
       </header>
       <div className="panel-content">
         <nav id="panel-navigation" className={`panel-nav${menuOpen ? ' is-open' : ''}`} aria-label="Navegación del panel">
-          {(['inicio', 'empresas', 'importar', ...(user.role === 'admin' ? ['duplicados' as const] : []), 'stands', ...(user.role === 'admin' ? ['paquetes' as const, 'ejecutivos' as const, 'plantillas' as const] : []), 'oportunidades', 'reservas', 'documentos', 'reportes', ...(user.role === 'admin' ? ['envios' as const, 'chat' as const, 'configuracion' as const, 'auditoria' as const] : []), 'perfil'] as PanelTab[]).map((item) => (
+          {(['inicio', 'empresas', ...(user.role === 'admin' ? ['duplicados' as const] : []), 'stands', ...(user.role === 'admin' ? ['paquetes' as const, 'ejecutivos' as const, 'plantillas' as const] : []), 'oportunidades', 'reservas', 'documentos', 'reportes', 'agentes-ia', ...(user.role === 'admin' ? ['envios' as const, 'chat' as const, 'configuracion' as const, 'auditoria' as const] : []), 'perfil'] as PanelTab[]).map((item) => (
             <button key={item} className={tab === item ? 'active' : ''} aria-current={tab === item ? 'page' : undefined} onClick={() => { setTab(item); setMenuOpen(false); setError(''); setNotice(''); }}>
-              {item === 'reportes' && user.role !== 'admin' ? 'Mis reportes' : TAB_LABELS[item]}
+              {item === 'reportes' && user.role !== 'admin' ? 'Mis reportes' : PANEL_TEXT.tabs[item]}
             </button>
           ))}
         </nav>
@@ -1238,7 +1347,7 @@ export default function PanelApp() {
           {notice && <p role="status">{notice}</p>}
           <div className="panel-toolbar">
             <button className="btn btn-primary" onClick={() => { setError(''); setCreatingCompany(true); }}>Agregar empresa</button>
-            <button className="btn btn-secondary" onClick={() => setTab('importar')}>Importar</button>
+            <button className="btn btn-secondary" onClick={() => setImportOpen(true)}>Importar</button>
             {user.role === 'admin' && <button className="btn btn-secondary" onClick={() => setTab('duplicados')}>Revisar duplicados</button>}
             <button className="btn btn-secondary" onClick={exportCompanies}>Exportar CSV</button>
             <button
@@ -1261,7 +1370,9 @@ export default function PanelApp() {
             </>}
             <label>Vista<select value={companyView} onChange={(event) => setCompanyView(event.target.value as 'lista' | 'tablero')}><option value="lista">Lista</option><option value="tablero">Tablero por etapa</option></select></label>
           </div>
-          {/* Filtros en chips (`docs/03` §3.2). */}
+          {/* Filtros colapsables en chips (`docs/03` §0 y §3.2). */}
+          <details className="panel-filters">
+          <summary>{PANEL_TEXT.filterSummary} ({activeCompanyFilterCount})</summary>
           <div className="panel-chips">
             <label>Seguimiento<select value={stageFilter} onChange={(event) => setStageFilter(event.target.value)}><option value="">Todas las etapas</option>{SEGUIMIENTO_ORDER.map((stage) => <option key={stage} value={stage}>{SEGUIMIENTO_LABELS[stage] ?? stage}</option>)}</select></label>
             <label>Ejecutivo<select value={execFilter} onChange={(event) => setExecFilter(event.target.value)}><option value="">Todos</option><option value="sin">Sin ejecutivo</option>{executives.map((row) => <option key={row.id} value={row.id}>{row.profile?.display_name ?? row.full_name}</option>)}</select></label>
@@ -1270,8 +1381,9 @@ export default function PanelApp() {
             <label>Origen<select value={originFilter} onChange={(event) => setOriginFilter(event.target.value)}><option value="">Todos</option>{['carga_ejecutivo', 'carga_admin', 'web', 'chat', 'whatsapp'].map((origin) => <option key={origin} value={origin}>{origin.replaceAll('_', ' ')}</option>)}</select></label>
             <label>Contacto<select value={contactFilter} onChange={(event) => setContactFilter(event.target.value)}><option value="">Todos</option><option value="con_contacto">Con contacto</option><option value="sin_contacto">Sin contacto</option></select></label>
             <label>No contactar<select value={noContactFilter} onChange={(event) => setNoContactFilter(event.target.value)}><option value="">Todos</option><option value="si">Solo «No contactar»</option><option value="no">Excluir «No contactar»</option></select></label>
-            <button type="button" className="btn btn-link" onClick={() => { setStageFilter(''); setExecFilter(''); setRubroFilter(''); setCountryFilter(''); setOriginFilter(''); setContactFilter(''); setNoContactFilter(''); }}>Limpiar filtros</button>
+            <button type="button" className="btn btn-link" onClick={() => { setStageFilter(''); setExecFilter(''); setRubroFilter(''); setCountryFilter(''); setOriginFilter(''); setContactFilter(''); setNoContactFilter(''); }}>{PANEL_TEXT.clearFilters}</button>
           </div>
+          </details>
           {companyView === 'tablero' ? (
             <div className="panel-board">
               {SEGUIMIENTO_ORDER.map((stage) => {
@@ -1289,7 +1401,9 @@ export default function PanelApp() {
               })}
             </div>
           ) : (
-            <div className="panel-list">{visibleCompanies.map((company) => (
+            <>
+            <p className="panel-pagination-summary">{pageCompanies.length} de {visibleCompanies.length} empresas · {PANEL_TEXT.pageOf} {companyCursorStack.length}</p>
+            <div className="panel-list">{pageCompanies.map((company) => (
               <div key={company.id} className="panel-list-row">
                 <label className="panel-check">
                   <input
@@ -1321,9 +1435,14 @@ export default function PanelApp() {
                 </div>
               </div>
             ))}{visibleCompanies.length === 0 && <p>No hay empresas con los filtros elegidos.</p>}</div>
+            <nav className="panel-pagination" aria-label="Paginación de empresas">
+              <button type="button" className="btn btn-secondary" disabled={companyCursorStack.length <= 1} onClick={() => setCompanyCursorStack((stack) => stack.length > 1 ? stack.slice(0, -1) : stack)}>{PANEL_TEXT.pagePrevious}</button>
+              <span>{PANEL_TEXT.pageOf} {companyCursorStack.length}</span>
+              <button type="button" className="btn btn-secondary" disabled={!hasNextCompanyPage} onClick={() => { const lastId = pageCompanies.at(-1)?.id; if (lastId !== undefined) setCompanyCursorStack((stack) => [...stack, lastId]); }}>{PANEL_TEXT.pageNext}</button>
+            </nav>
+            </>
           )}
         </section>}
-        {tab === 'importar' && <ImportCompaniesPanel user={user} executives={executives} onDone={() => loadPanel(user)} />}
         {tab === 'duplicados' && user.role === 'admin' && <DuplicatesPanel companies={companies} onDone={() => loadPanel(user)} />}
         {tab === 'configuracion' && user.role === 'admin' && <SettingsPanel />}
         {tab === 'auditoria' && user.role === 'admin' && <AuditPanel />}
@@ -1347,6 +1466,7 @@ export default function PanelApp() {
             onWizardCompanyHandled={() => setWizardCompany(null)}
           />
         )}
+        {tab === 'agentes-ia' && <SalesAgentsPanel companies={companies} rubros={rubros} role={user.role} />}
         {tab === 'plantillas' && user.role === 'admin' && <TemplatesPanel />}
         {tab === 'envios' && user.role === 'admin' && <OutboundPanel />}
         {tab === 'reportes' && (user.role === 'admin'
@@ -1416,7 +1536,7 @@ export default function PanelApp() {
           </div>
           {(summary || homeSummary) && <><h2>Alertas del sistema ({(user.role === 'admin' ? summary : homeSummary)?.alerts?.count ?? 0})</h2><div className="panel-list">
             {((user.role === 'admin' ? summary : homeSummary)?.alerts?.items ?? []).slice(0, 8).map((item) => (
-              <button key={item.id} onClick={() => setTab('configuracion')}>
+              <button key={item.id} onClick={() => openAlert(item)}>
                 <strong>{notificationLabel(item.kind)}</strong>
                 <span>{item.sent_at ? formatDateTime(item.sent_at) : ''}</span>
               </button>
@@ -1568,7 +1688,9 @@ export default function PanelApp() {
           {'zone_id' in selected ? <>
             <span className="section-tag">Inventario</span><h2>Stand {selected.code}</h2>
             <dl>
-              <dt>Estado</dt><dd>{selected.enabled ? (STAND_STATUS_LABELS[selected.status] ?? selected.status) : 'Inhabilitado'}</dd>
+              <dt>Estado</dt><dd>{selected.enabled ? (selected.status === 'bloqueado_temporal'
+                ? `Reservado (bloqueado ${countdownTo(selected.hold_expires_at, standClock).text})`
+                : (STAND_STATUS_LABELS[selected.status] ?? selected.status)) : 'Inhabilitado'}</dd>
               <dt>Zona</dt><dd>{zones.find((zone) => zone.id === selected.zone_id)?.name ?? selected.zone_id}</dd>
               <dt>Ubicación</dt><dd>{selected.location_label ?? '—'}</dd>
               <dt>Tipo</dt><dd>{selected.type}</dd>
@@ -2005,6 +2127,13 @@ export default function PanelApp() {
             <label className="panel-check"><input type="checkbox" name="active" defaultChecked /> Activo</label>
             <button className="btn btn-primary" disabled={busy}>{busy ? 'Creando…' : 'Crear paquete'}</button>
           </form>
+        </section>
+      </div>}
+      {importOpen && <div className="panel-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setImportOpen(false); }}>
+        <section className="panel-modal panel-import-modal" role="dialog" aria-modal="true" aria-labelledby="import-companies-title">
+          <button type="button" className="panel-modal-close" onClick={() => setImportOpen(false)} aria-label="Cerrar">×</button>
+          <h2 id="import-companies-title">Importar empresas</h2>
+          <ImportCompaniesPanel user={user} executives={executives} onDone={async () => { await loadPanel(user); setImportOpen(false); }} />
         </section>
       </div>}
       {bulkNoContactOpen && <div className="panel-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) setBulkNoContactOpen(false); }}>

@@ -192,7 +192,7 @@ export default function TemplatesPanel() {
     finally { setBusy(false); }
   }
 
-  async function saveVersion(event: FormEvent<HTMLFormElement>) {
+  async function saveVersion(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault(); if (!selected) return; setBusy(true); setError(''); setValidationErrors([]);
     const isCorreo = selected.channel === 'correo_texto';
     const problems = validateContent(selected.channel, blocks, bodyText, variables);

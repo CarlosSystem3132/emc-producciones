@@ -3480,6 +3480,60 @@ nav a:hover:after {
     display: block;
 }
 
+.map-viewport {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    touch-action: pan-y;
+}
+
+.map-viewport.is-zoomed {
+    touch-action: none;
+    cursor: grab;
+}
+
+.map-viewport.is-zoomed:active {
+    cursor: grabbing;
+}
+
+.map-viewport-content {
+    width: 100%;
+    transform-origin: center center;
+    transition: transform 120ms ease-out;
+    will-change: transform;
+}
+
+.map-viewport-controls {
+    position: absolute;
+    z-index: 2;
+    top: 0.5rem;
+    right: 0.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border: 1px solid #544c3c;
+    border-radius: 0.4rem;
+    background: rgb(10 9 8 / 92%);
+    color: #fff;
+    font-size: 0.75rem;
+}
+
+.map-viewport-controls button {
+    min-width: 2rem;
+    min-height: 2rem;
+    border: 1px solid #544c3c;
+    border-radius: 0.25rem;
+    background: #1e1b16;
+    color: inherit;
+    cursor: pointer;
+}
+
+.map-viewport-controls button:disabled {
+    opacity: 0.45;
+    cursor: default;
+}
+
 .stand-node {
     cursor: pointer;
     transform-origin: 50%;
@@ -3523,6 +3577,9 @@ nav a:hover:after {
     fill: #6e778d;
     font-weight: 600;
 }
+
+.stand-node.held .stand-box { fill: #594314; stroke: #e7b84d; stroke-dasharray: 2 1; }
+.stand-node.held .stand-num { fill: #ffe3a3; font-weight: 600; }
 
 .stand-node.sold .stand-box { fill: #632d28; stroke: #c65b50; stroke-dasharray: none; }
 .stand-node.sold .stand-num { fill: #ffe3dd; }

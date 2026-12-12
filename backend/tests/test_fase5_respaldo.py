@@ -22,10 +22,9 @@ from tests.conftest import (
     EXEC_EMAIL,
     EXEC_PASSWORD,
     auth_headers,
-    seed_catalog,
+    make_seed_catalog,
     seed_company,
     seed_lead,
-    seed_users,
 )
 
 
@@ -59,7 +58,7 @@ def _sheet_rows(content: bytes) -> dict[str, list[list]]:
 async def test_admin_descarga_todo_el_respaldo(
     db: AsyncSession, client: httpx.AsyncClient, seed_users: dict[str, int]
 ) -> None:
-    catalog = await seed_catalog(db)
+    catalog = await make_seed_catalog(db)
     mine = await seed_company(db, "Empresa Cartera", owner=seed_users["ejecutivo"])
     other = await seed_company(db, "Empresa Otra")
     await _seed_sale(
@@ -84,7 +83,9 @@ async def test_admin_descarga_todo_el_respaldo(
     assert response.headers["x-content-type-options"] == "nosniff"
     assert response.headers["x-frame-options"] == "DENY"
     # La descarga queda auditada (`docs/04` §8).
-    entries = (await db.execute(select(AuditLog).where(AuditLog.action == "respaldo_descargado"))).scalars().all()
+    entries = (
+        await db.execute(select(AuditLog).where(AuditLog.action == "respaldo_descargado"))
+    ).scalars().all()
     assert len(entries) == 1
     assert entries[0].actor_user_id == seed_users["admin"]
     empresas = sheets["empresas"][1:]  # sin encabezado
@@ -96,7 +97,7 @@ async def test_admin_descarga_todo_el_respaldo(
 async def test_ejecutivo_descarga_solo_su_cartera(
     db: AsyncSession, client: httpx.AsyncClient, seed_users: dict[str, int]
 ) -> None:
-    catalog = await seed_catalog(db)
+    catalog = await make_seed_catalog(db)
     mine = await seed_company(db, "Mía", owner=seed_users["ejecutivo"])
     foreign = await seed_company(db, "De otro ejecutivo")
     await _seed_sale(

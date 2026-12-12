@@ -12,31 +12,29 @@ Centralizar y automatizar el proceso comercial de EMC Producciones para alcanzar
 
 El frontend público ya fue reconstruido en Astro y se encuentra operativo.
 
-
 ## Contenido
 
-Guía autónoma para configurar una prueba local con correo SMTP y proveedores de IA:
-[GUIA-PRUEBAS-REALES.md](GUIA-PRUEBAS-REALES.md).
+Guía de puesta en marcha local:
+[GUIA-PUESTA-EN-MARCHA.md](GUIA-PUESTA-EN-MARCHA.md).
 
-El proyecto debe incorporar progresivamente cada una de las fases, cuidando siempre el orden y manteniendo la estructura y codigo limpio.
-Para el seguimiento del desarrollo el proyecto contiene los documentos:
+El desarrollo sigue las fases de `docs/09` y conserva el alcance definido en
+`docs/01`. Este índice reúne las especificaciones y recursos del proyecto:
 
 ```
 README.md                                   este índice
 AGENTS.md                                   reglas de trabajo para la IA que desarrolla
 docs/
   01-objetivos-y-alcances.md                problema, objetivos, alcance y datos de negocio
-  02-arquitectura.md                        componentes, reparto API / n8n (4 workflows), bloqueo atómico
+  02-arquitectura.md                        componentes, reparto API / n8n (2 workflows), bloqueo atómico
   03-especificacion-de-paneles.md           pantallas flotantes, campos y botones; anexo de plantillas
   04-modelo-de-datos.md                     modelo de datos, estados, permisos, API (incluida la interna de n8n), seguridad
   05-flujos-por-rol.md                      qué hace cada rol, paso a paso
-  06-flujos-de-automatizacion.md            flujos AF-xx, workflows de n8n, chat con IA, aceptación
+  06-flujos-de-automatizacion.md            flujos AF-xx, workflows de n8n, chat solo FAQ (sin IA), aceptación
   07-diseno-de-plantillas.md                diseño EXPOINCO, variables, bloques y render PDF
   08-entornos-y-despliegue.md               local, Render, Neon, Northflank (n8n), R2, Hostinger, variables
   09-plan-de-desarrollo.md                  stack definitivo y plan por fases
-  10-skill_versiones-stack-emc-expo-2027.md                  versiones de stack
+  10-skill_versiones-stack-emc-expo-2027.md versiones del stack
   11-guia-de-implementacion.md            guía práctica: local, Docker, migraciones, configuración
-  informes/                               auditorías y reportes de validación (fechados)
 design/
   EXPOINCO_PLANTILLA.html                   HTML de diseño original del dueño (referencia inmutable)
   render_test.py                            prueba de render (Carta y A4, 1 hoja, seguridad)

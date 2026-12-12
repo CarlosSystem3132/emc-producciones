@@ -27,7 +27,7 @@ Por lo tanto, la IA **no debe reconstruir la página web ni generar un nuevo dis
 
 ## Qué se construye
 
-Plataforma para vender los 52 stands de la Expo EMC El Alto 2027 (21, 22 y 23 de abril de 2027): sitio público conectado a una API FastAPI con PostgreSQL; paneles de administrador y ejecutivo; inventario con bloqueo temporal; CRM con seguimiento por etapas; documentos PDF; correo e invitaciones por n8n; chat con IA. El administrador es la única autoridad sobre los datos de negocio.
+Plataforma para vender los 52 stands de la Expo EMC El Alto 2027 (21, 22 y 23 de abril de 2027): sitio público conectado a una API FastAPI con PostgreSQL; paneles de administrador y ejecutivo; inventario con bloqueo temporal; CRM con seguimiento por etapas; documentos PDF; correo e invitaciones por n8n; chat **solo con preguntas frecuentes (sin IA)**. El administrador es la única autoridad sobre los datos de negocio.
 
 Despliegue: Hostinger (sitio y paneles), Render (API), Neon (base), Northflank (n8n), Cloudflare R2 (archivos). Ver `docs/08`.
 
@@ -53,12 +53,12 @@ Siempre se leen `02` §1 y §3, `04` §1.8, §2, §5 y §6.6, y `06` §0.
 
 1. **No inventes datos de negocio.** Precios, textos legales y plazos salen de los documentos o de Configuración. Si falta algo, pregunta antes de codificar.
 2. **Lo excluido no se implementa** (`docs/01` §3). No agregues funcionalidades que los documentos no pidan.
-3. **La IA propone, el backend decide.** La IA solo se usa en el chat; ninguna regla crítica depende de ella.
-4. **n8n orquesta, la API decide.** Son 4 workflows (`docs/06` §3). Sin workers, colas ni tareas en segundo plano en la API; la cola de envíos es `outbound_messages`. La API nunca abre SMTP: el correo sale solo por n8n desde el correo de EMC, y las credenciales SMTP viven solo en n8n. n8n no accede a la base; solo llama a `/v1/internal/*` (`docs/04` §6.5). Los routers `internal/` son delgados.
+3. **Sin IA operativa ni proveedores de modelos.** El chat sigue siendo solo preguntas frecuentes. La única excepción es la sección provisional «Agentes IA» de los paneles: prototipo visual de frontend, sin generación real, llamadas a servicios, persistencia de prompts ni funcionalidad de backend. Sus estrategias de ejemplo deben identificarse como contenido ilustrativo.
+4. **n8n solo envía el correo; la API decide.** Son 2 workflows (`docs/06` §3): `dispatch_outbound` y `error_notify`. Sin workers, colas ni tareas en segundo plano en la API; la cola de envíos es `outbound_messages`. La API nunca abre SMTP: el correo sale solo por n8n desde el correo de EMC, y las credenciales SMTP viven solo en n8n. n8n no accede a la base; solo llama a `/v1/internal/*` (`docs/04` §6.5). Los routers `internal/` son delgados. Las tareas `tick` y `daily` las ejecuta el scheduler del backend, no n8n.
 5. **Intocables:** bloqueo atómico, auditoría, permisos entre ejecutivos, lista de exclusión, respaldos.
 6. **Precio:** cada paquete es individual (un stand); incluye el stand y reemplaza su precio; nunca se suman (`docs/04` §1.8).
 7. **Estados del stand:** el sitio muestra 3 (Disponible, Reservado, Vendido); los paneles muestran todos (`docs/03` §0).
-8. **Plantillas:** publicar una versión la aprueba; los ejecutivos usan las publicadas sin aprobación por documento. Los datos de clientes reales no van a LLM gratuitos.
+8. **Plantillas:** publicar una versión la aprueba; los ejecutivos usan las publicadas sin aprobación por documento. La importación de empresas es **solo CSV** (la importación de Excel está excluida).
 9. **Toda transición de estado de stand** escribe `stand_events` y `audit_log` en la misma transacción.
 10. **Secretos solo en variables de entorno**; nunca en código, logs ni prompts.
 11. **Textos de interfaz con claves de traducción**; idioma: español.

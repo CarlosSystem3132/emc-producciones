@@ -44,14 +44,6 @@ SETTING_KEYS: dict[str, Any] = {
         "logo_key": "",
     },
     "chat.config": {
-        "habilitado": False,
-        "prompt": "",
-        "reglas": {
-            "tono": "",
-            "temas_permitidos": [],
-            "temas_prohibidos": [],
-            "datos_nunca_revela": [],
-        },
         "limites": {"max_caracteres": 500, "mensajes_por_ip": 20, "ventana_minutos": 10},
         "mensaje_sin_ia": (
             "En este momento no puedo responder, déjanos tus datos y un ejecutivo te contactará"

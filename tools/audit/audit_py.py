@@ -24,10 +24,10 @@ THIRD_PARTY = {
     "botocore", "dotenv", "pytest", "anyio", "starlette", "uvicorn",
     "email_validator", "bleach", "cryptography", "PIL", "numpy", "pandas",
     "itsdangerous", "passlib", "greenlet", "asyncpg", "psycopg2", "psycopg",
-    "aiosmtplib", "sentry_sdk", "openai", "anthropic", "litellm",
-    "google", "groq", "orjson", "ujson", "yaml", "toml", "click", "typer",
+    "aiosmtplib", "sentry_sdk",
+    "google", "orjson", "ujson", "yaml", "toml", "click", "typer",
     "python_magic", "magic", "slugify", "dateutil", "babel", "markdown",
-    "resend", "types", "mcp", "pytest_asyncio", "pytest_cov", "faker",
+    "resend", "types", "pytest_asyncio", "pytest_cov", "faker",
     "freezegun", "respx", "time_machine", "aiohttp", "openpyxl", "segno",
     "phonenumbers", "weasyprint", "multipart", "alembic",
 }

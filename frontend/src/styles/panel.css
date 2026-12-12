@@ -132,6 +132,23 @@ body:has(.panel-modal-backdrop) {
     cursor: not-allowed;
 }
 
+.panel-shell .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+.panel-shell :is(button, a, summary, [tabindex]):focus-visible {
+    outline: 3px solid var(--yellow);
+    outline-offset: 2px;
+}
+
 .panel-shell input[type="checkbox"],
 .panel-shell input[type="radio"] {
     flex: none;
@@ -281,6 +298,61 @@ body:has(.panel-modal-backdrop) {
     text-overflow: ellipsis;
     white-space: nowrap;
 }
+
+.panel-global-search {
+    position: relative;
+    flex: 1 1 18rem;
+    min-width: 12rem;
+    max-width: 34rem;
+}
+
+.panel-global-search > input {
+    width: 100%;
+    min-height: 2.55rem;
+    padding: 0.5rem 0.8rem;
+    color: var(--p-text);
+    background: var(--p-field);
+    border: 1px solid var(--p-line-strong);
+    border-radius: 0.45rem;
+}
+
+.panel-global-search-results {
+    position: absolute;
+    z-index: 50;
+    top: calc(100% + 0.4rem);
+    left: 0;
+    right: 0;
+    max-height: min(26rem, calc(100dvh - 6rem));
+    overflow: auto;
+    padding: 0.45rem;
+    background: var(--p-surface);
+    border: 1px solid var(--p-line-strong);
+    border-radius: 0.55rem;
+    box-shadow: 0 16px 38px rgb(0 0 0 / 45%);
+}
+
+.panel-global-search-results > p {
+    margin: 0;
+    padding: 0.55rem;
+    color: var(--p-muted);
+}
+
+.panel-global-search-results > button {
+    display: grid;
+    width: 100%;
+    gap: 0.2rem;
+    padding: 0.65rem;
+    color: var(--p-text);
+    text-align: left;
+    background: transparent;
+    border: 0;
+    border-radius: 0.35rem;
+    cursor: pointer;
+}
+
+.panel-global-search-results > button:hover,
+.panel-global-search-results > button.is-active { background: #303129; }
+.panel-global-search-results > button span { color: var(--p-muted); font-size: 0.82rem; }
 
 .panel-menu-toggle {
     display: none;
@@ -475,6 +547,27 @@ body:has(.panel-modal-backdrop) {
     overflow: auto;
 }
 
+.panel-map-wrap .map-viewport-content {
+    width: min(100%, 46rem);
+    margin: auto;
+}
+
+.panel-import-modal {
+    width: min(58rem, calc(100vw - 2rem));
+}
+
+@media (max-width: 760px) {
+    .panel-topbar { flex-wrap: wrap; }
+    .panel-global-search { order: 3; flex: 1 1 100%; max-width: none; }
+    .panel-import-modal {
+        width: 100%;
+        height: 100dvh;
+        max-height: 100dvh;
+        border-radius: 0;
+        border-width: 0;
+    }
+}
+
 .panel-map-wrap .arena-map-svg {
     display: block;
     width: min(100%, 46rem);
@@ -495,6 +588,9 @@ body:has(.panel-modal-backdrop) {
     align-items: center;
     gap: 0.4rem;
 }
+
+.panel-map-legend i.held { background: #e7b84d; }
+.panel-map-legend i.reserved { background: #475063; }
 
 .panel-map-legend i {
     display: inline-block;
@@ -1174,19 +1270,21 @@ body:has(.panel-modal-backdrop) {
         max-height: calc(100dvh - 4.75rem);
     }
 
-    /* Ventanas flotantes como hoja inferior */
+    /* Ventanas flotantes ocupan la pantalla completa en móvil */
     .panel-modal-backdrop {
         padding: 0;
-        align-items: end;
+        align-items: stretch;
     }
 
     .panel-modal {
         width: 100%;
-        max-height: 92dvh;
+        height: 100dvh;
+        max-height: 100dvh;
+        padding-top: calc(1rem + env(safe-area-inset-top, 0px));
         padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
-        border-width: 1px 0 0;
-        border-radius: 1rem 1rem 0 0;
-        animation: panelSheetIn 0.24s ease-out;
+        border-width: 0;
+        border-radius: 0;
+        animation: panelModalIn 0.18s ease-out;
     }
 }
 
@@ -1283,6 +1381,39 @@ body:has(.panel-modal-backdrop) {
     background: #fdfbf6;
 }
 
+.panel-filters {
+    margin: 0.8rem 0 1rem;
+    border: 1px solid #d8d0bf;
+    border-radius: 0.55rem;
+    background: #fdfbf6;
+}
+
+.panel-filters > summary {
+    padding: 0.65rem 0.8rem;
+    color: #25251f;
+    cursor: pointer;
+    font-weight: 650;
+}
+
+.panel-filters .panel-chips {
+    margin: 0;
+    border: 0;
+    border-top: 1px solid #e6e0d2;
+    border-radius: 0;
+}
+
+.panel-pagination-summary { margin: 0.8rem 0 0.35rem !important; color: var(--p-muted) !important; font-size: 0.85rem; }
+
+.panel-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.8rem;
+    margin: 1rem 0;
+}
+
+.panel-pagination > span { color: var(--p-muted); font-size: 0.85rem; }
+
 .panel-chips label {
     display: flex;
     flex-direction: column;
@@ -1360,6 +1491,206 @@ body:has(.panel-modal-backdrop) {
 
 .panel-row-actions .btn {
     padding: 0.3rem 0.6rem;
+}
+
+/* -------------------------------------------------------------- Agentes IA demo */
+.sales-agents-page {
+    display: grid;
+    gap: 1.25rem;
+    max-width: 78rem;
+}
+
+.sales-agents-heading,
+.sales-agents-section-heading,
+.sales-agents-company-title,
+.sales-agents-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.sales-agents-heading h1,
+.sales-agents-section-heading h2,
+.sales-agents-strategy h2,
+.sales-agents-form h2 {
+    margin: 0.35rem 0 0.5rem;
+}
+
+.sales-agents-heading p,
+.sales-agents-section-heading p,
+.sales-agents-form > p {
+    margin: 0;
+    color: var(--p-soft);
+}
+
+.sales-agents-badge,
+.sales-agents-stage {
+    flex: none;
+    padding: 0.35rem 0.65rem;
+    border: 1px solid #8b692b;
+    border-radius: 999px;
+    background: rgb(250 184 0 / 9%);
+    color: #f4d17d;
+    font-size: 0.78rem;
+}
+
+.sales-agents-notice {
+    padding: 0.85rem 1rem;
+    border-left: 3px solid var(--yellow);
+    border-radius: 0.35rem;
+    background: rgb(250 184 0 / 8%);
+    color: var(--p-text);
+    line-height: 1.5;
+}
+
+.sales-agents-form,
+.sales-agents-strategy,
+.sales-agents-company {
+    padding: 1.1rem;
+    border: 1px solid var(--p-line);
+    border-radius: var(--p-radius);
+    background: var(--p-surface);
+}
+
+.sales-agents-fields {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.85rem;
+    margin: 1rem 0;
+}
+
+.sales-agents-fields label,
+.sales-agents-prompt {
+    display: grid;
+    gap: 0.4rem;
+    color: var(--p-text);
+    font-size: 0.9rem;
+}
+
+.sales-agents-fields input,
+.sales-agents-prompt textarea {
+    width: 100%;
+    min-height: 2.8rem;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--p-line-strong);
+    border-radius: 0.4rem;
+    background: var(--p-field);
+    color: var(--p-text);
+    font: inherit;
+}
+
+.sales-agents-prompt textarea {
+    min-height: 8rem;
+    resize: vertical;
+}
+
+.sales-agents-prompt small {
+    justify-self: end;
+    color: var(--p-muted);
+}
+
+.sales-agents-example {
+    margin-top: 0.85rem;
+    padding: 0.75rem;
+    border: 1px solid var(--p-line);
+    border-radius: 0.4rem;
+    background: rgb(255 255 255 / 2%);
+}
+
+.sales-agents-example summary {
+    color: var(--yellow);
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.sales-agents-example p { margin: 0.75rem 0; }
+
+.sales-agents-company-plans {
+    display: grid;
+    gap: 0.5rem;
+    margin-top: 0.9rem;
+    padding-top: 0.8rem;
+    border-top: 1px solid var(--p-line);
+}
+
+.sales-agents-company-plans h4 { margin: 0; }
+.sales-agents-company-plans p { margin: 0; color: var(--p-soft); line-height: 1.45; }
+
+.sales-agents-strategy-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+}
+
+.sales-agents-strategy-card {
+    padding: 1rem;
+    border: 1px solid var(--p-line);
+    border-radius: var(--p-radius);
+    background: var(--p-surface);
+}
+
+.sales-agents-strategy-number { color: var(--yellow); font: 700 0.8rem/1 monospace; }
+.sales-agents-strategy-card h3 { margin: 0.5rem 0; }
+.sales-agents-strategy-card > p { color: var(--p-soft); }
+.sales-agents-strategy-card ol { margin: 0; padding-left: 1.2rem; }
+.sales-agents-strategy-card li { margin: 0.4rem 0; color: var(--p-text); line-height: 1.45; }
+
+.sales-agents-actions {
+    justify-content: flex-start;
+    margin-top: 0.9rem;
+}
+
+.sales-agents-portfolio,
+.sales-agents-company-list {
+    display: grid;
+    gap: 0.75rem;
+}
+
+.sales-agents-company-title {
+    align-items: flex-start;
+}
+
+.sales-agents-company-title h3 {
+    margin: 0;
+}
+
+.sales-agents-company-title p {
+    margin: 0.2rem 0 0;
+    color: var(--p-muted);
+}
+
+.sales-agents-company dl {
+    display: grid;
+    grid-template-columns: minmax(7rem, 10rem) minmax(0, 1fr);
+    gap: 0.55rem 1rem;
+    margin: 1rem 0 0;
+}
+
+.sales-agents-company dt { color: var(--p-muted); }
+.sales-agents-company dd { margin: 0; overflow-wrap: anywhere; }
+.sales-agents-company dd ul,
+.sales-agents-strategy ul { margin: 0; padding-left: 1.2rem; }
+.sales-agents-company li,
+.sales-agents-strategy li { margin: 0.25rem 0; }
+.sales-agents-pending,
+.sales-agents-empty { color: var(--p-muted); }
+
+.sales-agents-strategy {
+    border-color: #675228;
+}
+
+.sales-agents-demo-label {
+    color: #f4d17d !important;
+}
+
+@media (max-width: 760px) {
+    .sales-agents-fields { grid-template-columns: 1fr; }
+    .sales-agents-heading,
+    .sales-agents-company-title { align-items: flex-start; flex-direction: column; }
+    .sales-agents-strategy-grid { grid-template-columns: 1fr; }
+    .sales-agents-company dl { grid-template-columns: 1fr; gap: 0.2rem; }
+    .sales-agents-company dd { margin-bottom: 0.5rem; }
 }
 
 /* ------------------------- Estados con color (píldoras) ------------------------- */

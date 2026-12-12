@@ -69,6 +69,9 @@ class Settings:
     signing_secret: str
     templates_dir: str
 
+    # Scheduler interno del backend (`docs/06` AF-02). `false` lo desactiva.
+    scheduler_enabled: bool
+
     # Almacenamiento de archivos (R2/S3, `docs/08` §5). Vacío = sin configurar.
     s3_endpoint: str
     s3_bucket: str
@@ -110,6 +113,7 @@ class Settings:
             turnstile_secret=os.environ.get("TURNSTILE_SECRET", ""),
             signing_secret=os.environ.get("SIGNING_SECRET", ""),
             templates_dir=os.environ.get("TEMPLATES_DIR", _default_templates_dir()),
+            scheduler_enabled=_env_bool("SCHEDULER_ENABLED", True),
             s3_endpoint=os.environ.get("S3_ENDPOINT", "").rstrip("/"),
             s3_bucket=os.environ.get("S3_BUCKET", ""),
             s3_key=os.environ.get("S3_KEY", ""),

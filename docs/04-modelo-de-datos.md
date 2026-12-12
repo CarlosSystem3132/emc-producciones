@@ -38,7 +38,7 @@ organization_settings   key PK, value jsonb, updated_by
           invitations.mode (automatico|manual) · invitations.wait_hours (24)
           invitations.sending (lote 8–12, intervalo 20–40 min, ventana 08:30–18:00 lunes–sábado)
           document.page (letter|A4, por defecto letter)
-          chat.config (habilitado, mensaje de respaldo, límites)
+          chat.config (mensaje de respaldo y límites)
 ```
 
 ### 1.2 Inventario
@@ -145,7 +145,7 @@ notifications  id PK, user_id FK, kind, payload jsonb, channel CHECK (panel|corr
 automation_runs  id PK, workflow, status CHECK (ok|error), processed, detail jsonb, created_at
 ```
 
-Las alertas son filas de `notifications` con `dedup_key`; las de sistema se crean para cada administrador.
+Las alertas son filas de `notifications` con `dedup_key`; las de sistema se crean para cada administrador. El `payload` incluye las referencias (`company_id`, `lead_id`, `stand` o `reservation_id`) necesarias para abrir el recurso desde el panel cuando aplique.
 
 ### 1.5 Chat
 
@@ -277,7 +277,7 @@ revoca los refrescos del usuario.
 | Usuarios y ejecutivos | `GET/POST /users`, `PATCH /users/{id}`, `POST /users/{id}/block`, `/unblock`, `/deactivate`, `/reset-password`; `GET /executives` (carga y métricas), `PATCH /executives/{id}/profile`; `POST /assignment/redistribute` |
 | Ajustes | `GET/PUT /settings/{key}`, `GET/POST /rubros`, `PATCH /rubros/{id}`, `GET/PUT /event`, `GET /sender-accounts`, `PUT /sender-accounts/{id}`, `POST /sender-accounts/{id}/test` |
 | Inventario | CRUD `/stands`, `POST /stands/{id}/transition`, `GET /stands/{id}/events`, `POST /stands/bulk-price`, CRUD `/zones`; `GET/POST /packages`, `PATCH/DELETE /packages/{id}`, `POST /packages/reorder` («Reordenar») |
-| Empresas | `GET/POST /companies` (filtro `seguimiento`), `PATCH /companies/{id}`, `GET /companies/{id}/contacts`, `GET /companies/{id}/history`, `POST /companies/{id}/do-not-contact`, `POST /companies/bulk-do-not-contact` (AF-09), `POST /companies/bulk-reassign`, `POST /companies/invite` |
+| Empresas | `GET /search` (búsqueda global por empresa, contacto, oportunidad y código de stand; respeta cartera por rol), `GET/POST /companies` (filtro `seguimiento`), `PATCH /companies/{id}`, `GET /companies/{id}/contacts`, `GET /companies/{id}/history`, `POST /companies/{id}/do-not-contact`, `POST /companies/bulk-do-not-contact` (AF-09), `POST /companies/bulk-reassign`, `POST /companies/invite` |
 | Importación | `POST /imports`, `POST /imports/parse` (valida las columnas de la plantilla CSV), `GET /imports/{id}`, `POST /imports/{id}/confirm`, `GET /imports/template` |
 | Duplicados | `GET /duplicates`, `POST /duplicates/{id}/resolve` (`vincular`, `distinto`, `fusionar`, `revision`) |
 | Oportunidades | `GET /leads` (incluye `items`: stands y paquetes elegidos), `GET /leads/{id}`, `POST /leads/{id}/reassign`, `POST /leads/{id}/change-stand`, `POST /leads/{id}/add-stand`; mismas acciones que `/v1/exec/leads/{id}/*` sin filtro de propietario |
@@ -288,7 +288,7 @@ revoca los refrescos del usuario.
 | Archivos | `POST /files` (multipart: `file` + `purpose` = `comprobante`\|`contrato`\|`avatar`\|`logo`; máx. 10 MB), `GET /files/url?key=` (URL firmada de lectura). El administrador puede leer todos; el ejecutivo solo su avatar y comprobantes/contratos de sus reservas. Sin R2 configurado responde `storage_not_configured` (`docs/08`) |
 | Chat (solo FAQ) | CRUD `/faq` y `POST /faq/{id}/test` («Probar»), `GET /conversations`, `GET /conversations/{id}`, `POST /conversations/{id}/to-lead` |
 | Notificaciones | `GET /notifications` (filtro `unread`), `POST /notifications/{id}/read` — las suyas, para la campana |
-| Otros | `GET /dashboard` (filtros `since`/`until`; incluye `duplicates_pending` e `inactive`), `GET /alerts`, `GET /reports` (filtros `since`, `until`, `executive_id`, `rubro_id`, `country`), `GET /backup` (respaldo manual en XLSX, `03` §3.12), `GET /audit`, `GET /alerts` |
+| Otros | `GET /dashboard` (filtros `since`/`until`; incluye `duplicates_pending` e `inactive`), `GET /alerts`, `GET /reports` (filtros `since`, `until`, `executive_id`, `rubro_id`, `country`), `GET /backup` (respaldo manual en XLSX, `03` §3.12), `GET /audit` |
 
 `POST /users` exige que el administrador envíe la contraseña inicial de la
 cuenta. El usuario puede iniciar sesión con ella inmediatamente; la API no
@@ -304,7 +304,7 @@ devuelve `new_password`, que también funciona de inmediato.
 `GET /home` entrega las tarjetas, la meta, «Hoy» y las alertas (`docs/03` §4.1);
 `GET /notifications` y `POST /notifications/{id}/read` son las mismas rutas que
 las del administrador: cada usuario solo ve y marca las suyas.
-| Empresas | `GET/POST /companies` (filtro `seguimiento`), `PATCH /companies/{id}`, `GET /companies/{id}/contacts`, `GET /companies/{id}/history`, `GET /companies/{id}/outbound`, `POST /companies/{id}/do-not-contact`, `POST /companies/bulk-do-not-contact`, `POST /companies/invite`, `POST /imports`, `POST /imports/parse`, `POST /imports/{id}/confirm` |
+| Empresas | `GET /search` (búsqueda global por empresa, contacto, oportunidad y código de stand; respeta cartera por rol), `GET/POST /companies` (filtro `seguimiento`), `PATCH /companies/{id}`, `GET /companies/{id}/contacts`, `GET /companies/{id}/history`, `GET /companies/{id}/outbound`, `POST /companies/{id}/do-not-contact`, `POST /companies/bulk-do-not-contact`, `POST /companies/invite`, `POST /imports`, `POST /imports/parse`, `POST /imports/{id}/confirm` |
 | Oportunidades | `GET /leads` (incluye `items`: stands y paquetes elegidos), `GET /leads/{id}`, `PATCH /leads/{id}`, `POST /leads/{id}/activities`, `/first-contact`, `/stage`, `/discard`, `POST /leads/{id}/change-stand`, `POST /leads/{id}/add-stand` |
 | Plano y reservas | `GET /stands`, `POST /stands/{id}/reserve`, `POST /reservations/{id}/sell` (con `currency`, `proof_key`, `contract_key`), `/release` |
 | Documentos | `GET /documents`, `GET /templates` (solo publicadas), `POST /templates/{id}/preview`, `POST /documents`, `POST /documents/{id}/send`, `GET /documents/{id}/download` |
@@ -329,7 +329,7 @@ se permiten en oportunidades abiertas (no `vendido` ni `descartado`).
 
 ### 6.5 Interna para n8n (`/v1/internal`)
 
-Todas exigen `X-Internal-Key` (401 sin ella), son idempotentes y registran una fila en `automation_runs`. `tick` y `daily` los llama el scheduler interno del backend (APScheduler o similar); `outbound/claim` y `outbound/{id}/result` los sigue llamando n8n para enviar el correo.
+Todas exigen `X-Internal-Key` (401 sin ella) y registran ejecuciones en `automation_runs`. El scheduler interno (`asyncio`, configurable con `SCHEDULER_ENABLED`) invoca directamente las rutinas de `tick` y `daily`; sus rutas se conservan para ejecución interna autenticada y diagnóstico. n8n llama a `outbound/claim`, descarga los PDF y reporta `outbound/{id}/result` para enviar el correo.
 
 | Método | Ruta | Cuerpo | Respuesta |
 |---|---|---|---|
@@ -340,8 +340,8 @@ Todas exigen `X-Internal-Key` (401 sin ella), son idempotentes y registran una f
 | POST | `/daily` | — | `{alerts, cleaned}` |
 | POST | `/alerts/system` | `{workflow, message}` | `{created}` |
 
-`daily` no incluye alerta de «respaldo antiguo» ni `backup_age_hours`: el
-respaldo es manual desde el panel (`03` §3.12).
+`daily` devuelve alertas de inactividad y limpieza. La descarga manual del
+respaldo está en el panel (`03` §3.12).
 
 Rutas públicas de salud: `GET /health` (sin base), `GET /ready` (con base) y `GET /health/automation` (solo `ok` o `error` según el estado del scheduler del backend y la cola de envío; responde 503 cuando hay un problema, para que cron-job.org avise).
 
@@ -369,5 +369,5 @@ Rutas públicas de salud: `GET /health` (sin base), `GET /ready` (con base) y `G
 - Archivos: URL firmada con vencimiento; validación de tipo y tamaño.
 - Plantillas: Jinja2 en sandbox con lista blanca; WeasyPrint sin red (`07` §7).
 - Auditoría de estados, reasignaciones, publicación de plantillas, descuentos sobre el tope y exportaciones.
-- Respaldos: `pg_dump` diario cifrado a R2, retención 14–30 días, restauración probada antes del lanzamiento y luego mensual.
+- Respaldos: descarga manual XLSX desde el panel, con alcance según el rol (`03` §3.12 y §4.5). No hay respaldos automáticos ni retención de copias en R2.
 - CI con `pip-audit` y `npm audit`; HTTPS, cabeceras de seguridad y CORS estricto.

@@ -154,6 +154,70 @@ export interface PublicRequestOut {
   stands?: PublicRequestStandOut[];
 }
 
+// ------------------------------------------------- Chat y FAQ (panel admin)
+
+/** Límites operativos del chat (`docs/03` §1.4 y `docs/06` AF-06). */
+export interface ChatLimites {
+  max_caracteres: number;
+  mensajes_por_ip: number;
+  ventana_minutos: number;
+}
+
+/** `GET/PUT /v1/admin/chat/config` (`docs/04` §1.1: `chat.config`).
+ *
+ * El chat es solo preguntas frecuentes (`docs/04` §7): sin prompt de modelo,
+ * sin reglas de asistente y sin proveedores. */
+export interface ChatConfig {
+  limites: ChatLimites;
+  mensaje_sin_ia: string;
+}
+
+/** Pregunta frecuente (`docs/03` §3.10). */
+export interface FaqItemOut {
+  id: number;
+  question: string;
+  answer: string;
+  keywords: string[];
+  language: string;
+  active: boolean;
+}
+
+/** Resultado del botón «Probar» (`docs/03` §3.10). */
+export interface FaqTestResult {
+  matched: boolean;
+  item?: { id: number; question: string; answer: string; rank: number } | null;
+}
+
+/** Mensaje de la transcripción (`docs/03` §3.10). */
+export interface ChatMessageOut {
+  id: number;
+  role: 'usuario' | 'asistente' | 'sistema';
+  content: string;
+  created_at: string | null;
+}
+
+/** Conversación del chat público (`docs/03` §3.10). */
+export interface ConversationOut {
+  id: number;
+  created_at: string | null;
+  intent: string | null;
+  status: 'abierta' | 'derivada' | 'cerrada';
+  lead_id: number | null;
+  lead_code: string | null;
+  mensajes: number;
+  ultimo: string;
+  messages?: ChatMessageOut[];
+}
+
+/** «Convertir en lead» (`docs/03` §3.10): los cinco campos del formulario público. */
+export interface ToLeadIn {
+  empresa: string;
+  correo: string;
+  rubro: string;
+  pais: 'Bolivia' | 'Perú' | 'Brasil' | 'Argentina' | 'Otro';
+  whatsapp: string;
+}
+
 // ---------------------------------------------------------------- Inventario
 
 export type StandStatus = 'disponible' | 'bloqueado_temporal' | 'reservado' | 'vendido';
@@ -399,6 +463,16 @@ export interface NotificationItem {
   channel: string;
   read_at: string | null;
   sent_at: string | null;
+}
+
+export interface GlobalSearchResult {
+  kind: 'company' | 'contact' | 'lead' | 'stand';
+  id: number;
+  company_id?: number;
+  lead_id?: number;
+  stand_id?: number;
+  label: string;
+  detail: string;
 }
 
 export interface AlertsResponse {

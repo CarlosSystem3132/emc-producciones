@@ -84,12 +84,12 @@ Estructura común de paneles: barra superior (logo, búsqueda global por empresa
 
 ## 3. Panel del Administrador
 
-Menú: Inicio · Empresas · Plano e inventario · Paquetes · Reservas y ventas · Plantillas · Documentos · Envíos · Ejecutivos · Chat y FAQ · Reportes · Configuración · Auditoría.
+Menú: Inicio · Empresas · Plano e inventario · Paquetes · Reservas y ventas · Plantillas · Documentos · Envíos · Ejecutivos · Chat y FAQ · Reportes · Agentes IA · Configuración · Auditoría.
 
 ### 3.1 Inicio
 
 Tarjetas: ocupación por estado sobre 52, avance de meta (reservado + vendido), ventas y anticipos. Embudo de seguimiento, leads nuevos sin primer contacto, carga por ejecutivo, ocupación por zona y tipo. Filtro de fechas y «Exportar resumen» (CSV).
-**Alertas** (lista con contador; clic abre la empresa o el recurso): stand por expirar, lead sin primer contacto, oportunidad o reserva sin actividad, duplicados pendientes, sistema (n8n detenido, cuenta de envío con error, respaldo antiguo).
+**Alertas** (lista con contador; clic abre la empresa o el recurso): stand por expirar, lead sin primer contacto, oportunidad o reserva sin actividad, duplicados pendientes, sistema (n8n detenido o cuenta de envío con error).
 
 ### 3.2 Empresas
 
@@ -196,12 +196,13 @@ Formulario: nombre*, correo de acceso*, contraseña inicial* (se puede usar inme
 
 ### 3.10 Chat y FAQ
 
-El chat es **solo FAQ (sin IA)**: responde desde las preguntas frecuentes, ofrece «Déjanos tus datos» (formulario corto) y deriva al WhatsApp del ejecutivo. El panel gestiona las preguntas frecuentes y permite revisar las conversaciones para convertirlas en lead.
+El chat es **solo FAQ (sin IA)**: responde desde las preguntas frecuentes, ofrece «Déjanos tus datos» (formulario corto) y deriva al WhatsApp del ejecutivo. El panel gestiona las preguntas frecuentes, permite revisar las conversaciones para convertirlas en lead y configura la respuesta de respaldo y los límites del chat.
 
 | Pestaña | Contenido |
 |---|---|
 | Preguntas frecuentes | Pregunta, respuesta, palabras clave, activa; «Nueva», «Editar», «Probar» |
 | Conversaciones | Fecha, intención, derivada; transcripción; «Convertir en lead» |
+| Configuración | Respuesta cuando no hay coincidencia en las preguntas frecuentes (`chat.config.mensaje_sin_ia`) y límites del chat: caracteres por mensaje, mensajes por IP y ventana |
 
 ### 3.11 Reportes
 
@@ -227,11 +228,21 @@ Son **pocos ajustes esenciales** (los que cambian el negocio): moneda, precio ba
 
 Fecha, usuario, acción, entidad y detalle; filtros; «Exportar». Solo lectura.
 
+### 3.14 Agentes IA (prototipo visual)
+
+Permite ingresar experiencia comercial, rubro o especialidad, objetivo de ventas
+e instrucciones para el agente; incluye un prompt de ejemplo cargable. «Generar
+estrategia» muestra tres enfoques (prospección consultiva, negociación basada en
+valor y cierre/seguimiento) y un plan por empresa. Por ahora el resultado usa
+plantillas locales: no procesa ni utiliza el prompt y muestra el aviso de que la
+generación con IA aún no está conectada. El contenido ingresado solo vive en la
+pantalla y no se envía ni persiste; no hay proveedor de modelos ni backend.
+
 ---
 
 ## 4. Panel del Ejecutivo
 
-Menú: Inicio · Empresas · Plano · Reservas y ventas · Documentos · Mis reportes · Mi perfil. Optimizado para móvil.
+Menú: Inicio · Empresas · Plano · Reservas y ventas · Documentos · Mis reportes · Agentes IA · Mi perfil. Optimizado para móvil.
 
 ### 4.1 Inicio
 
@@ -256,6 +267,9 @@ Lista (código, tipo, empresa, estado, fecha) y «Nuevo documento» (asistente d
 Reportes: ocupación general (lectura), mis oportunidades por etapa, mis ventas y mi progreso; «Exportar CSV» y «Descargar respaldo» (mi cartera en Excel). Perfil: nombre, foto, cargo, experiencia, WhatsApp (el cambio lo confirma el administrador), correo público; «Cambiar contraseña».
 
 Notificaciones en la campana: nuevo lead asignado, stand bloqueado, bloqueo por expirar o expirado, reasignación, alerta de seguimiento.
+
+La sección «Agentes IA» usa el mismo prototipo visual de §3.14, limitada a las
+empresas de la cartera del ejecutivo.
 
 ### 4.6 Alcance funcional local del panel implementado
 
@@ -300,8 +314,8 @@ detecta que un stand elegido cambió de estado.
 Sigue fuera de la interfaz local únicamente la carga de archivos en la venta
 **cuando no hay almacenamiento configurado**: el panel expone la acción y degrada
 a la referencia en texto; el resto depende de definir las variables `S3_*` de
-`docs/08`. La sección «Respaldos» de Configuración es informativa hasta que la
-tarea `daily` (scheduler del backend) publique el estado del respaldo (Fase 5).
+`docs/08`. La sección «Respaldos» de Configuración describe la descarga manual
+de datos comerciales desde el panel; no depende de la tarea `daily` ni de R2.
 
 **Fase 3 (documentos y envíos).** El administrador añade «Plantillas» (§3.6), con
 creación de borradores, versionado, previsualización de PDF y publicación/aprobación;
@@ -316,6 +330,10 @@ desde la ventana de una empresa con la empresa ya elegida. El PDF se genera bajo
 demanda: la subida a R2 sigue pendiente de `docs/08`. El asunto y el cuerpo del
 correo de un documento salen del campo «Asunto» de la plantilla o, si está vacío,
 del tipo de documento con su código y el nombre del evento.
+
+La sección «Agentes IA» de ambos paneles está descrita en §3.14: el formulario y
+las tres estrategias de referencia funcionan solo con plantillas locales; no
+generan contenido con IA ni envían o guardan prompts.
 
 ---
 

@@ -47,7 +47,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql+asyncpg://emc:emc@test-db:5432/emc_test
-      JWT_SECRET: solo-desarrollo-cambiar
+      JWT_SECRET: clave-local-de-pruebas-con-mas-de-treinta-y-dos-caracteres
       INTERNAL_API_KEY: clave-interna-de-pruebas
       REFRESH_COOKIE_SECURE: "false"
       TZ: America/La_Paz
@@ -87,7 +87,7 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://emc:emc@db:5432/emc_local}
-      JWT_SECRET: ${JWT_SECRET:-solo-desarrollo-cambiar}
+      JWT_SECRET: ${JWT_SECRET:-clave-local-de-pruebas-con-mas-de-treinta-y-dos-caracteres}
       INTERNAL_API_KEY: ${INTERNAL_API_KEY:-solo-desarrollo-cambiar}
       LOCAL_SEED_PASSWORD: ${LOCAL_SEED_PASSWORD:-}
       LOCAL_ADMIN_PASSWORD: ${LOCAL_ADMIN_PASSWORD:-}
@@ -108,9 +108,7 @@ services:
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
       SIGNING_SECRET: ${SIGNING_SECRET:-}
       TEMPLATES_DIR: ${TEMPLATES_DIR:-/srv/templates/layouts/expoinco}
-      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GROQ_API_KEY: ${GROQ_API_KEY:-}
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-true}
       TZ: ${TZ:-America/La_Paz}
     ports:
       - "8000:8000"

@@ -20,7 +20,6 @@ from app.modules.faq import models as _faq_models  # noqa: F401
 from app.modules.imports import models as _imports_models  # noqa: F401
 from app.modules.internal import models as _internal_models  # noqa: F401
 from app.modules.leads import models as _leads_models  # noqa: F401
-from app.modules.llm_router import models as _llm_router_models  # noqa: F401
 from app.modules.notifications import models as _notifications_models  # noqa: F401
 from app.modules.outbound import models as _outbound_models  # noqa: F401
 from app.modules.packages import models as _packages_models  # noqa: F401

@@ -16,6 +16,9 @@ os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://emc:emc@127.0.0.1:55
 os.environ.setdefault("JWT_SECRET", "secreto-de-pruebas-solo-en-entorno-de-test")
 os.environ.setdefault("INTERNAL_API_KEY", "clave-interna-de-pruebas")
 os.environ.setdefault("REFRESH_COOKIE_SECURE", "false")
+# El scheduler del backend (`docs/06` AF-02) no debe correr durante la suite:
+# sus rutinas se prueban invocándolas directamente (`test_fase2_scheduler.py`).
+os.environ.setdefault("SCHEDULER_ENABLED", "false")
 
 import httpx
 import pytest
@@ -52,7 +55,7 @@ EXEC_EMAIL = "ejecutivo@emcproducciones.com.bo"
 EXEC_PASSWORD = "***"
 
 TABLES = (
-    "chat_messages", "conversations", "faq_items", "llm_providers",
+    "chat_messages", "conversations", "faq_items",
     "automation_runs", "notifications", "outbound_messages", "documents",
     "template_versions", "templates", "layouts",
     "suppression_list", "import_rows", "imports", "duplicate_candidates",
