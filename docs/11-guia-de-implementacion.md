@@ -155,7 +155,7 @@ PUBLIC_PRIVACY_URL=
    TLS ni autenticación.
 3. Importar los workflows de `n8n/workflows/` (`dispatch_outbound` y
    `error_notify`) y asociarles esa credencial. Las tareas `tick` y `daily` no
-   están en n8n: las ejecuta el scheduler del backend.
+   están en n8n ni en el proceso web: las ejecutan dos Cron Jobs de Northflank que llaman endpoints internos de FastAPI.
 4. Activarlos. El correo sale de la API → `outbound_messages` → n8n → Mailpit.
 
 La API llama a n8n en `N8N_WEBHOOK_BASE_URL` (en Compose: `http://n8n:5678/`) con
@@ -300,7 +300,7 @@ prompts (`AGENTS.md` regla 10).
 | `TURNSTILE_SECRET` | (vacío) | Cloudflare Turnstile; vacío = local sin Turnstile |
 | `SIGNING_SECRET` | (vacío) | Firma de enlaces (constancias) |
 | `TEMPLATES_DIR` | `templates/layouts/expoinco` | Layouts PDF (en el contenedor: `/srv/templates/layouts/expoinco`) |
-| `SCHEDULER_ENABLED` | `true` | Scheduler interno del backend: dispara `tick` (cada 5 min) y `daily` (08:00) dentro de la ventana operativa (`docs/06` AF-02). `false` lo desactiva, por ejemplo en la suite de pruebas |
+| `AUTOMATION_INTERNAL_ENABLED` | `true` | Habilita endpoints internos de automatización; las ejecuciones productivas las dispara Northflank Cron. En pruebas se invocan explícitamente. |
 | `N8N_WEBHOOK_BASE_URL` | (vacía) | Base de los webhooks a n8n (sin barra final) |
 | `N8N_WEBHOOK_SECRET` | (vacía) | Cabecera `X-Webhook-Secret` hacia n8n |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_KEY`, `S3_SECRET`, `SENTRY_DSN` | — | Reservadas para R2/Sentry; no están conectadas en el código local actual |
@@ -315,8 +315,7 @@ GENERIC_TIMEZONE=America/La_Paz, TZ=America/La_Paz
 API_BASE_URL, INTERNAL_API_KEY, N8N_WEBHOOK_SECRET
 ```
 
-Las credenciales SMTP viven **solo en n8n** (producción: `smtp.hostinger.com:465`
-con el buzón del dominio; local: Mailpit `mailpit:1025`).
+Las credenciales SMTP e IMAP viven **solo en n8n** (producción: `smtp.hostinger.com:465` y servidor IMAP de Hostinger con el buzón central; local: Mailpit para SMTP y un buzón de prueba IMAP si se prueba ingreso). `From` y `Reply-To` son siempre el buzón EMC central.
 
 ### 7.4 Frontend
 
@@ -335,8 +334,8 @@ El detalle está en `docs/08`; el orden recomendado:
 4. **Cloudflare R2**: bucket y claves para archivos.
 5. **Hostinger** (sitio y paneles): `npm run build` y publicar `frontend/dist/`;
    apuntar `PUBLIC_API_URL` al dominio de la API.
-6. **Vigilancia**: `cron-job.org` contra `/health/automation` fuera de la ventana
-   operativa (`docs/08` §8).
+6. **Automatización crítica**: crear los dos Cron Jobs en Northflank (`tick` cada minuto y `daily` 08:00) según `docs/08` §11.
+7. **Vigilancia**: `cron-job.org`/UptimeRobot contra `/health/automation` y último latido.
 
 Checklist antes de producción: `docs/08` §9.
 
@@ -378,3 +377,18 @@ cd frontend && npm run build                   # producción
 # Calidad
 cd backend && ruff check . && mypy .
 ```
+
+
+## 11. Configuración de automatización v1.5
+
+### 11.1 Northflank Cron
+
+Crear `emc-automation-tick` cada minuto y `emc-automation-daily` a las 08:00 de lunes a sábado en `America/La_Paz`. Ambos ejecutan HTTP POST a los endpoints `/v1/internal/automation/tick` y `/v1/internal/automation/daily`, respectivamente, con `X-Internal-Key`. Configurar timeout de 90 segundos y 3 intentos. No ejecutar estos cron jobs dentro del contenedor web de Render.
+
+### 11.2 Parámetros de negocio
+
+Antes de producción, ingresar en Configuración el plazo `negotiation.minutes` aprobado por Dirección. El backend debe impedir «Iniciar negociación» si el parámetro no existe o no es positivo. `negotiation.warning_minutes` vale 10 por defecto. El bloqueo inicial continúa con 30 minutos por defecto y aviso a los 20 minutos transcurridos.
+
+### 11.3 Correo entrante
+
+Crear en n8n la credencial IMAP del buzón central `ventas@expoinmobiliariayconstruccion.com`, activar `ingest_inbound` y probar una respuesta real a un correo enviado por EMC. Verificar que la API correlacione el `Message-ID` original, empresa, lead y ejecutivo. Un mensaje no correlacionado debe aparecer en la bandeja administrativa.

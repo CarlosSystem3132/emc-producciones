@@ -2,7 +2,7 @@
 
 ## Plataforma Comercial EMC Expo El Alto 2027
 
-Versión 1.4 · 3 de diciembre de 2026 · Stack: `09`. Arquitectura: `02`. Workflows: `06` §3.
+Versión 1.5 · 16 de diciembre de 2026 · Stack: `09`. Arquitectura: `02`. Workflows: `06` §3.
 
 ---
 
@@ -19,13 +19,13 @@ Migraciones Alembic antes de levantar la API; compatibles hacia atrás.
 
 | Servicio | Plan | Límite relevante | Consecuencia |
 |---|---|---|---|
-| Render | Free, Docker, 512 MB, 0,1 CPU | Se duerme tras 15 min sin tráfico (~1 min en despertar); **bloquea el SMTP saliente (465 y 587)**; disco efímero | La API no envía correo; n8n llama con timeout de 90 s y 3 intentos; el scheduler del backend ejecuta `tick` cada 5 min en la ventana; un PDF a la vez |
+| Render | Free, Docker, 512 MB, 0,1 CPU | Se duerme tras 15 min sin tráfico (~1 min en despertar); **bloquea el SMTP saliente (465 y 587)**; disco efímero | La API no envía correo; n8n transporta SMTP/IMAP; Northflank Cron ejecuta `tick` cada minuto y `daily` a las 08:00; un PDF a la vez |
 | Neon | Free, 1 GB | 100 h de cómputo al mes; suspende la base tras 5 min de inactividad | Ventana operativa lunes–sábado 08:00–20:00; `/health` no toca la base |
-| Northflank | Sandbox | Always-on; 2 servicios, 1 base de datos y 2 cron jobs | n8n corre allí con su propia base (solo envío de correo: `dispatch_outbound` y `error_notify`); no se usan los cron jobs de Northflank (`tick` y `daily` los ejecuta el scheduler del backend) |
+| Northflank | Sandbox | Always-on; 2 servicios, 1 base de datos y 2 cron jobs | n8n corre con base propia para SMTP/IMAP; los 2 cron jobs ejecutan `tick` cada minuto y `daily` a las 08:00 llamando a la API |
 | Cloudflare R2 | Free, 10 GB | — | Comprobantes y contratos subidos |
 | Hostinger | Premium | Buzón SMTP del dominio, 200 correos/hora | Tope diario y lotes por debajo de ese límite |
 | GitHub Actions | Free, 2.000 min/mes | — | CI |
-| cron-job.org / UptimeRobot | Free | — | Vigila fuera de la ventana operativa (`GET /health/automation`) |
+| cron-job.org / UptimeRobot | Free | — | Vigilancia externa redundante de `/health/automation` y último latido de Cron |
 | Sentry | Free, 5.000 errores/mes | — | Errores de API y frontend |
 
 ## 3. Render (API)
@@ -41,7 +41,7 @@ Migraciones Alembic antes de levantar la API; compatibles hacia atrás.
 - Servicio con la imagen oficial `n8nio/n8n` (versión fija, Community Edition) y su base PostgreSQL del plan Sandbox.
 - URL pública HTTPS para los webhooks (`WEBHOOK_URL`); la API los llama con `X-Webhook-Secret`.
 - **Credenciales:** una credencial SMTP por cuenta de envío (Hostinger: `smtp.hostinger.com`, puerto 465, buzón del dominio), creada en n8n con el mismo nombre que `sender_accounts.n8n_credential`. Las contraseñas SMTP no existen en la API.
-- **Workflows:** n8n solo ejecuta `dispatch_outbound` (envío de correo) y, como auxiliar, `error_notify`; `tick` y `daily` los ejecuta el bucle `asyncio` interno del backend dentro de la API. JSON sin secretos; credenciales y activación: `n8n/README.md`.
+- **Workflows:** n8n ejecuta `dispatch_outbound` (SMTP saliente), `ingest_inbound` (IMAP entrante) y `error_notify` (auxiliar). Los dos cron jobs de Northflank llaman los endpoints de `tick` y `daily`; no hay scheduler crítico en Render. JSON sin secretos; credenciales y activación: `n8n/README.md`.
 - **Zona horaria:** `America/La_Paz`. **Purga:** ejecuciones a los 7 días.
 - Verificación de salida a producción: un correo de prueba enviado por n8n con la credencial SMTP de Hostinger debe llegar (confirma que Northflank permite el puerto 465).
 
@@ -84,7 +84,7 @@ autenticación. Importar los workflows y asociar esa credencial antes de activar
 En el entorno local, n8n tiene las
 automatizaciones de envío (`dispatch_outbound` y `error_notify`) activas y las
 credenciales locales ya asociadas a la API y Mailpit; `tick` y `daily` los
-ejecuta el scheduler del backend. El propietario local es
+en producción las ejecutan los Cron Jobs de Northflank; en local se invocan manualmente. El propietario local es
 `n8n@local.test`; su contraseña generada se conserva en `.local-n8n.env` (ignorado
 por Git). `sender_accounts` contiene el remitente ficticio `emc@local.test` y
 solo entrega correo a Mailpit; no debe reutilizarse para producción.
@@ -157,7 +157,7 @@ El navegador bloquea las cookies entre sitios distintos. En local, un proxy (Cad
 ## 7. Correo
 
 - Local: Mailpit (captura sin enviar).
-- Producción: SMTP de Hostinger desde n8n; `Reply-To` = correo público del ejecutivo; SPF, DKIM y DMARC del dominio verificados antes del primer envío; tope diario y calentamiento por cuenta (`sender_accounts`).
+- Producción: SMTP e IMAP de Hostinger desde n8n; `From` y `Reply-To` = `ventas@expoinmobiliariayconstruccion.com`. SPF, DKIM y DMARC verificados antes del primer envío; tope diario y calentamiento (`sender_accounts`). Las respuestas entrantes se correlacionan en la API y se derivan al ejecutivo propietario.
 
 ## 8. Respaldos y monitoreo
 
@@ -165,7 +165,7 @@ Los respaldos son **manuales desde el panel** (`03` §3.12): empresas, contactos
 oportunidades, reservas y ventas en Excel. No hay respaldos automáticos.
 
 - Alertas al administrador (panel y correo) si la cola de envíos se atrasa, una
-cuenta de envío falla o el scheduler del backend no responde.
+cuenta de envío falla o el Northflank Cron no ejecuta las tareas o el último latido está atrasado.
 - Prueba de carga (k6 o Locust): 1 administrador, 4 ejecutivos y ~50 visitantes
 simultáneos, con foco en el bloqueo concurrente.
 
@@ -176,6 +176,10 @@ simultáneos, con foco en el bloqueo concurrente.
 - [ ] Correo de prueba enviado por n8n con la credencial SMTP de Hostinger.
 - [ ] `/v1/internal/*` responde 401 sin `X-Internal-Key`.
 - [ ] Webhook perdido: el mensaje sale en la siguiente ejecución programada.
+- [ ] Northflank Cron `tick` ejecuta cada minuto y persiste expiraciones aunque n8n esté detenido.
+- [ ] Northflank Cron `daily` ejecuta a las 08:00 hora de La Paz.
+- [ ] IMAP de Hostinger recibe respuestas y `ingest_inbound` las correlaciona; los casos no correlacionados quedan en revisión.
+- [ ] `negotiation.minutes` está definido y validado antes de activar reservas en producción.
 - [ ] Respaldo manual descargado desde el panel.
 - [ ] Solo datos ficticios hasta la aceptación.
 
@@ -231,3 +235,25 @@ La suite completa de pruebas tarda alrededor de un minuto; el tiempo varía seg�
 La base de pruebas **no** es el contenedor `db` de Docker Compose de §1: ese es el
 entorno de desarrollo con datos ficticios. Conviene una base aparte para poder
 ejecutar la suite mientras el entorno local está levantado.
+
+
+## 11. Scheduler externo y correo entrante — configuración de producción
+
+### 11.1 Northflank Cron
+
+Crear dos cron jobs dentro del proyecto Northflank Sandbox, independientes del servicio web de Render:
+
+| Job | Frecuencia | Acción |
+|---|---|---|
+| `emc-automation-tick` | Cada minuto | POST `https://api.dominio/v1/internal/automation/tick` con `X-Internal-Key` |
+| `emc-automation-daily` | 08:00, lunes a sábado, `America/La_Paz` | POST `https://api.dominio/v1/internal/automation/daily` con `X-Internal-Key` |
+
+Configurar timeout de 90 s y al menos 3 intentos con pausa. El job no contiene reglas de negocio; solo dispara la API. Las ejecuciones se registran en `automation_runs`. La API debe ser idempotente. `cron-job.org`/UptimeRobot supervisa `/health/automation` y la fecha del último `tick`; no reemplaza los cron jobs.
+
+### 11.2 IMAP de Hostinger
+
+En n8n crear una credencial IMAP de solo lectura para el buzón central y activar `ingest_inbound`. El workflow debe conservar `Message-ID`, `In-Reply-To`, `References`, remitente, destinatario, asunto, texto y adjuntos permitidos; enviar a la API mediante `X-Internal-Key`. No guardar contraseñas en el repositorio ni en variables del frontend. La API determina la empresa y ejecutivo; los correos ambiguos quedan en revisión.
+
+### 11.3 Condiciones de activación
+
+Antes de producción, el administrador debe configurar `negotiation.minutes` con el plazo comercial aprobado. Si está vacío o es cero, el endpoint de inicio de negociación debe responder con error de configuración y no debe permitir iniciar una negociación. El aviso previo es 10 minutos por defecto (`negotiation.warning_minutes`).

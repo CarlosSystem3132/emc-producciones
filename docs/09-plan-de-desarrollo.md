@@ -23,8 +23,8 @@ El frontend público ya existe en Astro. No se reconstruye: se reutilizan su est
 | Backend | Python 3.12, FastAPI, Pydantic v2 | Render Free (Docker, 512 MB RAM, 0,1 CPU) |
 | Datos | PostgreSQL 16, SQLAlchemy 2.0 async, Alembic; `pg_trgm`, `unaccent`, `citext` | Neon Free (1 GB, no expira, SSL) |
 | Autenticación | JWT corto + refresh rotativo en cookie httpOnly; Argon2id | Dentro de FastAPI |
-| Tareas programadas | Bucle `asyncio` interno configurable con `SCHEDULER_ENABLED`: `tick` (cada 5 min) y `daily` (08:00) | Dentro del contenedor de FastAPI; consulta la base solo dentro de la ventana operativa |
-| Automatización | n8n Community: **solo envío de correo por SMTP** (`dispatch_outbound`); llama a `/v1/internal/*` | Northflank Sandbox (always-on, base propia). No va en Render Free: se duerme y bloquea el SMTP |
+| Tareas programadas | Dos Cron Jobs de Northflank: `tick` cada minuto y `daily` a las 08:00 | Invocan endpoints internos autenticados; la API aplica transacciones. No depende de un scheduler residente en Render Free |
+| Automatización | n8n Community: SMTP saliente (`dispatch_outbound`) e IMAP entrante (`ingest_inbound`); la API decide y correlaciona | Northflank Sandbox (always-on, base propia) |
 | Chat | Solo preguntas frecuentes (FAQ); sin IA ni proveedores externos | Dentro de FastAPI |
 | Agentes IA (paneles) | Prototipo visual de frontend; ejemplos estáticos, sin llamadas, guardado de prompts ni backend | Panel de administrador y ejecutivo |
 | PDF y plantillas | Jinja2 (sandbox) + WeasyPrint (Pango/Cairo en el Dockerfile) | Dentro del contenedor de FastAPI |
@@ -49,11 +49,11 @@ Una fase a la vez; no se adelanta alcance de otra.
 | Fase | Entregables | Criterio de salida |
 |---|---|---|
 | 0. Fundamentos | FastAPI, `render.yaml`, Neon, n8n en Northflank, esquema inicial, autenticación y roles | Login por rol; migraciones; `/v1/internal/*` rechaza sin clave |
-| 1. Núcleo comercial | Migración de ajuste (`04`); usuarios y ejecutivos, ajustes, zonas, **administración de stands y paquetes**, regla de precio, máquina de estados con bloqueo atómico y servicio de liberación, venta directa, empresas y contactos, seguimiento por etapas, importación de CSV con duplicados, asignación equitativa, auditoría | 10 intentos simultáneos sobre un stand dan 1 éxito; permisos entre ejecutivos; 5 empresas importadas |
-| 2. Sitio y panel del ejecutivo | Sitio conectado a la API (plano de 3 estados, paquetes, formulario flotante corto), constancia PDF, WhatsApp; panel del ejecutivo y del administrador con plano interactivo y ventanas flotantes; workflow `dispatch_outbound` y `error_notify`; scheduler del backend (`tick`) | Sitio y paneles operativos; correo probado en Mailpit; solicitud con stand y ejecutivo asignado |
-| 3. Documentos e invitaciones | Plantillas EXPOINCO (publicar = aprobar), asistente «Nuevo documento» (precio, descuento, PDF, envío automático por correo), invitaciones automáticas o manuales, lista de exclusión, N1, panel Envíos | Invitación a las 5 empresas sin incidentes; un ejecutivo envía un documento de una plantilla publicada |
+| 1. Núcleo comercial | Migración de ajuste (`04`); usuarios y ejecutivos, ajustes, zonas, **administración de stands y paquetes**, regla de precio, máquina de estados con bloqueo atómico y servicio de liberación, venta directa, empresas y contactos, seguimiento por etapas, importación CSV con duplicados, aprobación de importaciones de ejecutivos y asignación por menor cartera activa, auditoría | 10 intentos simultáneos sobre un stand dan 1 éxito; permisos entre ejecutivos; 5 empresas importadas |
+| 2. Sitio y panel del ejecutivo | Sitio conectado a la API (plano de 3 estados, paquetes, formulario flotante corto), constancia PDF, WhatsApp; panel del ejecutivo y del administrador con plano interactivo y ventanas flotantes; workflow `dispatch_outbound` y `error_notify`; Northflank Cron (`tick` cada minuto) | Sitio y paneles operativos; correo probado en Mailpit; solicitud con stand y ejecutivo asignado |
+| 3. Documentos e invitaciones | Plantillas EXPOINCO (publicar = aprobar), asistente «Nuevo documento» (precio, descuento, PDF, envío automático por correo), invitación inicial tras importación confirmada/aprobada y reenvío explícito, lista de exclusión, N1, panel Envíos | Invitación a las 5 empresas sin incidentes; un ejecutivo envía un documento de una plantilla publicada |
 | 4. Chat | Preguntas frecuentes (chat solo FAQ, con «Déjanos tus datos» y WhatsApp), panel Chat y FAQ | Conversaciones revisadas por el administrador; respuestas solo desde FAQ verificadas |
-| 5. Reportes y endurecimiento | Dashboards, reportes CSV, tarea `daily` del scheduler del backend, seguridad, prueba de carga, restauración del respaldo manual | Lista de seguridad cerrada; carga objetivo sostenida |
+| 5. Reportes y endurecimiento | Dashboards, reportes CSV, tarea `daily` de Northflank Cron, seguridad, prueba de carga, restauración del respaldo manual | Lista de seguridad cerrada; carga objetivo sostenida |
 | 6. Aceptación | Pruebas con el administrador y los 4 ejecutivos, capacitación, congelamiento | Aceptación firmada |
 
 ## 2. Criterios de aceptación (toda tarea)
@@ -62,3 +62,20 @@ Una fase a la vez; no se adelanta alcance de otra.
 - Sin código duplicado ni redundante.
 - Pruebas funcionales de la tarea en verde.
 - Documento afectado actualizado en la misma entrega.
+
+
+## 3. Hitos obligatorios añadidos en v1.5
+
+1. **Cartera:** probar reparto por cantidad de empresas activas, con exclusión de `descartada`, desempate rotativo y concurrencia.
+2. **Importaciones:** probar importación administrativa con tres modos (equitativo, ejecutivo específico, sin asignar); importación ejecutiva pendiente sin creación/envío; aprobación/rechazo individual y masiva; duplicados sin invitación.
+3. **Reservas:** probar bloqueo inicial, aviso al minuto 20, inicio de negociación, aviso 10 minutos antes, expiración automática y extensión solo administrativa con motivo.
+4. **Scheduler:** detener n8n y comprobar que los stands se liberan; simular Render dormido y comprobar que Cron despierta la API y reintenta.
+5. **Correo:** probar `From` y `Reply-To` centralizados, IMAP entrante, correlación con lead y ejecutivo, y bandeja de revisión de correos ambiguos.
+6. **Constancia:** verificar que incluye empresa, stand, paquete, precio snapshot, moneda, ejecutivo y fecha límite; el correo de confirmación contiene enlace temporal sin adjunto.
+
+## 4. Parámetros que deben quedar definidos antes de producción
+
+- `negotiation.minutes`: duración comercial de negociación, definida por el administrador. No existe un valor predeterminado productivo; bloquear inicio de negociación si falta.
+- `negotiation.warning_minutes`: 10 minutos por defecto, modificable por administrador.
+- Buzón central y credenciales SMTP/IMAP: `ventas@expoinmobiliariayconstruccion.com`, verificadas en Hostinger.
+- SPF, DKIM, DMARC, límites de envío y ventana operativa.

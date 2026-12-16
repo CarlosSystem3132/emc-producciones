@@ -2,7 +2,7 @@
 
 ## Plataforma Comercial EMC · Expo Inmobiliaria y Construcción EMC El Alto 2027
 
-**Cliente:** EMC Producciones · **Versión:** 1.4 · **Fecha:** 3 de diciembre de 2026
+**Cliente:** EMC Producciones · **Versión:** 1.5 · **Fecha:** 16 de diciembre de 2026
 
 ---
 
@@ -56,9 +56,9 @@ Todos los procesos comerciales se realizan manualmente:
 2. Controlar los 52 stands en tiempo real, con bloqueo temporal de 30 minutos.
 3. Captar solicitudes web con un formulario corto y asignar ejecutivo de forma equitativa.
 4. Generar constancias, propuestas, invitaciones comerciales y contratos desde plantillas aprobadas por el administrador, y enviarlos por el correo de EMC.
-5. Enviar invitaciones de texto plano, automáticas o manuales según configuración.
-6. Derivar al cliente al WhatsApp del ejecutivo (`wa.me`).
-7. Atender consultas 24/7 por chat (solo preguntas frecuentes + dejar datos y derivar a WhatsApp).
+5. Enviar invitaciones iniciales de texto plano desde el buzón central EMC, al confirmar una importación válida o aprobar la cartera enviada por un ejecutivo.
+6. Derivar al cliente al WhatsApp del ejecutivo (`wa.me`) y centralizar las respuestas de correo en el buzón EMC, identificando y notificando al ejecutivo propietario.
+7. Atender consultas por chat con FAQ y derivación a WhatsApp; no incorpora IA generativa ni atención humana en vivo.
 8. Dar al administrador control total.
 
 | Indicador | Meta |
@@ -77,15 +77,15 @@ Todos los procesos comerciales se realizan manualmente:
 - Paneles de administrador y ejecutivo, **responsive** y con ventanas flotantes.
 - Sección «Agentes IA» como prototipo visual en los paneles: captura temporal de contexto e instrucciones y muestra de ejemplo ilustrativa; sin generación real, envío ni guardado del prompt.
 - Administración de stands y paquetes desde el panel; el sitio los lee de la API.
-- CRM: empresas, contactos, seguimiento por etapas, importación de CSV (plantilla), duplicados, asignación equitativa.
-- Reservas, ventas y venta directa del ejecutivos y administrador.
+- CRM: empresas, contactos, seguimiento por etapas, importación CSV, detección de duplicados, aprobación administrativa de importaciones de ejecutivos y asignación por menor cartera activa.
+- Reservas, negociaciones con vencimiento configurable, liberación automática y ventas directas del ejecutivo y administrador.
 - Documentos PDF con diseño EXPOINCO; correo enviado por n8n desde el correo de EMC.
 - Chat solo con preguntas frecuentes (sin IA), con «Déjanos tus datos» y derivación al WhatsApp del ejecutivo.
 - Reportes con exportación CSV, alertas, auditoría y respaldos.
 
 **Excluido**
 
-Facturación electrónica, pasarela de pagos, firma digital, integración contable, publicidad pagada, app móvil, llamadas con IA, WhatsApp Cloud API, scraping y prospección asistida por IA, generación real por agentes de IA, proveedores de modelos y envío o persistencia de prompts, campañas segmentadas, seguimiento N2, resumen semanal, importación de Excel (solo CSV), comunicados, aprobación documento por documento, envío de documentos por WhatsApp, plantillas propias de ejecutivos, editor HTML/CSS de layouts, reportes en PDF, liberación automática de reservas. El chat permanece limitado a preguntas frecuentes; la sección «Agentes IA» es únicamente un prototipo visual descrito en `docs/03`.
+Facturación electrónica, pasarela de pagos, firma digital, integración contable, publicidad pagada, app móvil, llamadas con IA, WhatsApp Cloud API, scraping y prospección asistida por IA, generación real por agentes de IA, proveedores de modelos y envío o persistencia de prompts, campañas segmentadas, seguimiento N2, resumen semanal, importación de Excel (solo CSV), comunicados, aprobación documento por documento, envío de documentos por WhatsApp, plantillas propias de ejecutivos, editor HTML/CSS de layouts y reportes en PDF. La liberación automática de bloqueos y negociaciones SÍ está incluida. El chat permanece limitado a preguntas frecuentes; la sección «Agentes IA» es únicamente un prototipo visual descrito en `docs/03`.
 
 ## 4. Datos de negocio
 
@@ -98,16 +98,17 @@ Facturación electrónica, pasarela de pagos, firma digital, integración contab
 | Opciones del cliente | Stand con su paquete básico, o stand con un paquete (Oro, Platino o Diamante) |
 | Estados en el sitio | Disponible, Reservado, Vendido |
 | Estados en paneles | Disponible, Bloqueado temporal, Reservado, Vendido (+ Inhabilitado) |
-| Bloqueo | Inicia al enviar el formulario; 30 minutos (configurable); al pasar a Reservado se detiene |
+| Bloqueo inicial | Inicia al enviar el formulario; 30 minutos (configurable); aviso al minuto 20; al iniciar negociación se detiene el plazo inicial |
+| Negociación | Duración definida por el administrador; aviso 10 minutos antes del vencimiento; vencimiento libera automáticamente el stand. Extensión excepcional solo por administrador, con motivo y auditoría |
 | Máximo por solicitud | 3 stands (configurable) |
 | Formulario web | Empresa, correo, rubro, país y WhatsApp; el ejecutivo completa el resto |
 | Roles | Administrador (uno o más), Ejecutivo (4); clientes sin cuenta |
-| Reparto | Equidad numérica entre ejecutivos activos; el administrador reasigna |
+| Reparto | Se asigna al ejecutivo activo con menor cantidad de empresas activas en cartera; desempate rotativo y reasignación administrativa |
 | Cartera | Cada ejecutivo ve solo la suya; administrador ve todo |
 | Plantillas | El administrador las edita y publica; publicada = aprobada y todos los ejecutivos la usan sin aprobación |
 | Descuentos | El ejecutivo aplica hasta el tope configurado; sobre el tope, solo el administrador |
-| Correo | Todo envío sale del correo de EMC (SMTP de Hostinger) por n8n; nunca se abre el correo del ejecutivo |
-| Invitaciones | Texto plano, sin adjuntos; automáticas o manuales según Configuración |
+| Correo | Todo envío sale de `ventas@expoinmobiliariayconstruccion.com`; Reply-To también es el buzón central. Las respuestas se reciben por IMAP y se derivan al ejecutivo asignado; nunca se usa el correo personal del ejecutivo como remitente o Reply-To |
+| Invitaciones | Invitación inicial en texto plano, sin adjuntos, encolada tras confirmar importación administrativa o aprobar filas de una importación ejecutiva; reenvío posterior solo por acción explícita autorizada |
 | Datos legales | NIT y datos legales los registra el administrador |
 | Evento | 21, 22 y 23 de abril de 2027 |
 
@@ -132,3 +133,45 @@ Los textos de áreas de 18 m² y 36 m² de la página previa se adaptaron a la r
 confirmada por el dueño: cada paquete es individual y se aplica a un solo stand
 de 9 m². La semilla no reemplaza registros existentes ni cambios hechos desde
 el panel.
+
+
+## 5. Decisiones funcionales aprobadas — línea base 1.5
+
+Estas reglas sustituyen cualquier texto anterior incompatible en el paquete. Son obligatorias para diseño, implementación y pruebas.
+
+### 5.1 Asignación y cartera
+
+- La asignación automática selecciona al ejecutivo activo que tenga la menor cantidad de **empresas activas** asignadas. No se cuentan leads ni actividades.
+- Se consideran activas las empresas en `prospecto`, `en_gestion` o `cliente`; se excluyen las `descartada`.
+- Solo participan ejecutivos activos, habilitados para recibir asignaciones y con WhatsApp válido. El desempate es rotativo y persistente para evitar sesgo. La asignación se serializa en PostgreSQL para evitar que dos solicitudes concurrentes elijan al mismo ejecutivo por una lectura obsoleta.
+- Si la empresa ya tiene propietario, se conserva. Una solicitud pública o importación duplicada no transfiere su propiedad. Si no hay ejecutivos elegibles, se registra sin propietario y se genera alerta crítica para el administrador.
+
+### 5.2 Importaciones
+
+- El administrador puede importar CSV y, antes de confirmar, elegir: reparto equitativo por menor cartera activa, asignación a un ejecutivo específico o dejar sin asignar. La confirmación crea las empresas nuevas válidas y encola la invitación inicial de inmediato cuando exista correo válido y no haya exclusión.
+- El ejecutivo puede cargar un CSV, pero el resultado queda en estado `pendiente_aprobacion`. No se crean empresas definitivas en la cartera ni se envían invitaciones mientras esté pendiente.
+- El administrador puede aprobar o rechazar filas individualmente o en lote. Al aprobar una fila nueva, la empresa se crea en la cartera del ejecutivo que presentó el archivo y se encola la invitación si es elegible. Las filas duplicadas no generan una segunda empresa ni una invitación; las que pertenecen a otro ejecutivo conservan su propietario y se remiten a revisión cuando corresponda.
+- La importación es exclusivamente CSV con plantilla fija.
+
+### 5.3 Bloqueos y negociaciones
+
+- El bloqueo inicial dura 30 minutos por defecto, configurable por el administrador. Al cumplirse 20 minutos se alerta al ejecutivo y al administrador; al vencer se libera automáticamente.
+- Antes del vencimiento inicial, el ejecutivo asignado puede ejecutar «Iniciar negociación». El stand pasa a `reservado`, el lead a `negociacion` y se crea/actualiza la reserva con una fecha límite calculada con la duración configurada por el administrador. El contador inicial deja de aplicar.
+- La duración de negociación debe configurarse antes de producción; no se inventa un valor productivo. Se alerta 10 minutos antes de su vencimiento. Al vencer, el stand vuelve automáticamente a `disponible` y la reserva pasa a `expirada`. El lead y la empresa permanecen en CRM y no se eliminan ni se descartan automáticamente.
+- Solo el administrador puede extender una negociación, con motivo obligatorio, nuevo vencimiento y registro de auditoría. No hay extensiones automáticas ni reinicios indefinidos por el ejecutivo.
+
+### 5.4 Correo centralizado e ingreso de respuestas
+
+- El único remitente visible es `ventas@expoinmobiliariayconstruccion.com`. Todo mensaje saliente usa ese `From` y ese `Reply-To`.
+- n8n envía por SMTP y recoge respuestas entrantes por IMAP; la API determina la empresa, el lead y el ejecutivo propietario usando identificadores de correo y correlación. n8n actúa como transporte y no decide asignaciones.
+- Las respuestas se registran como actividad de correo entrante, generan notificación al ejecutivo asignado y quedan visibles para el administrador. Si no se puede correlacionar con seguridad, se envían a una bandeja de revisión administrativa; nunca se asignan por conjetura.
+
+### 5.5 Constancias y documentos
+
+- La constancia descargable contiene código, fecha, empresa y contacto, stand(s), zona/tipo, paquete, precio aplicado y moneda, ejecutivo responsable y vencimiento del bloqueo. Incluye una leyenda que aclara que no es venta ni comprobante de pago.
+- Se conserva una instantánea de precios (`price_snapshot`) para que cambios futuros de tarifas no alteren constancias ni propuestas emitidas.
+- El correo de confirmación de solicitud lleva un enlace seguro y temporal para descargar la constancia; no adjunta el PDF. La invitación inicial tampoco lleva adjuntos. Los documentos comerciales posteriores sí pueden adjuntar el PDF cuando el usuario pulsa «Enviar por correo».
+
+### 5.6 Chat
+
+El chat público solo consulta FAQ publicadas, ofrece el formulario «Déjanos tus datos» y deriva al WhatsApp correspondiente. No genera respuestas con modelos de IA ni simula atención humana.

@@ -2,23 +2,23 @@
 
 ## Plataforma Comercial EMC Expo El Alto 2027
 
-Versión 1.4 · 3 de diciembre de 2026 · Pantallas de plantillas y documentos: `03` §3.6, §3.7. Flujo de generación: `06` AF-05.
+Versión 1.5 · 16 de diciembre de 2026 · Pantallas de plantillas y documentos: `03` §3.6, §3.7. Flujo de generación: `06` AF-05.
 
 ---
 
 ## 1. Decisión
 
-Todas las plantillas PDF (constancia, propuesta, invitación comercial, contrato) usan el diseño del HTML entregado por el dueño: **`design/EXPOINCO_PLANTILLA.html`** (versión 5 «Ondas suaves», plantillas «Invitación comercial» y «Membrete corporativo», en Carta y A4). Es la **referencia visual inmutable**: no se edita; cualquier cambio de diseño lo aprueba el dueño.
+Todas las plantillas PDF (constancia, propuesta, invitación comercial, contrato) usan la identidad visual EXPOINCO ya implementada en `templates/layouts/expoinco/`. El documento de origen menciona `design/EXPOINCO_PLANTILLA.html` (versión 5 «Ondas suaves»), pero ese directorio y su HTML no forman parte del ZIP documental recibido para esta corrección. Si ese archivo existe en el repositorio de código, se conserva como referencia visual inmutable; no se modifica sin aprobación expresa del dueño.
 
-El diseño está implementado como layouts de WeasyPrint en **`templates/layouts/expoinco/`**.
+Los layouts de WeasyPrint incluidos en este paquete están en **`templates/layouts/expoinco/`**.
 
 ## 2. Archivos
 
 | Ruta | Contenido |
 |---|---|
-| `design/EXPOINCO_PLANTILLA.html` | HTML original del dueño (incluye su editor y su barra) |
-| `design/render_test.py` | Renderiza los layouts con datos de ejemplo; comprueba 1 página en Carta y A4, tamaño, fuentes incrustadas y bloqueo de URLs externas. Es también la referencia de cómo se renderiza |
-| `design/samples/` | PDF y PNG de ejemplo generados por la prueba |
+| `design/EXPOINCO_PLANTILLA.html` | Referencia mencionada en la documentación previa; no incluida en el ZIP documental recibido. Verificar su presencia en el repositorio de código antes de ejecutar pruebas visuales |
+| `design/render_test.py` | Prueba mencionada en la documentación previa; no incluida en el ZIP documental recibido |
+| `design/samples/` | Muestras mencionadas en la documentación previa; no incluidas en el ZIP documental recibido |
 | `templates/layouts/expoinco/layout.html.j2` | Base: encabezado y pie con ondas, logo y contactos |
 | `templates/layouts/expoinco/membrete.html.j2` | Membrete corporativo: base de constancia, propuesta y contrato |
 | `templates/layouts/expoinco/invitacion.html.j2` | Invitación comercial de una hoja |
@@ -59,7 +59,7 @@ El layout recibe campos **ya formateados** por el backend; el administrador no l
 | `remitente.razon_social`, `remitente.area`, `remitente.ciudad`, `remitente.correo`, `remitente.whatsapp`, `remitente.telefono_fijo`, `remitente.direccion`, `sitio.url` | Configuración |
 | `remitente.whatsapp_url` (`wa.me/…`), `remitente.telefono_fijo_tel`, `remitente.mapa_url` | Derivados por el backend |
 | `ejecutivo.nombre` | Lead |
-| `evento.fecha_larga`, `evento.anio`, `evento.lugar` | Evento; formato en `design/render_test.py` (`fecha_larga`); `lugar` admite salto de línea |
+| `evento.fecha_larga`, `evento.anio`, `evento.lugar` | Evento; formato largo de fecha definido por la capa de presentación; `lugar` admite salto de línea |
 | `documento.fecha_emision_larga`, `documento.codigo` | Documento |
 | `condiciones.vigencia`, `condiciones.pago` | Configuración (Precios y beneficios) |
 | `cuerpo_html`, `asunto` | Plantilla ya renderizada y saneada |
@@ -117,11 +117,11 @@ blanco; las versiones nuevas siempre se devuelven como texto.
 
 ## 7. Reglas de renderizado
 
-1. WeasyPrint se fija a una versión exacta. Desde la 68 el `url_fetcher` es una **clase** (`URLFetcher`); `design/render_test.py` define `SafeFetcher`, que solo permite leer archivos dentro de `templates/layouts/expoinco/` y bloquea la red. `print-color-adjust: exact` conserva fondos, ondas y acentos de color del original.
+1. WeasyPrint se fija a una versión exacta. Desde la 68 el `url_fetcher` es una **clase** (`URLFetcher`); la implementación de render debe definir un `SafeFetcher`, que solo permite leer archivos dentro de `templates/layouts/expoinco/` y bloquea la red. `print-color-adjust: exact` conserva fondos, ondas y acentos de color del original.
 2. El color de los iconos se pasa explícito (`icon('mail', '#F7C95A')`): en WeasyPrint `currentColor` no hereda el color del CSS.
 3. El pie usa una tabla, no `grid`: con `grid` y enlaces flexibles las filas no se dibujaban.
 4. Listas y columnas usan bloques con márgenes en lugar de `flex` con `gap`, para que las alturas sean estables.
-5. Debe resultar **una sola página** en Carta y A4. Si el cuerpo es demasiado largo, se rechaza con `DocumentoNoCabe` (en la API, `document_overflow`); no se corta ni pasa a una segunda hoja. Se miden las **líneas de texto** (`margen_libre_px` en `design/render_test.py`), porque la hoja comprime los bloques y ocultaría el desborde.
+5. Debe resultar **una sola página** en Carta y A4. Si el cuerpo es demasiado largo, se rechaza con `DocumentoNoCabe` (en la API, `document_overflow`); no se corta ni pasa a una segunda hoja. Se miden las **líneas de texto** (margen libre medido por el renderizador), porque la hoja comprime los bloques y ocultaría el desborde.
 6. Las fuentes se incrustan en el PDF; el PDF no necesita internet.
 7. Se genera un PDF a la vez por proceso (memoria del contenedor en Render).
 
@@ -136,12 +136,19 @@ blanco; las versiones nuevas siempre se devuelven como texto.
 ## 9. Cómo cambiar el diseño
 
 1. Obtener la aprobación del dueño.
-2. Modificar solo `templates/layouts/expoinco/` (nunca `design/EXPOINCO_PLANTILLA.html`).
-3. Ejecutar `python design/render_test.py`: debe dar 1 página en Carta y A4 para cada layout y bloquear URLs externas.
-4. Revisar los PNG de `design/samples/` y compararlos con el HTML original.
+2. Modificar solo `templates/layouts/expoinco/` (nunca la referencia original del dueño).
+3. Ejecutar la prueba de render disponible en el repositorio de código; debe dar 1 página en Carta y A4 para cada layout y bloquear URLs externas.
+4. Revisar las muestras visuales disponibles en el repositorio y compararlas con la referencia original.
 
-## 10. Verificación realizada
+## 10. Verificación registrada en la versión anterior
 
-- `design/render_test.py` generó 4 PDF (membrete e invitación, Carta y A4): 1 página cada uno, tamaño exacto, fuentes incrustadas; un cuerpo demasiado largo fue rechazado y una URL externa fue bloqueada.
-- Los PNG se compararon con el HTML a simple vista; no se hizo comparación píxel a píxel con un navegador.
-- Los datos de las muestras son de ejemplo; los precios usados son los del HTML original, solo para comparar el diseño.
+La versión anterior de esta documentación consignaba pruebas de render en Carta y A4, bloqueo de URLs externas y comparación visual manual. Los archivos de prueba y las muestras no están incluidos en el ZIP documental recibido para esta corrección; por tanto, esta entrega no vuelve a ejecutar ni certifica esas pruebas. Antes de modificar layouts, comprobar los archivos de prueba en el repositorio de código.
+
+
+## 11. Reglas de envío v1.5
+
+- La invitación inicial es texto plano, sin adjuntos ni imágenes. Se encola tras confirmar importación administrativa o aprobar filas de una importación ejecutiva.
+- El correo de confirmación de reserva también es texto plano y contiene un enlace firmado y temporal a la constancia; no adjunta el PDF.
+- Los documentos comerciales (propuesta, contrato e invitación comercial PDF) pueden adjuntarse cuando el usuario solicita «Enviar por correo» desde el panel.
+- Todo mensaje usa como `From` y `Reply-To` el buzón central `ventas@expoinmobiliariayconstruccion.com`. Las respuestas entrantes se reciben en ese buzón y se correlacionan con empresa, lead y ejecutivo mediante el flujo AF-03B.
+- La constancia incluye stand, zona, tipo, paquete, precio aplicado, moneda, total, ejecutivo y vencimiento. Los valores provienen del snapshot, no de precios actuales.

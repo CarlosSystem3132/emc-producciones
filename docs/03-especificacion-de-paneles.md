@@ -2,7 +2,7 @@
 
 ## Plataforma Comercial EMC Expo El Alto 2027
 
-Versión 1.4 · 3 de diciembre de 2026 · Flujos: `05`. Datos y API: `04`. Plantillas: `07`.
+Versión 1.5 · 16 de diciembre de 2026 · Flujos: `05`. Datos y API: `04`. Plantillas: `07`.
 
 `*` = obligatorio. «Confirma» = diálogo de confirmación. Textos en español con claves de traducción.
 
@@ -64,7 +64,7 @@ Botón «Enviar» (`POST /v1/public/requests`). Errores: 409 «Uno de los stands
 
 ### 1.3 Confirmación (ventana flotante)
 
-Código de solicitud (EMC-00123) · cuenta regresiva (solo con stands) · datos del ejecutivo (nombre, cargo, WhatsApp, correo) · «Descargar constancia (PDF)» (solo con stands) · «Escribir a mi ejecutivo por WhatsApp» (`wa.me` con mensaje y código) · aviso «Esta solicitud está sujeta a validación y no constituye una venta confirmada.» Sin stands (botón de WhatsApp o chat), se abre WhatsApp automáticamente y queda «Abrir WhatsApp» como respaldo.
+Código de solicitud (EMC-00123) · cuenta regresiva (solo con stands) · datos del ejecutivo (nombre, cargo, WhatsApp, correo) o canal general de EMC cuando no exista ejecutivo elegible · «Descargar constancia (PDF)» (solo con stands; incluye empresa, stand, paquete, precio aplicado, ejecutivo y vencimiento) · «Escribir a mi ejecutivo por WhatsApp» (`wa.me` con mensaje y código) · aviso «Esta solicitud está sujeta a validación y no constituye una venta confirmada.» Sin stands (botón de WhatsApp o chat), se abre WhatsApp automáticamente y queda «Abrir WhatsApp» como respaldo.
 
 ### 1.4 Chat flotante
 
@@ -89,7 +89,7 @@ Menú: Inicio · Empresas · Plano e inventario · Paquetes · Reservas y ventas
 ### 3.1 Inicio
 
 Tarjetas: ocupación por estado sobre 52, avance de meta (reservado + vendido), ventas y anticipos. Embudo de seguimiento, leads nuevos sin primer contacto, carga por ejecutivo, ocupación por zona y tipo. Filtro de fechas y «Exportar resumen» (CSV).
-**Alertas** (lista con contador; clic abre la empresa o el recurso): stand por expirar, lead sin primer contacto, oportunidad o reserva sin actividad, duplicados pendientes, sistema (n8n detenido o cuenta de envío con error).
+**Alertas** (lista con contador; clic abre la empresa o el recurso): stand por expirar, lead sin primer contacto, oportunidad o reserva sin actividad, duplicados pendientes, bloqueos y negociaciones por vencer, sistema (n8n detenido, Cron atrasado o cuenta de envío con error).
 
 ### 3.2 Empresas
 
@@ -101,15 +101,23 @@ Botones: «Nueva empresa», «Importar» (asistente flotante), «Invitar» (sele
 | Pestaña | Contenido y acciones |
 |---|---|
 | Resumen | Datos editables (razón social, NIT, rubro, país, departamento, ciudad, web, redes, ejecutivo, No contactar con motivo); bloque «Reserva actual» con los stands que la empresa seleccionó y su estado; contactos (agregar, editar, principal, correo inválido); seguimiento actual |
-| Seguimiento | Oportunidades con stands, opción de compra, precio y descuento; línea de tiempo; «Registrar actividad» (tipo*, resumen*, próxima acción), «Cambiar etapa» («Descartado» exige motivo), «Reasignar», «Contacté por WhatsApp», «WhatsApp», «Llamar», «Correo» |
-| Stands | Stands seleccionados por oportunidad con su estado (en lenguaje claro y color). Mientras la oportunidad está en negociación: «Cambiar stand» (por otro disponible → el nuevo queda Reservado y el anterior Disponible; el paquete se conserva) y «Agregar stand» (disponible → Reservado). Un stand vendido no se cambia; un stand bloqueado por otro (30 min), reservado o vendido no se selecciona |
+| Seguimiento | Oportunidades con stands, opción de compra, precio y descuento; línea de tiempo; «Registrar actividad» (tipo*, resumen*, próxima acción), «Cambiar etapa» («Descartado» exige motivo), «Iniciar negociación», «Confirmar reserva» (cliente confirmó formalmente), «Extender negociación» (solo administrador, motivo obligatorio), «Reasignar», «Contacté por WhatsApp», «WhatsApp», «Llamar», «Correo» |
+| Stands | Stands seleccionados por oportunidad con su estado (en lenguaje claro y color). Mientras la oportunidad está en negociación y vigente: muestra fecha límite y aviso; «Cambiar stand» (por otro disponible → el nuevo queda Reservado y el anterior Disponible; el paquete se conserva) y «Agregar stand» (disponible → Reservado). Un stand vendido no se cambia; un stand bloqueado por otro (30 min), reservado o vendido no se selecciona |
 | Documentos | Lista y «Generar documento» (asistente de 3.7.1) |
 | Envíos | Correos enviados a la empresa con nombre legible («Invitación por correo (texto plano)", «Constancia de reserva", «Correo de seguimiento (N1)", «Aviso interno»…) y su estado |
 | Historial | Auditoría |
 
-**Importar** (ventana en 4 pasos): 1 plantilla CSV descargable y carga (`.csv`, máx. 5 MB; columnas: empresa, rubro, nombre del contacto, cargo, correo, WhatsApp, teléfono, ciudad, país); 2 «Asignar a» (equitativo o un ejecutivo); 3 vista previa (válidas, con error, posibles duplicados) y «Descargar errores»; 4 confirmar y ver resumen. Empresas sin correo, WhatsApp ni teléfono quedan «sin contacto». La carga es **solo CSV contra la plantilla fija**.
+**Importar** (ventana en 4 pasos): 1 plantilla CSV descargable y carga (`.csv`, máx. 5 MB; columnas: empresa, rubro, nombre del contacto, cargo, correo, WhatsApp, teléfono, ciudad, país); 2 elegir «Repartir por menor cartera activa», «Asignar a un ejecutivo» o «Dejar sin asignar»; 3 vista previa (válidas, con error, posibles duplicados) y «Descargar errores»; 4 confirmar y ver resumen. Las empresas nuevas elegibles generan invitación inicial en cola. Empresas sin correo, WhatsApp ni teléfono quedan «sin contacto». La carga es **solo CSV contra la plantilla fija**.
 
 **Duplicados:** comparación lado a lado con «Vincular al existente», «Mantener como distintas», «Fusionar» (confirma) y «Dejar en revisión».
+
+### 3.2.1 Importaciones pendientes de aprobación
+
+Bandeja del administrador con archivo, ejecutivo remitente, fecha, filas válidas, duplicados, errores y estado. La ventana flotante permite revisar cada fila, abrir el posible duplicado y **Aprobar** o **Rechazar** individualmente; también permite seleccionar filas y ejecutar aprobación/rechazo masivo. La aprobación crea solo empresas nuevas válidas en la cartera del ejecutivo remitente y encola invitación inicial cuando existe correo válido y no hay exclusión. El rechazo conserva la fila y el motivo en el historial de importación. Ningún correo se envía mientras la fila esté pendiente.
+
+### 3.2.2 Reglas de cartera y asignación
+
+La asignación automática utiliza el número de empresas activas (`prospecto`, `en_gestion`, `cliente`) por ejecutivo, no el número de leads. El administrador puede elegir reparto equitativo, un ejecutivo específico o dejar sin asignar en sus importaciones. Una empresa existente conserva siempre su propietario salvo reasignación administrativa explícita y auditada.
 
 ### 3.3 Plano e inventario
 
@@ -129,7 +137,7 @@ Lista (nombre, precio, descripción, aplica a, activo) y ventana flotante de edi
 
 ### 3.5 Reservas y ventas
 
-Lista: código, empresa, stand, paquete, estado, monto, ejecutivo. Ventana flotante: datos, comprobante y contrato, historial; «Confirmar venta», «Liberar stand» (motivo; lead a Descartado o etapa anterior), «Cancelar venta» (solo administrador; motivo*), «Exportar» (CSV), «Registrar venta directa».
+Lista: código, empresa, stand, paquete, estado, monto, ejecutivo. Ventana flotante: datos, comprobante y contrato, historial; «Iniciar negociación», «Confirmar reserva» (cliente confirma formalmente), «Confirmar venta», «Liberar/cancelar» (motivo obligatorio; no descarta automáticamente el lead), «Cancelar venta» (solo administrador; motivo*), «Exportar» (CSV), «Registrar venta directa».
 
 **3.5.1 Venta directa** (solo administrador; stands vendidos fuera del flujo web, sin bloqueo ni reserva):
 
@@ -176,23 +184,24 @@ Una sola ventana flotante. El ejecutivo ve solo empresas de su cartera. Se abre 
 | Botón | Acción |
 |---|---|
 | «Descargar PDF» | Descarga directa |
-| «Enviar por correo» | Habilitado solo si el contacto tiene correo registrado. Muestra destinatario y asunto para confirmar y **envía automáticamente desde el correo de EMC** (n8n), con el PDF adjunto y Reply-To del ejecutivo. No se abre ningún programa de correo. Si no hay correo, el botón indica «Agrega un correo al contacto» y abre su edición |
+| «Enviar por correo» | Habilitado solo si el contacto tiene correo registrado. Muestra destinatario y asunto para confirmar y **envía automáticamente desde el buzón central EMC** (n8n), con el PDF adjunto y Reply-To central. No se abre ningún programa de correo. Si no hay correo, el botón indica «Agrega un correo al contacto» y abre su edición |
 
-### 3.8 Envíos
+### 3.8 Envíos y correo centralizado
 
 | Pestaña | Contenido |
 |---|---|
 | Cola | Mensajes con estado, destinatario y fecha; «Cancelar envío» |
 | Exclusión | Correos, dominios y teléfonos; «Agregar», «Quitar» (confirma) |
 | Cuentas de envío | Correo, estado, tope diario, calentamiento; «Enviar correo de prueba» |
-| Invitaciones | **Modo: Automático o Manual** (`invitations.mode`), horas de espera (`invitations.wait_hours`), lote, intervalo, ventana y días |
+| Invitaciones | Estado de cola, lote, intervalo, ventana, límites, exclusión y acciones explícitas de reenvío. La invitación inicial se genera al confirmar importación admin o aprobar importación ejecutiva. |
+| Respuestas entrantes | Bandeja de correos IMAP correlacionados con empresa/lead/ejecutivo; los no correlacionados quedan en revisión; «Resolver» y «Abrir empresa». |
 
-**Automático:** el sistema invita por correo (texto plano) a toda empresa con correo, en estado Prospecto, sin actividad, sin oportunidad, sin invitación previa y fuera de exclusión, pasadas las horas de espera. **Manual:** el administrador o ejecutivo selecciona empresas y presiona «Invitar». En ambos modos se respetan lote, ventana, tope diario y exclusión. Al enviar, la empresa pasa a seguimiento «invitada».
+**Invitación inicial:** se encola inmediatamente después de confirmar una importación del administrador o aprobar filas de una importación del ejecutivo, solo para empresas nuevas con correo válido y fuera de exclusión. Es texto plano, sin adjuntos. **Reenvío:** solo mediante acción explícita del administrador o ejecutivo autorizado, con control de exclusión, límites y auditoría. No existe un modo global automático/manual ni una espera de 24 horas para la invitación inicial. Al enviar con éxito, la empresa pasa a seguimiento «invitada».
 
 ### 3.9 Ejecutivos
 
 Lista: nombre, correo, WhatsApp, estado, oportunidades abiertas, ventas, última conexión. Solo el administrador puede crear y editar cuentas o cambiar su estado. Ventana flotante con formulario y acciones: «Crear» (el administrador define correo y contraseña que entrega al ejecutivo), «Editar», «Bloquear/Desbloquear» (marca sus oportunidades para reasignar; confirma), «Desactivar» (confirma), «Restablecer contraseña» (nueva contraseña, visible una vez y utilizable inmediatamente), «Reasignar cartera» (equitativo o elegido), «Ver desempeño».
-Formulario: nombre*, correo de acceso*, contraseña inicial* (se puede usar inmediatamente), cargo, WhatsApp* (E.164; a él se redirige al cliente), correo público (Reply-To y firma), experiencia, recibe asignaciones*, meta de ventas, estado*.
+Formulario: nombre*, correo de acceso*, contraseña inicial* (se puede usar inmediatamente), cargo, WhatsApp* (E.164; a él se redirige al cliente), correo público informativo (no se usa como From ni Reply-To), experiencia, recibe asignaciones*, meta de ventas, estado*.
 
 ### 3.10 Chat y FAQ
 
@@ -210,12 +219,12 @@ Ocupación (por estado, zona y tipo) · Ventas (monto, anticipos, por paquete, e
 
 ### 3.12 Configuración
 
-Son **pocos ajustes esenciales** (los que cambian el negocio): moneda, precio base por m², beneficios básicos, forma de pago, vigencia, descuento máximo del ejecutivo, tiempo de bloqueo, horario y ventana operativa, tope diario, modo de invitaciones y textos legales. No es una lista enorme de parámetros.
+Son **pocos ajustes esenciales** (los que cambian el negocio): moneda, precio base por m², beneficios básicos, forma de pago, vigencia, descuento máximo del ejecutivo, tiempo de bloqueo inicial, duración de negociación, aviso previo de negociación, horario y ventana operativa, topes de correo y textos legales. No es una lista enorme de parámetros.
 
 | Sección | Campos |
 |---|---|
 | Empresa | Razón social*, NIT*, correo de envío*, contacto*, dirección*, teléfono, sitio web, logo, datos legales adicionales (campo y valor) |
-| Reservas | Duración del bloqueo (30), máximo de stands por solicitud (3), horas de alerta por lead sin contacto (4), días de alerta por inactividad (7) |
+| Reservas | Duración del bloqueo inicial (30 min), aviso de bloqueo (10 min antes), máximo de stands por solicitud (3), duración de negociación (obligatoria antes de producción), aviso de negociación (10 min antes), horas de alerta por lead sin contacto (4), días de alerta por inactividad (7) |
 | Precios | Moneda ($us), precio base por m², beneficios básicos del stand, forma de pago, vigencia de propuestas, descuento máximo del ejecutivo (0%) |
 | Horario | Zona horaria, días y horas laborales, ventana operativa |
 | Evento | Nombre, fecha, lugar, meta de ocupación |
@@ -250,7 +259,7 @@ Tarjetas (oportunidades activas, nuevas sin contactar, propuestas enviadas, rese
 
 ### 4.2 Empresas (mi cartera)
 
-Misma lista y filtros de seguimiento que 3.2, solo con empresas propias. Ventana flotante de la empresa con las mismas pestañas, sin campos administrativos. Botones: «Agregar empresa», «Importar» (queda en su cartera), «Invitar» (selección con correo), «Marcar No contactar» (motivo), «Exportar». Con **Completar datos** el ejecutivo agrega los datos faltantes que el cliente no dio en el formulario. Si una empresa ya existe: «Posible duplicado enviado a revisión del administrador».
+Misma lista y filtros de seguimiento que 3.2, solo con empresas propias. Ventana flotante de la empresa con las mismas pestañas, sin campos administrativos. «Importar CSV» presenta archivo y vista previa, y envía la importación a aprobación administrativa; muestra estado pendiente/aprobada/rechazada y motivos por fila. Botones: «Agregar empresa», «Importar» (queda en su cartera), «Invitar» (selección con correo), «Marcar No contactar» (motivo), «Exportar». Con **Completar datos** el ejecutivo agrega los datos faltantes que el cliente no dio en el formulario. Si una empresa ya existe: «Posible duplicado enviado a revisión del administrador».
 
 ### 4.3 Plano y reservas
 
@@ -324,7 +333,7 @@ con filtros por tipo y estado, asistente «Nuevo documento» con los cuatro paso
 §3.7.1, «Descargar PDF», «Enviar por correo» y «Anular» (solo administrador). El
 panel del administrador añade «Envíos» (§3.8): cola con «Cancelar envío», lista de
 exclusión, cuentas de envío (tope diario y «Enviar correo de prueba») e invitaciones
-(modo, horas de espera, lote, intervalo y ventana). «Invitar» está en la lista de
+(lotes, intervalo, ventana, topes y exclusión). «Invitar» está en la lista de
 empresas (selección) y en la ventana de la empresa. El asistente también se abre
 desde la ventana de una empresa con la empresa ya elegida. El PDF se genera bajo
 demanda: la subida a R2 sigue pendiente de `docs/08`. El asunto y el cuerpo del
@@ -424,3 +433,18 @@ Es el único correo automático con PDF adjunto; las invitaciones nunca llevan a
 ### 5.7 Invitación comercial (PDF de una hoja)
 
 Layout `invitacion`. Paquetes, precios y precio por m² vienen de los datos. Bloques editables: `titulo_antes`, `titulo_despues`, `intro`, `seccion_paquetes`, `seccion_valor`, `valor_1/2/3_titulo` y `_texto`, `cta_titulo`, `cta_texto`; su contenido inicial es el texto de `templates/layouts/expoinco/invitacion.html.j2`.
+
+
+## 6. Reglas adicionales de interfaz aprobadas en v1.5
+
+### 6.1 Negociación con vencimiento
+
+En la ventana del lead/reserva se muestra: estado, inicio de negociación, fecha y hora límite, tiempo restante y alertas. «Iniciar negociación» solo está disponible para el ejecutivo propietario mientras el bloqueo inicial esté vigente. La acción convierte el stand a Reservado y activa el plazo configurado. Cuando el cliente confirma formalmente, «Confirmar reserva» detiene el plazo de negociación y conserva el stand ocupado hasta venta o cancelación. El ejecutivo no puede extender el plazo. El administrador puede extenderlo con motivo obligatorio y el panel registra usuario, fecha, vencimiento anterior y nuevo vencimiento. Al expirar, la reserva se marca `expirada`, el stand queda Disponible y el lead permanece en CRM para seguimiento sin ese stand.
+
+### 6.2 Bandeja de correo central
+
+El administrador dispone de una bandeja de respuestas entrantes con remitente, asunto, empresa, ejecutivo asignado, fecha, estado de correlación y transcripción. Una respuesta correlacionada se muestra en la empresa y notifica al ejecutivo propietario. Los correos no correlacionados quedan en «Revisión administrativa». El correo público del ejecutivo es informativo y no recibe respuestas automáticamente.
+
+### 6.3 Constancia de solicitud
+
+El PDF incluye código y fecha, empresa y contacto, stand(s), zona y tipo, paquete seleccionado, precio aplicado por línea, moneda, total referencial, ejecutivo asignado y vencimiento. Los precios proceden de `price_snapshot`. La leyenda indica que el documento acredita una solicitud y un bloqueo temporal, no una venta ni un pago. El correo de confirmación contiene un enlace firmado y temporal para descargarlo; no adjunta el archivo.

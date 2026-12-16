@@ -68,7 +68,7 @@ Versión del documento: 2 · 4 de diciembre de 2026 · Fuentes verificadas: `reg
 
 | Componente | Versión fijada | Package pip / imagen |
 |---|---|---|
-| n8n (Community) | 3.4.3 | Imagen Docker `n8nio/n8n:3.4.3` (verificada en Docker Hub). Disponible 3.5.3; no subir sin avisar al dueño. Solo envío de correo por SMTP (`dispatch_outbound`) |
+| n8n (Community) | 3.4.3 | Imagen Docker `n8nio/n8n:3.4.3` (verificada en Docker Hub). Disponible 3.5.3; no subir sin avisar al dueño. SMTP saliente (`dispatch_outbound`) e IMAP entrante (`ingest_inbound`); sin lógica de negocio |
 | Jinja2 | 3.1.6 | `jinja2` (usar `SandboxedEnvironment` para documentos) |
 | WeasyPrint | 70.0 | `weasyprint`; requiere Pango/Cairo en el Dockerfile |
 | phonenumbers | 9.0.44 | `phonenumbers` |
@@ -170,3 +170,8 @@ services:
 - **v2.1 (4 dic 2026):** el dueño cierra las decisiones D1–D4: React (Preact descartado), Tailwind solo en paneles, se mantienen `framer-motion` 12.43.0 y `lucide-react` 0.475.0, y se fija `boto3` 1.44.18 como cliente S3.
 - **v2 (4 dic 2026):** verificación real contra registries. Corregidos pines inexistentes o desactualizados (`@astrojs/preact` 6.1.12 → 6.1.6; `httpx` 0.28.1 → 0.29.0; `ruff` 0.17.3 → 0.17.6; `structlog` 25.x → 26.1.0; `sentry-sdk` 2.75.0 → 3.0.2; `react` 19.2.1 → 19.3.1; `@astrojs/react` 7.1.0 → 7.1.9; `fastapi` 0.163.1 → 0.165.1; `pydantic` 2.14.2 → 2.14.4; `sqlalchemy` 2.1.6 → 2.1.9; `tailwindcss` 4.1.18 → 4.3.5). Resueltos los `TODO` (`argon2-cffi`, `pre-commit`, `structlog`). Agregados dependencias faltantes (`pyjwt`, `python-multipart`, `email-validator`, `pytest-asyncio`, imágenes Docker). Agregadas las decisiones pendientes D1–D4.
 - **v1 (3 dic 2026):** versión inicial (con `TODO` y pines no verificados).
+
+
+## 9. Nota operativa de arquitectura v1.5
+
+Las versiones de runtime y dependencias de este documento se mantienen. Cambia únicamente el reparto de responsabilidades: Northflank Cron ejecuta `tick` cada minuto y `daily` a las 08:00 llamando a FastAPI; n8n realiza transporte SMTP/IMAP; FastAPI mantiene la lógica de expiración, asignación y correlación. No introducir un scheduler residente como dependencia crítica dentro de Render Free.

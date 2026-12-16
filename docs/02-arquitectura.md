@@ -2,7 +2,7 @@
 
 ## Plataforma Comercial EMC Expo El Alto 2027
 
-Versión 1.4 · 3 de diciembre de 2026 · Datos y API: `04`. Flujos: `06`. Entornos: `08`.
+Versión 1.5 · 16 de diciembre de 2026 · Datos y API: `04`. Flujos: `06`. Entornos: `08`.
 
 ---
 
@@ -19,21 +19,21 @@ Versión 1.4 · 3 de diciembre de 2026 · Datos y API: `04`. Flujos: `06`. Entor
                        │              [n8n Community]──► SMTP Hostinger (correo de EMC)
                        │              Northflank Sandbox
                        │
-                       │  [Scheduler interno de la API]── tick cada 5 min · daily 08:00
-[cron-job.org] ── GET /health/automation (fuera de la ventana operativa)
+                       │  [Scheduler externo Northflank]── tick cada 1 min · daily 08:00
+[cron-job.org] ── vigilancia independiente de salud
 ```
 
 | Componente | Responsabilidad |
 |---|---|
 | Sitio público | Plano, paquetes, formulario corto, chat, WhatsApp. Lee de `/v1/public`; **la página existente no se reconstruye** |
 | Paneles | App Astro con islas interactivas en `panel.dominio`, responsive |
-| API FastAPI (Render) | **Toda la lógica de negocio**; única que escribe en la base de la aplicación. Un bucle `asyncio` configurable (`SCHEDULER_ENABLED`) ejecuta `tick` y `daily` dentro de la ventana operativa |
-| n8n (Northflank) | **Solo envía correo por SMTP.** Sin reglas de negocio ni acceso a la base de la aplicación |
+| API FastAPI (Render) | **Toda la lógica de negocio**; única que escribe en la base de la aplicación. Expone endpoints internos idempotentes para tareas programadas; no aloja un scheduler crítico dentro del proceso web |
+| n8n (Northflank) | Transporte de correo: envía por SMTP y recoge respuestas por IMAP. No contiene reglas de negocio ni accede directamente a la base de la aplicación |
 | PostgreSQL (Neon) | Fuente de verdad y auditoría |
 | Cloudflare R2 | Comprobantes y contratos subidos |
 | Hostinger | Dominio, sitio y paneles estáticos, buzón SMTP de EMC |
 
-**Por qué n8n en Northflank:** Render Free bloquea el SMTP saliente (465/587) y duerme la API tras 15 minutos. Northflank Sandbox es always-on y permite el envío. n8n existe en el proyecto **solo para enviar el correo** por SMTP; las tareas programadas (`tick`, `daily`) las ejecuta el scheduler interno del backend, de modo que el seguimiento y los estados funcionan aunque n8n esté caído.
+**Por qué Northflank:** Render Free bloquea SMTP saliente (465/587) y duerme la API tras 15 minutos. Northflank Sandbox aloja n8n y dos cron jobs externos. Estos cron jobs despiertan la API y disparan `tick`/`daily`; por ello, los vencimientos no dependen de un proceso web siempre activo. n8n transporta correo saliente SMTP y entrante IMAP; la API conserva toda la lógica comercial.
 
 ### 1.1 Reparto API / n8n
 
@@ -43,21 +43,22 @@ Versión 1.4 · 3 de diciembre de 2026 · Datos y API: `04`. Flujos: `06`. Entor
 | Qué enviar y a quién | Arma el mensaje y lo deja `en_cola` en `outbound_messages` | — |
 | Enviar el correo | No abre SMTP | Envía con la credencial SMTP |
 | Resultado del envío | Registra estado, reintentos y efectos | Lo informa |
-| Cuándo ejecutar tareas | Scheduler interno: `tick` (cada 5 min) y `daily` (08:00) | Solo `dispatch_outbound` (cada minuto y `outbound-ready`) |
-| Credenciales SMTP | No las guarda | Las guarda cifradas |
+| Cuándo ejecutar tareas | Northflank Cron invoca `/v1/internal/automation/tick` cada minuto y `/daily` a las 08:00; la API ejecuta lógica transaccional idempotente | No decide ni programa reglas de negocio |
+| Credenciales SMTP/IMAP | No las guarda | Las guarda cifradas |
 
-### 1.2 n8n y el scheduler del backend
+### 1.2 Automatización externa y transporte de correo
 
-n8n solo envía el correo: `dispatch_outbound` es su único trabajo esencial (junto al workflow auxiliar `error_notify`). Las tareas programadas `tick` (cada 5 min) y `daily` (08:00) las ejecuta el bucle `asyncio` del backend. El bucle invoca las mismas rutinas de servicio que exponen `/v1/internal/tick` y `/v1/internal/daily`; no hace una llamada HTTP a sí mismo. `SCHEDULER_ENABLED=false` lo desactiva.
+n8n transporta correo saliente y entrante mediante `dispatch_outbound` e `ingest_inbound`; `error_notify` es auxiliar. Las tareas críticas `tick` y `daily` las dispara Northflank Cron, en procesos programados independientes del contenedor web de Render. `tick` se ejecuta cada minuto para cumplir los vencimientos y avisos de negociación; `daily` se ejecuta a las 08:00, hora de La Paz. Ambos llaman endpoints internos autenticados. La API realiza transacciones, deduplicación y auditoría. Los disparos repetidos son seguros. No se depende de un bucle `asyncio` residente en Render Free.
 
 | Workflow / tarea | Disparador | Llamada |
 |---|---|---|
-| `dispatch_outbound` (n8n) | Cada minuto en la ventana operativa y webhook `outbound-ready` | `outbound/claim` → envía → `outbound/{id}/result` |
-| `error_notify` (n8n, menor) | Error Trigger | `POST /v1/internal/alerts/system` |
-| `tick` (scheduler del backend) | Cada 5 min en la ventana | `POST /v1/internal/tick` |
-| `daily` (scheduler del backend) | Diario 08:00 | `POST /v1/internal/daily` |
+| `dispatch_outbound` (n8n) | Cada minuto en ventana operativa y webhook `outbound-ready` | `outbound/claim` → SMTP → `outbound/{id}/result` |
+| `ingest_inbound` (n8n) | IMAP Trigger/polling de buzón EMC | Obtiene correo entrante → `POST /v1/internal/inbound/ingest`; API correlaciona y deriva |
+| `error_notify` (n8n, auxiliar) | Error Trigger | `POST /v1/internal/alerts/system` |
+| `tick` (Northflank Cron) | Cada minuto | `POST /v1/internal/automation/tick` |
+| `daily` (Northflank Cron) | Diario 08:00, La Paz | `POST /v1/internal/automation/daily` |
 
-Contrato completo en `04` §6.6 y reglas en `06` §3. Autenticación: `X-Internal-Key` (n8n → API) y `X-Webhook-Secret` (API → n8n). Si un webhook se pierde, la siguiente ejecución de `dispatch_outbound` recoge el trabajo desde la base. No hay workers, colas ni tareas en segundo plano más allá del scheduler.
+Contrato completo en `04` §6.6 y reglas en `06` §3. Autenticación: `X-Internal-Key` para llamadas a la API y `X-Webhook-Secret` para webhooks de activación. Northflank Cron reintenta las llamadas fallidas; `tick` y `daily` son idempotentes y recuperan vencimientos atrasados. Si un webhook de correo se pierde, el siguiente ciclo de `dispatch_outbound` reclama la cola desde la base. n8n no escribe directamente en PostgreSQL.
 
 ### 1.3 Dominios y disponibilidad
 
@@ -180,10 +181,23 @@ RETURNING id;
 ```
 
 - Cero filas → conflicto (409).
-- **Lectura:** un bloqueo vencido se expone como `disponible`; el seguimiento y los estados nunca dependen de n8n.
-- **Liberación persistida:** `tick` (scheduler del backend) llama al servicio de liberación de la API, que escribe `stand_events`, marca el lead y encola el correo N1.
+- **Lectura:** un bloqueo vencido se expone como `disponible`; la lectura no sustituye la transición persistida. Northflank Cron dispara el procesamiento de expiraciones cada minuto.
+- **Liberación persistida:** `tick` (Northflank Cron → endpoint interno FastAPI) llama al servicio de liberación, escribe `stand_events` y `audit_log`, actualiza la reserva y notifica. El correo N1 solo se encola si existe plantilla y destinatario elegible.
 - Al pasar a `reservado`, `hold_expires_at = NULL`.
 - **Toma de un bloqueo vencido:** antes del `UPDATE` se lee la fila con `SELECT ... FOR UPDATE`; si estaba vencida, se escribe el evento de expiración y se encola N1 para el titular anterior con clave `N1:{lead}:{stand}`.
 - Varios stands: siempre en orden ascendente de `id` (evita interbloqueos).
 
 **Estado público:** el sitio muestra 3 estados. `bloqueado_temporal` y `reservado` se publican como **Reservado**; el plano público nunca expone temporizadores ni datos de clientes.
+
+
+## 4. Scheduler fiable y expiraciones
+
+Render Free puede suspender el contenedor web. Por ello, **ninguna expiración comercial depende de un bucle residente dentro de FastAPI**. Northflank Cron ejecuta dos tareas independientes: `tick` cada minuto y `daily` a las 08:00 (`America/La_Paz`). El primer endpoint procesa bloqueos iniciales y negociaciones vencidas, avisos a 10 minutos y recuperación de tareas atrasadas. El segundo procesa alertas de inactividad y mantenimiento.
+
+Los cron jobs llaman a la API con `X-Internal-Key`, timeout de hasta 90 segundos y reintentos. La API aplica `FOR UPDATE SKIP LOCKED`, transacciones y claves de deduplicación. Si Render está dormido, la llamada lo despierta; si el primer intento no alcanza a completar el arranque, el cron reintenta. Se supervisa el último `automation_run` y se genera alerta crítica cuando el latido supera el umbral configurado. n8n detenido no impide liberar stands.
+
+## 5. Correo centralizado: entrada y salida
+
+El remitente y `Reply-To` de todos los mensajes son `ventas@expoinmobiliariayconstruccion.com`. `dispatch_outbound` envía por SMTP Hostinger. `ingest_inbound` lee el mismo buzón por IMAP y entrega el mensaje a `/v1/internal/inbound/ingest`. La API correlaciona `In-Reply-To`, `References`, destinatario y metadatos propios para identificar empresa, conversación y ejecutivo. Si no existe correlación inequívoca, crea un caso pendiente de revisión del administrador. El ejecutivo recibe una notificación del panel; la respuesta no se reenvía a una dirección personal como mecanismo de asignación.
+
+La credencial SMTP e IMAP se guarda únicamente en n8n. El contenido entrante se trata como dato no confiable; nunca como instrucciones para agentes o herramientas.

@@ -2,16 +2,16 @@
 
 ## Plataforma Comercial EMC Expo El Alto 2027
 
-Versión 1.4 · 3 de diciembre de 2026 · Arquitectura: `02`. API interna: `04` §6.6. Entornos: `08`.
+Versión 1.5 · 16 de diciembre de 2026 · Arquitectura: `02`. API interna: `04` §6.6. Entornos: `08`.
 
 ---
 
 ## 0. Principios
 
 1. **El backend decide.** Precios, disponibilidad, estados y permisos solo los determina el código. El chat es solo preguntas frecuentes (sin IA).
-2. **n8n solo envía el correo.** El scheduler interno `asyncio` del backend programa `tick` y `daily`; n8n solo envía el correo por SMTP. Toda regla vive en la API.
+2. **La API decide; los servicios externos disparan/transportan.** Northflank Cron dispara `tick` y `daily`; n8n envía por SMTP y recoge correo por IMAP. Toda regla vive en la API.
 3. **Idempotencia:** cada llamada de n8n y cada paso pueden ejecutarse dos veces sin duplicar efectos (`idempotency_key`, `UNIQUE`, `claim_token`, `dedup_key`).
-4. **El seguimiento y los estados no dependen de n8n:** el bloqueo se evalúa por marca de tiempo en cada lectura y el scheduler del backend ejecuta `tick` y `daily` aunque n8n esté caído.
+4. **El seguimiento y los estados no dependen de n8n ni de un proceso web residente:** Northflank Cron llama endpoints internos cada minuto; la API ejecuta las transiciones incluso cuando Render estaba dormido.
 5. **Todo queda registrado:** `audit_log`, `stand_events`, `outbound_messages`, `automation_runs`.
 
 ## 1. Qué se automatiza y qué no
@@ -19,7 +19,7 @@ Versión 1.4 · 3 de diciembre de 2026 · Arquitectura: `02`. API interna: `04` 
 | Función | Automatización | Decisión |
 |---|---|---|
 | Envío de correo desde el correo de EMC | n8n (`dispatch_outbound`) | Necesaria: Render Free bloquea el SMTP |
-| Liberar bloqueos vencidos, alertas, invitaciones automáticas | El scheduler del backend programa (`tick`, `daily`); la API ejecuta | Necesaria: no depende de n8n |
+| Liberar bloqueos y negociaciones vencidas, alertas | Northflank Cron llama endpoints internos; la API ejecuta | Necesaria: no depende de n8n ni de Render siempre activo |
 | Chat 24/7 | Solo FAQ (sin IA): preguntas frecuentes, «Déjanos tus datos» y WhatsApp | Se mantiene |
 | Generar constancias, propuestas, contratos e invitaciones comerciales | Plantillas aprobadas; sin IA | Sin agente |
 | Redacción de invitaciones | Plantilla fija; sin IA | Sin agente |
@@ -42,57 +42,62 @@ Versión 1.4 · 3 de diciembre de 2026 · Arquitectura: `02`. API interna: `04` 
 7. Con stands: bloquea todos en orden ascendente de `id` con el `UPDATE` condicional (todo o nada); si toma un bloqueo vencido, aplica `02` §3. Guarda `lead_items` con `price_snapshot` (`04` §1.8) y escribe `stand_events`.
 8. Escribe `activities` (sistema), `audit_log` y la notificación de panel.
 9. Con stands: crea la constancia (`generado`; el PDF se genera bajo demanda; en local no se persiste en R2) y deja en `outbound_messages` el correo de confirmación y el aviso al ejecutivo (`en_cola`, `scheduled_at = now()`). Sin stands: encola solo el aviso al ejecutivo.
-10. Confirma la transacción, responde 201 con el enlace `wa.me` y avisa a n8n con `outbound-ready`.
+10. Confirma la transacción, responde 201 con el enlace `wa.me` del ejecutivo o el canal general EMC si no existe candidato elegible, y avisa a n8n con `outbound-ready`.
 
 **Estados:** stand → Bloqueado temporal; lead → Nuevo.
 **Fallos:** conflicto → 409 y rollback total; falla del correo → reintentos (AF-03); n8n detenido → los mensajes quedan `en_cola`.
 
-### AF-02 Tareas programadas (`tick` cada 5 minutos y `daily`)
+### AF-02 Tareas programadas fiables (`tick` cada minuto y `daily` 08:00)
 
-El scheduler interno del backend (tarea `asyncio` dentro del contenedor de FastAPI) dispara `tick` y `daily` y ejecuta las mismas rutinas que exponen `/v1/internal/tick` y `/v1/internal/daily`; la API ejecuta, deduplica y registra. n8n no participa en las tareas programadas.
+**Disparador:** dos tareas Cron de Northflank, independientes del proceso web de Render. No se ejecuta un scheduler crítico dentro de FastAPI. Cada llamada usa `X-Internal-Key`, timeout de 90 segundos y reintentos. La API aplica transacciones, bloqueos de fila, idempotencia y auditoría.
 
-**`POST /v1/internal/tick`** (cada 5 min en la ventana operativa):
-
-| Tarea | Regla |
-|---|---|
-| Liberar bloqueos | Stands `bloqueado_temporal` con `hold_expires_at <= now()` (`FOR UPDATE SKIP LOCKED`): estado → Disponible, limpia `hold_expires_at` y `held_by_lead_id`, escribe `stand_events` (motivo `expiracion`), encola N1 solo cuando exista una plantilla publicada de Fase 3, el contacto tenga correo y no esté en exclusión; notifica al ejecutivo. Si el stand ya pasó a Reservado, no hace nada |
-| Alerta «Stand por expirar» | Bloqueo con 20 minutos o más transcurridos; una sola vez por bloqueo. Llega al ejecutivo y al administrador |
-| Alerta «Lead sin primer contacto» | Lead Nuevo sin `first_contact_at` tras `alerts.new_lead_hours` (4) **horas laborales** de `business.hours` (`03` §3.12) → ejecutivo y administrador |
-| Invitaciones automáticas | Solo con `invitations.mode = automatico` (AF-04) |
-| Reposición | Mensajes `enviando` sin resultado tras 10 minutos vuelven a `en_cola` |
-| Salud | Compara atraso de la cola de envío y estado de las cuentas de envío; crea alerta de sistema por cada falla (dedup por día). Devuelve `health: ok\|error` |
-
-**`POST /v1/internal/daily`** (08:00, lunes a sábado):
+**`POST /v1/internal/automation/tick`** (cada minuto, `America/La_Paz`):
 
 | Tarea | Regla |
 |---|---|
-| Alerta «Sin actividad» | Oportunidad abierta o reserva con `last_activity_at` > `alerts.inactive_days` (7) → ejecutivo y administrador; **no libera la reserva** |
-| Limpieza | Tokens vencidos, enlaces firmados y sesiones de chat antiguas |
+| Aviso de bloqueo inicial | Cuando reste `hold.warning_minutes` para el vencimiento (10 minutos por defecto; minuto 20 si el bloqueo es de 30), alerta una sola vez al ejecutivo y administrador. |
+| Expirar bloqueo inicial | Si `hold_expires_at <= now()` y el stand sigue `bloqueado_temporal`, liberar a `disponible`, limpiar referencias, escribir `stand_events` y `audit_log`, marcar reserva `expirada`, notificar. |
+| Aviso de negociación | A `negotiation.warning_minutes` antes de `negotiation_expires_at` (10 minutos por defecto), alertar una sola vez al ejecutivo y administrador. |
+| Expirar negociación | Si `negotiation_expires_at <= now()`, reserva `en_negociacion` pasa a `expirada`, stand `reservado` pasa a `disponible`, se registran eventos/auditoría y se notifica. El lead y la empresa permanecen en CRM. |
+| Recuperación de cola | Mensajes `enviando` sin resultado tras 10 minutos vuelven a `en_cola` con control de intentos. |
+| Salud | Compara antigüedad de cola, estado de cuenta de envío y último latido de tareas; crea alerta de sistema deduplicada. |
 
-El respaldo se descarga manualmente desde el panel (`03` §3.12); `daily` no lo ejecuta.
+**`POST /v1/internal/automation/daily`** (08:00, lunes a sábado): alerta de oportunidad sin actividad por encima de `alerts.inactive_days` (7), limpieza de tokens/enlaces/sesiones y tareas de mantenimiento. No libera ni extiende reservas; eso corresponde a `tick`.
 
-Las alertas se deduplican con `notifications.dedup_key` (por ejemplo `sin_actividad:{lead}:{fecha}`), incluso con ejecuciones concurrentes.
+**Configuración obligatoria:** `hold.minutes` (30 por defecto), `hold.warning_minutes` (10 por defecto), `negotiation.minutes` (valor positivo que el administrador debe definir antes de producción) y `negotiation.warning_minutes` (10 por defecto). No se permite iniciar negociación ni crear una reserva directa si `negotiation.minutes` no está configurado.
 
-**Fallos:** el seguimiento y los estados no dependen de n8n: el scheduler del backend ejecuta `tick` y `daily` aunque n8n esté caído y las lecturas muestran los stands como Disponibles al vencer el bloqueo. Los correos pendientes salen cuando n8n vuelve. N1 se encola una sola vez cuando su plantilla de Fase 3 está publicada y existe destinatario.
+**Idempotencia y recuperación:** si Cron repite una llamada, cada vencimiento/aviso se procesa una sola vez mediante `FOR UPDATE SKIP LOCKED`, claves de deduplicación y transacción. Si Render está dormido, la llamada lo despierta; Northflank reintenta el arranque lento. Si n8n está detenido, los stands igualmente se liberan; los correos permanecen en cola. El monitor externo vigila el último `automation_run` y alerta cuando no hay latido.
 
-### AF-03 Envío de correo (`dispatch_outbound`)
+### AF-03 Envío de correo saliente (`dispatch_outbound`)
 
-**Disparador:** cada minuto en la ventana operativa y webhook `outbound-ready`. Es el **único flujo de envío de correo de n8n** y el único camino de salida de correo: constancia y avisos (AF-01), documentos (AF-05), invitaciones (AF-04), N1 y correos de prueba. `error_notify` solo comunica errores a la API.
+**Disparador:** cada minuto en la ventana operativa y webhook `outbound-ready`. n8n transporta el correo; la API decide destinatario, elegibilidad, contenido y estado.
 
-1. n8n llama a `POST /v1/internal/outbound/claim`. La API toma los mensajes `en_cola` con `scheduled_at <= now()` (`FOR UPDATE SKIP LOCKED`), los marca `enviando` con un `claim_token` y los entrega.
-2. Antes de entregar cada mensaje, la API comprueba exclusión, `do_not_contact` y tope diario; los que no pasan quedan `omitido` o `cancelado`.
-3. n8n envía con la credencial SMTP de la cuenta; con `document_id`, descarga el PDF de `GET /v1/internal/documents/{id}/pdf` y lo adjunta. `Reply-To` = correo público del ejecutivo. Invitaciones: texto plano, sin adjuntos ni píxel, con la frase de baja.
-4. n8n informa a `POST /v1/internal/outbound/{id}/result`. Éxito → `enviado` (el documento pasa a `enviado`; la empresa a «invitada» si era invitación; la propuesta lleva el lead a «Propuesta enviada»). Fallo → reintento con retroceso de 5, 15 y 45 minutos; luego `fallido` y **aviso al ejecutivo** (`envio_fallido`).
-5. **Freno:** con 5 fallos duros seguidos o al superar el tope diario **de la cuenta**, la cuenta pasa a `pausada`, se audita (`sender_account_paused`) y se alerta al administrador (`cuenta_envio_pausada`). El estado vuelve a `activa` cuando el administrador lo decide desde «Envíos».
+1. n8n reclama mensajes mediante `POST /v1/internal/outbound/claim`; la API bloquea filas `en_cola` con `FOR UPDATE SKIP LOCKED`, valida exclusión y topes y entrega un `claim_token`.
+2. n8n envía con la credencial SMTP de Hostinger. Todos los mensajes utilizan `From: ventas@expoinmobiliariayconstruccion.com` y `Reply-To: ventas@expoinmobiliariayconstruccion.com`. Nunca se usa el correo público del ejecutivo como Reply-To.
+3. La invitación inicial y la confirmación de solicitud son texto plano sin adjuntos. La confirmación incluye enlace firmado temporal a la constancia. Los documentos comerciales enviados expresamente desde el panel pueden llevar el PDF adjunto.
+4. n8n informa el resultado a `/v1/internal/outbound/{id}/result`. La API actualiza mensaje/documento/empresa/lead y registra auditoría. Los fallos usan retroceso 5, 15 y 45 minutos; después quedan `fallido` y notifican al ejecutivo y administrador.
+5. La API aplica límites diarios, ventanas, exclusión, `do_not_contact` y pausa de cuenta. n8n no decide elegibilidad ni altera registros comerciales.
 
-### AF-04 Invitaciones (automáticas o manuales)
+### AF-03B Ingreso de respuestas (`ingest_inbound`)
 
-Mismas reglas de envío en ambos modos: lote de 8–12, separación aleatoria de 20–40 minutos, ventana 08:30–18:00 (lunes a sábado), tope diario y calentamiento de la cuenta.
+**Disparador:** n8n IMAP Trigger o polling periódico del buzón central EMC.
 
-- **Elegibles:** empresa en estado `prospecto`, con correo válido, `do_not_contact = false`, fuera de `suppression_list`, sin oportunidad, sin actividad y sin invitación previa.
-- **Automático** (`invitations.mode = automatico`): en cada `tick`, las empresas elegibles con más de `invitations.wait_hours` (24) desde su registro o carga se encolan como `invitacion` con `idempotency_key = invitacion:{empresa}`.
-- **Manual:** «Invitar» sobre una selección encola las elegibles de esa selección; las demás se informan con su motivo.
-- Con el envío exitoso, `companies.invited_at` queda informado (seguimiento «invitada»).
+1. n8n obtiene correo nuevo del buzón `ventas@expoinmobiliariayconstruccion.com`, conserva `Message-ID`, `In-Reply-To`, `References`, remitente, destinatario, asunto, texto y adjuntos permitidos.
+2. Envía el contenido a `POST /v1/internal/inbound/ingest` con `X-Internal-Key` y clave idempotente por `Message-ID`.
+3. La API busca el mensaje saliente original, contacto, empresa y lead. Si la correlación es única, registra actividad de correo entrante, vincula el mensaje y notifica al ejecutivo propietario y al administrador.
+4. Si no hay correlación inequívoca, crea elemento `revision` en la bandeja administrativa. No asigna por nombre o coincidencia aproximada sin revisión.
+5. Mensajes duplicados se marcan como tales y no generan actividades ni notificaciones repetidas. El cuerpo se sanea y se trata como dato no confiable.
+
+### AF-04 Invitación inicial y reenvíos
+
+La invitación inicial no usa `invitations.mode` ni una espera de 24 horas. Se encola inmediatamente después de confirmar una importación administrativa o aprobar una fila de importación ejecutiva, siempre que la empresa sea nueva, tenga correo válido y no esté en exclusión.
+
+- **Importación del administrador:** al confirmar el CSV, la API crea las filas válidas nuevas, asigna por menor cartera activa / ejecutivo elegido / sin asignar y encola invitación de texto plano para las elegibles.
+- **Importación del ejecutivo:** todas las filas quedan pendientes. Solo después de aprobación administrativa se crean las empresas nuevas en la cartera del ejecutivo remitente y se encolan invitaciones.
+- **Duplicados:** no se crea una empresa nueva ni se genera invitación. Se conserva el propietario actual.
+- **Reenvío:** solo por acción explícita de un usuario autorizado. Se valida exclusión, dirección válida, tope diario, intervalo y auditoría.
+- **Contenido:** texto plano, sin adjuntos ni píxel de seguimiento, enlace al sitio y datos del ejecutivo responsable; `From` y `Reply-To` son el buzón central EMC.
+- **Resultado:** al confirmarse el envío, `companies.invited_at` se informa. Un fallo no marca a la empresa como invitada.
 
 ### AF-05 Generación y envío de un documento
 
@@ -120,23 +125,32 @@ Mismas reglas de envío en ambos modos: lote de 8–12, separación aleatoria de
 
 **Límites del chat:** solo preguntas frecuentes (sin IA); no crea leads, no bloquea stands, no promete descuentos ni precios y nunca muestra datos de clientes.
 
-### AF-07 Reservar, vender, liberar, venta directa
+### AF-07 Reserva, inicio de negociación, vencimiento, venta y liberación
 
-**Reservar:** el ejecutivo presiona «Reservar stand» (lead con stand bloqueado) o «Reservar para un cliente» (stand disponible). La API verifica propiedad, ejecuta `bloqueado_temporal → reservado` o `disponible → reservado`, pone `hold_expires_at = NULL`, crea `reservations` (`reservado`), lead → Reservado y registra evento, actividad y auditoría, en una transacción; un stand no puede tener dos reservas activas.
+**Bloqueo temporal inicial:** el formulario público bloquea atómicamente todos los stands seleccionados durante `hold.minutes` (30 por defecto). Se crea una reserva `bloqueo_temporal` por stand y se fija `initial_hold_expires_at`. Al minuto 20 se alerta al ejecutivo y administrador.
 
-**Vender:** valida campos y reserva activa; `reservado → vendido`, `reservations.status = vendido` con `sold_at`; lead → Vendido cuando todos sus stands estén vendidos; actualiza reportes; audita.
+**Iniciar negociación:** antes de que venza el bloqueo, solo el ejecutivo propietario puede pulsar «Iniciar negociación». En una transacción, el stand pasa de `bloqueado_temporal` a `reservado`, se limpia `hold_expires_at`, la reserva pasa a `en_negociacion`, se fija `negotiation_started_at` y `negotiation_expires_at = now() + negotiation.minutes`; el lead pasa a `negociacion`. El valor `negotiation.minutes` debe estar configurado por el administrador antes de producción.
 
-**Liberar:** `reservado → disponible` con motivo; la reserva pasa a `cancelado`; lead → Descartado o etapa anterior.
+**Aviso y vencimiento:** `tick` cada minuto alerta 10 minutos antes (configurable) y, al vencer, cambia la reserva `en_negociacion` a `expirada`, el stand `reservado` a `disponible`, registra `stand_events`, `audit_log` y actividad de sistema y notifica al ejecutivo y administrador. El lead no se descarta; permanece en CRM y puede continuar seguimiento sin ese stand.
 
-**Venta directa (administrador):** verifica que cada stand esté `disponible` y `enabled`, en orden ascendente de `id` con operación condicional. En una transacción: busca o crea la empresa (duplicados a revisión), crea el lead en Vendido (`carga_admin`) con el ejecutivo elegido, `lead_items`, `reservations` en `vendido` con `sold_at`, pone los stands en Vendido y registra `stand_events` y `audit_log`. Si un stand no está disponible, revierte todo e indica cuál.
+**Extensión:** solo el administrador puede extender la negociación, con motivo obligatorio, nuevo vencimiento y fila en `reservation_extensions`. No se permiten extensiones automáticas ni reinicios indefinidos por el ejecutivo.
 
-### AF-08 Importación
+**Confirmar reserva:** cuando el cliente confirma formalmente antes del vencimiento, el ejecutivo pulsa «Confirmar reserva». La reserva pasa de `en_negociacion` a `reservado`, se limpia `negotiation_expires_at` y el lead pasa a `reservado`; el stand permanece ocupado hasta venta o cancelación.
 
-1. [API] Lee el CSV contra la plantilla fija (máx. 5 MB), valida columnas y formatos por fila y genera la vista previa.
-2. [API] Normaliza y detecta duplicados contra la base y dentro del archivo.
-3. [API] Al confirmar, crea empresas y contactos; `contact_status = sin_contacto` si no hay ningún dato; los duplicados van a `duplicate_candidates`.
-4. [API] Asigna: la cartera de un ejecutivo queda a su nombre; la del administrador se reparte (`04` §3) o va al elegido.
-5. [API] Entrega resumen y archivo de errores. Las empresas quedan en seguimiento «sin seguimiento» (y entran a AF-04 si procede).
+**Venta:** desde una reserva confirmada, valida campos y reserva activa; stand `reservado → vendido`, reserva `vendido` con `sold_at`; lead → `vendido` cuando todos sus stands estén vendidos.
+
+**Cancelación/liberación manual:** usuario autorizado con motivo; stand vuelve a `disponible`, reserva pasa a `cancelada`, lead permanece en la etapa correspondiente salvo que el usuario registre explícitamente descarte con motivo.
+
+**Venta directa (administrador):** verifica que cada stand esté disponible y habilitado, crea/reutiliza empresa y lead, crea reserva `vendido`, actualiza stands y registra auditoría en una sola transacción.
+
+### AF-08 Importación CSV y aprobación
+
+1. La API valida el CSV (máx. 5 MB), plantilla fija, columnas y formatos por fila.
+2. Normaliza empresas y detecta duplicados contra la base y dentro del archivo. Los duplicados no se fusionan automáticamente.
+3. **Carga del administrador:** vista previa; el administrador elige reparto por menor cartera activa, ejecutivo específico o sin asignar; al confirmar se crean empresas nuevas válidas, se guardan resultados por fila y se encolan invitaciones iniciales elegibles.
+4. **Carga del ejecutivo:** se almacena el archivo y las filas en `pendiente_aprobacion`. No se crea empresa efectiva, no se asigna cartera y no se envía correo antes de la aprobación.
+5. El administrador aprueba o rechaza filas individualmente o en lote. Al aprobar una fila nueva, se crea la empresa en la cartera del ejecutivo remitente y se encola invitación si es elegible. Una fila duplicada conserva la empresa existente y su propietario; nunca dispara invitación duplicada.
+6. El sistema registra quién revisó cada fila, fecha, motivo y resultado. Se puede descargar el reporte de errores.
 
 ### AF-09 Baja y exclusión
 
@@ -151,6 +165,8 @@ Mismas reglas de envío en ambos modos: lote de 8–12, separación aleatoria de
 | Lead asignado | Sí | Sí |
 | Stand bloqueado | Sí | Sí |
 | Bloqueo por expirar / expirado | Sí | No |
+| Negociación por vencer / expirada | Sí | No |
+| Respuesta de correo entrante | Sí (ejecutivo propietario y administrador) | No (se registra en buzón central) |
 | Reasignación | Sí | Sí |
 | Falla definitiva de un envío | Sí | No |
 
@@ -167,24 +183,27 @@ del backend y la cola de envío.
 
 ---
 
-## 3. Workflows de n8n (solo envío de correo)
+## 3. Workflows de n8n y tareas Cron
 
-n8n solo envía el correo: `dispatch_outbound` es su único trabajo esencial. Cada workflow es un JSON versionado en `n8n/workflows/`, con zona horaria `America/La_Paz`.
+n8n transporta correo saliente y entrante; no ejecuta reglas comerciales. Cada workflow es un JSON versionado en `n8n/workflows/`, con zona horaria `America/La_Paz`. Northflank Cron ejecuta las tareas de negocio llamando a la API.
 
 | Workflow | Disparador | Llamada |
 |---|---|---|
-| `dispatch_outbound` | Cada minuto en la ventana y webhook `outbound-ready` | `outbound/claim` → SMTP → `outbound/{id}/result` (AF-03) |
-| `error_notify` | Error Trigger | `alerts/system` (menor; puede migrarse al backend) |
+| `dispatch_outbound` | Cada minuto en la ventana y webhook `outbound-ready` | Reclama → SMTP central → reporta resultado (AF-03) |
+| `ingest_inbound` | IMAP Trigger/polling | Ingesta respuesta al buzón EMC → API correlaciona (AF-03B) |
+| `error_notify` | Error Trigger | `alerts/system` |
+| Northflank Cron `tick` | Cada minuto | `/v1/internal/automation/tick` |
+| Northflank Cron `daily` | 08:00 | `/v1/internal/automation/daily` |
 
-`tick` y `daily` los ejecuta el scheduler interno del backend (AF-02): la verificación de estados, la liberación de bloqueos, las alertas y el seguimiento funcionan aunque n8n esté caído.
+`tick` y `daily` son disparados por Northflank Cron y ejecutados por la API (AF-02): liberación de bloqueos y negociaciones funciona aunque n8n esté caído o Render se haya dormido, porque el cron despierta la API y reintenta.
 
 ### 3.1 Reglas comunes
 
 1. **Solo HTTP hacia la API** (`/v1/internal`, `04` §6.6); sin acceso a la base de la aplicación ni reglas de negocio.
-2. **Ventana operativa** (`automation.window`): lunes a sábado, 08:00–20:00 (La Paz). Fuera de ella no se consulta la base: el plan gratuito de Neon tiene 100 horas de cómputo al mes y suspende la base tras 5 minutos de inactividad.
-3. **API dormida:** Render puede tardar hasta un minuto en despertar. Todo nodo HTTP usa timeout de 90 s y 3 intentos con 30 s de pausa. El scheduler del backend ejecuta `tick` cada 5 minutos durante la ventana.
+2. **Ventana operativa** (`automation.window`): lunes a sábado, 08:00–20:00 (La Paz) para correo. Northflank Cron ejecuta `tick` cada minuto según el horario operativo configurado y procesa vencimientos; la API puede recibir disparos de recuperación tras interrupciones.
+3. **API dormida:** Render puede tardar hasta un minuto en despertar. Los cron jobs HTTP usan timeout de 90 s y 3 intentos con 30 s de pausa. El `tick` externo se ejecuta cada minuto.
 4. **Sin cruces:** las ejecuciones pueden solaparse; la seguridad la dan `FOR UPDATE SKIP LOCKED`, `claim_token` e `idempotency_key`. Tiempo máximo por ejecución: 5 minutos.
-5. **Latido:** cada ejecución registra una fila en `automation_runs`; la API vigila con ella el scheduler del backend y la cola de envío.
+5. **Latido:** cada ejecución de Northflank Cron registra una fila en `automation_runs`; la API vigila el último `tick`, `daily` y la cola de envío.
 6. **Purga:** `EXECUTIONS_DATA_PRUNE=true` y `EXECUTIONS_DATA_MAX_AGE=168`.
 
 ---
@@ -193,10 +212,11 @@ n8n solo envía el correo: `dispatch_outbound` es su único trabajo esencial. Ca
 
 | Objeto | Estados | Quién cambia |
 |---|---|---|
-| Stand | `disponible`, `bloqueado_temporal`, `reservado`, `vendido` | Sistema, ejecutivo, administrador (`04` §2) |
+| Stand | `disponible`, `bloqueado_temporal`, `reservado`, `vendido`, `inhabilitado` | Sistema, ejecutivo, administrador (`04` §2) |
 | Lead | `nuevo`, `contactado`, `interesado`, `propuesta_enviada`, `negociacion`, `reservado`, `vendido`, `descartado` | Sistema, ejecutivo, administrador |
 | Empresa | `prospecto`, `en_gestion`, `cliente`, `descartada` | Administrador y sistema |
 | Documento | `generado`, `enviado`, `anulado` | Usuario (anular), sistema (enviado) |
+| Reserva | `bloqueo_temporal`, `en_negociacion`, `vendido`, `expirada`, `cancelada` | API y sistema de expiración |
 | Mensaje | `en_cola`, `enviando`, `enviado`, `fallido`, `cancelado`, `omitido` | API, según el resultado que informa n8n |
 | Plantilla | `borrador`, `activa` (publicada), `archivada` | Administrador |
 
@@ -210,14 +230,14 @@ n8n solo envía el correo: `dispatch_outbound` es su único trabajo esencial. Ca
 | AF-01 (vencido) | Si un cliente toma un stand con bloqueo vencido antes de `tick`, el titular anterior recibe N1 una sola vez |
 | AF-01 (orden) | Dos solicitudes cruzadas sobre los mismos 3 stands no se interbloquean |
 | AF-01 (formulario) | Con solo empresa, correo, rubro, país y WhatsApp se crea el lead |
-| AF-02 | Un bloqueo se lee como Disponible al vencer y el scheduler del backend persiste la liberación aunque n8n esté detenido. Con plantilla N1 publicada y correo válido, N1 se encola una sola vez (plantilla: Fase 3) |
+| AF-02 | Northflank Cron invoca tick cada minuto; bloqueos iniciales y negociaciones se liberan incluso con n8n detenido y Render dormido. Cada transición y aviso se procesa una sola vez |
 | AF-02 (alertas) | Cada alerta se crea una sola vez por condición, incluso con ejecuciones concurrentes |
 | AF-03 | Dos ejecuciones simultáneas de `dispatch_outbound` no envían el mismo mensaje dos veces |
 | AF-03 (recuperación) | Con n8n detenido 10 minutos, al volver se envían los pendientes sin duplicar; un webhook perdido no pierde el mensaje |
 | AF-03 (seguridad) | `/v1/internal/*` responde 401 sin la clave; la API nunca abre SMTP |
-| AF-04 | En modo automático, una empresa nueva con correo recibe una sola invitación; ninguna empresa excluida recibe correo; en modo manual no se envía nada sin acción |
+| AF-04 | La importación administrativa confirmada o la fila ejecutiva aprobada encola una sola invitación inicial; filas pendientes, duplicadas o excluidas no reciben correo |
 | AF-05 | Un ejecutivo genera y envía un documento de una plantilla publicada sin aprobación; no puede usar una plantilla en borrador |
-| AF-05 (correo) | «Enviar por correo» sale por n8n desde el correo de EMC; sin correo registrado el botón no envía |
+| AF-05 (correo) | «Enviar por correo» sale por n8n desde el buzón central EMC, con Reply-To central; documentos comerciales adjuntan PDF |
 | AF-05 (bloques) | Editar una cláusula bloqueada → `block_locked`; bloque inexistente → `block_unknown` |
 | AF-05 (hoja) | Un cuerpo que no cabe en una hoja → `document_overflow` |
 | AF-05 (descuento) | Un ejecutivo no puede superar el tope de descuento |
@@ -225,3 +245,12 @@ n8n solo envía el correo: `dispatch_outbound` es su único trabajo esencial. Ca
 | AF-07 | Un stand no puede tener dos reservas activas |
 | AF-07 (venta directa) | Dos ventas directas simultáneas sobre el mismo stand: 1 venta y 1 error, sin registros huérfanos |
 | AF-08 | Un CSV con duplicados y filas inválidas no crea duplicados y entrega archivo de errores |
+
+
+| AF-03B | Respuesta a un correo EMC se correlaciona con empresa/lead y notifica al ejecutivo; mensaje no correlacionado queda en revisión administrativa |
+| AF-07 (negociación) | Iniciar negociación detiene el plazo inicial y fija el plazo configurado; aviso 10 minutos antes; al vencer se libera el stand y el lead permanece en CRM |
+| AF-07 (confirmación) | Confirmar reserva antes del vencimiento cambia `en_negociacion` a `reservado`, elimina el plazo y mantiene el stand ocupado |
+| AF-07 (extensión) | Ejecutivo no puede extender; administrador puede hacerlo con motivo y auditoría |
+| AF-08 (ejecutivo) | CSV de ejecutivo no crea empresas ni envía invitaciones hasta aprobación; aprobar filas nuevas las incorpora a su cartera |
+| AF-08 (admin) | CSV administrativo permite reparto equitativo, ejecutivo específico o sin asignar |
+| AF-13 | `From` y `Reply-To` de todos los mensajes son el buzón EMC central; no se usa correo personal del ejecutivo |

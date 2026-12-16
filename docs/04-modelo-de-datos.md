@@ -2,7 +2,7 @@
 
 ## Plataforma Comercial EMC Expo El Alto 2027
 
-Versión 1.4 · 3 de diciembre de 2026 · Arquitectura: `02`. Flujos: `06`. Variables de entorno: `08` §5.
+Versión 1.5 · 16 de diciembre de 2026 · Arquitectura: `02`. Flujos: `06`. Variables de entorno: `08` §5.
 
 ---
 
@@ -30,13 +30,13 @@ audit_log (sin updated_at)   id PK, actor_user_id NULL, actor_kind CHECK (usuari
                              action, entity, entity_id, diff jsonb, ip, created_at
 
 organization_settings   key PK, value jsonb, updated_by
-  claves: org.profile (incluye nit) · org.legal_fields · hold.minutes (30) · hold.max_stands (3)
+  claves: org.profile (incluye nit) · org.legal_fields · hold.minutes (30) · hold.warning_minutes (10) · hold.max_stands (3)
           alerts.new_lead_hours (4) · alerts.inactive_days (7) · business.hours · business.timezone
           automation.window (lunes–sábado 08:00–20:00) · discount.exec_max_pct (0)
           pricing.currency ($us) · pricing.base_per_m2 · pricing.payment_terms · pricing.proposal_validity
           stand.basic_benefits · legal.texts
-          invitations.mode (automatico|manual) · invitations.wait_hours (24)
-          invitations.sending (lote 8–12, intervalo 20–40 min, ventana 08:30–18:00 lunes–sábado)
+          invitations.sending (lote, intervalo, ventana 08:30–18:00 lunes–sábado, topes)
+          negotiation.minutes (obligatorio antes de producción) · negotiation.warning_minutes (10)
           document.page (letter|A4, por defecto letter)
           chat.config (mensaje de respaldo y límites)
 ```
@@ -80,7 +80,7 @@ companies  id PK, legal_name, normalized_name, rubro_id FK, country, department 
 contacts   id PK, company_id FK, full_name NULL, position NULL, email citext NULL,
            whatsapp_e164 NULL, phone NULL, is_primary bool, email_valid bool DEFAULT true
 
-leads      id PK, code UNIQUE (EMC-00001), company_id FK, contact_id FK NULL, executive_id FK,
+leads      id PK, code UNIQUE (EMC-00001), company_id FK, contact_id FK NULL, executive_id FK NULL,
            stage CHECK (nuevo|contactado|interesado|propuesta_enviada|negociacion|reservado|vendido|descartado),
            origin, message, first_contact_at NULL, last_activity_at, next_action_at NULL, discard_reason NULL
 
@@ -92,16 +92,21 @@ activities  id PK, lead_id FK NULL, company_id FK, user_id NULL,
             type CHECK (llamada|whatsapp|correo|reunion|nota|sistema), summary, occurred_at, next_action_at NULL
 
 reservations  id PK, lead_id FK, stand_id FK, package_id FK NULL, executive_id FK,
-              status CHECK (reservado|vendido|cancelado), reserved_at, sold_at NULL,
+              status CHECK (bloqueo_temporal|en_negociacion|reservado|vendido|expirada|cancelada),
+              reserved_at, initial_hold_expires_at NULL, negotiation_started_at NULL,
+              negotiation_expires_at NULL, sold_at NULL, expired_at NULL, cancelled_at NULL,
               total_amount NULL, advance_amount NULL, currency, proof_key NULL, contract_key NULL,
               price_snapshot jsonb, notes
+
+reservation_extensions id PK, reservation_id FK, old_expires_at, new_expires_at,
+                      reason, actor_user_id FK, created_at
 
 assignment_history  id PK, lead_id FK, from_executive NULL, to_executive,
                     reason CHECK (auto|manual|reasignacion_masiva|bloqueo_ejecutivo), by_user NULL
 
 duplicate_candidates  id PK, company_a FK, company_b FK, score, signals jsonb,
                       status CHECK (pendiente|vinculado|distinto|fusionado), resolved_by NULL, resolved_at
-imports / import_rows  id PK, user_id, filename, total, ok, duplicates, errors, status / filas con resultado
+imports / import_rows  id PK, user_id, filename, total, ok, duplicates, errors, status CHECK (procesando|pendiente_aprobacion|aprobada|rechazada|parcial), submitted_by_exec_id NULL, reviewed_by NULL, reviewed_at NULL / filas con resultado individual CHECK (pendiente|aprobada|rechazada|duplicada|error), approved_at NULL, rejection_reason NULL
 suppression_list  id PK, kind CHECK (email|dominio|telefono), value, reason, source, created_by, UNIQUE (kind, value)
 ```
 
@@ -132,7 +137,7 @@ documents  id PK, kind, lead_id NULL, company_id FK, contact_id NULL, template_v
 
 outbound_messages  id PK, company_id FK, contact_id NULL, lead_id NULL, document_id NULL,
                    kind CHECK (invitacion|constancia|documento|nutricion|interno),
-                   to_address, subject, body, reply_to NULL, sender_account_id NULL,
+                   to_address, subject, body, from_address, reply_to, sender_account_id NULL,
                    status CHECK (en_cola|enviando|enviado|fallido|cancelado|omitido),
                    scheduled_at, sent_at, error, attempts DEFAULT 0,
                    claim_token NULL, claimed_at NULL, idempotency_key UNIQUE
@@ -142,7 +147,13 @@ idempotency_keys  key PK, response jsonb, created_at
 
 notifications  id PK, user_id FK, kind, payload jsonb, channel CHECK (panel|correo),
                dedup_key UNIQUE NULL, read_at NULL, sent_at NULL
-automation_runs  id PK, workflow, status CHECK (ok|error), processed, detail jsonb, created_at
+automation_runs  id PK, workflow, status CHECK (ok|error), processed, detail jsonb, started_at, finished_at, created_at
+
+inbound_messages  id PK, message_id UNIQUE, in_reply_to NULL, references_header NULL,
+                  from_address, to_address, subject, body_text, received_at,
+                  company_id NULL FK, contact_id NULL FK, lead_id NULL FK,
+                  assigned_executive_id NULL FK users, status CHECK (correlacionado|revision|procesado|duplicado),
+                  raw_key NULL, processed_at NULL
 ```
 
 Las alertas son filas de `notifications` con `dedup_key`; las de sistema se crean para cada administrador. El `payload` incluye las referencias (`company_id`, `lead_id`, `stand` o `reservation_id`) necesarias para abrir el recurso desde el panel cuando aplique.
@@ -170,8 +181,8 @@ los mensajes no se editan, así que no llevan `updated_at` (mismo criterio que
 
 ### 1.7 Reglas de integridad
 
-- Un stand tiene a lo sumo una reserva activa: índice único parcial en `reservations (stand_id) WHERE status IN ('reservado','vendido')`.
-- Un lead siempre tiene ejecutivo.
+- Un stand tiene a lo sumo una reserva activa: índice único parcial en `reservations (stand_id) WHERE status IN ('bloqueo_temporal','en_negociacion','reservado','vendido')`.
+- Un lead puede quedar sin ejecutivo solo si no existen candidatos elegibles; en ese caso se genera alerta crítica y la asignación queda pendiente de administración.
 - `do_not_contact = true` impide insertar `invitacion` y `nutricion` en `outbound_messages`.
 - Toda transición de stand escribe `stand_events` y `audit_log` en la misma transacción.
 - Los precios se copian a `price_snapshot` al ofrecer, reservar o vender.
@@ -200,11 +211,12 @@ total_lead      = suma de precio_final de sus líneas
 |---|---|---|---|
 | Disponible | Bloqueado temporal | Sistema (formulario web) | `hold_expires_at = now + 30 min` |
 | Bloqueado temporal | Disponible | Sistema (expiración) o ejecutivo | Si expiró, correo N1 |
-| Bloqueado temporal | Reservado | Ejecutivo asignado | `hold_expires_at = NULL` |
-| Disponible | Reservado | Ejecutivo | Reserva directa |
+| Bloqueado temporal | Reservado | Ejecutivo asignado, «Iniciar negociación» | `hold_expires_at = NULL`; reserva `en_negociacion`; inicia `negotiation_expires_at` |
+| Disponible | Reservado | Ejecutivo | Reserva directa: inicia negociación con `negotiation.minutes` y crea reserva `en_negociacion` |
 | Reservado | Vendido | Ejecutivo o administrador | Exige monto; comprobante si hay anticipo |
+| Reserva en negociación | Reserva confirmada | Ejecutivo asignado, «Confirmar reserva» | Reserva `en_negociacion` → `reservado`; limpia `negotiation_expires_at`; lead → `reservado`; el stand permanece ocupado |
 | Disponible | Vendido | Administrador (venta directa) | Crea o reutiliza empresa; lead en Vendido; reserva `vendido`; auditado |
-| Reservado | Disponible | Ejecutivo o administrador | Reserva `cancelado`; lead a Descartado o etapa anterior |
+| Reservado | Disponible | Sistema al vencer negociación, o ejecutivo/admin al cancelar | Reserva `expirada` por vencimiento o `cancelada` por acción manual; el lead permanece en CRM |
 | Vendido | Disponible | Administrador, con motivo | Cancelación auditada |
 
 Toda otra transición lanza un error de dominio. Además, el administrador puede inhabilitar un stand (`enabled = false`) si no tiene reserva activa.
@@ -212,8 +224,8 @@ Toda otra transición lanza un error de dominio. Además, el administrador puede
 ## 3. Asignación equitativa
 
 1. Candidatos: ejecutivos `activo`, con `accepts_assignments` y WhatsApp válido.
-2. Carga = leads fuera de `vendido` y `descartado`.
-3. Menor carga; desempate por último lead recibido hace más tiempo.
+2. Carga = cantidad de empresas propiedad del ejecutivo con estado `prospecto`, `en_gestion` o `cliente`. No se cuentan leads.
+3. Menor cantidad de empresas activas; empate por cursor rotativo persistente (el menos recientemente seleccionado).
 4. `pg_advisory_xact_lock` evita asignaciones simultáneas; se registra en `assignment_history`.
 5. Empresa sin propietario: queda a nombre del ejecutivo asignado; sus solicitudes siguientes van a él.
 6. Ejecutivo bloqueado o desactivado: sus oportunidades abiertas quedan marcadas para reasignación y se alerta al administrador.
@@ -224,6 +236,24 @@ Toda otra transición lanza un error de dominio. Además, el administrador puede
 Señales: correo exacto, teléfono o WhatsApp normalizado, razón social normalizada (sin tildes ni S.R.L., S.A., LTDA…), similitud `pg_trgm` > 0,85 y NIT. Resultado: fila en `duplicate_candidates`; decide el administrador; nunca se fusiona automáticamente. Si la empresa ya pertenece a un ejecutivo y llega una solicitud pública, el lead va a ese ejecutivo y se avisa al administrador.
 
 ---
+
+## 4.1 Importaciones con aprobación
+
+`imports` registra el archivo, autor, resumen y estado global. `import_rows` conserva cada fila original normalizada, el resultado de validación, el candidato duplicado, la decisión administrativa y el motivo de rechazo. Cuando `user_id` corresponde a un ejecutivo, el estado inicial es `pendiente_aprobacion`; no se insertan empresas finales ni mensajes de invitación. La aprobación individual o masiva crea solo filas nuevas y asigna `owner_executive_id` al ejecutivo remitente. Las filas duplicadas nunca crean una segunda empresa ni disparan invitaciones. Para cargas del administrador, el modo de asignación se guarda en la importación: `equitativa`, `ejecutivo_especifico` o `sin_asignar`.
+
+## 4.2 Negociación y vencimientos
+
+La reserva tiene dos plazos excluyentes: `initial_hold_expires_at` para el bloqueo web inicial y `negotiation_expires_at` después de que el ejecutivo inicia negociación. Cuando el cliente confirma formalmente, la reserva pasa a `reservado` y se limpia el vencimiento de negociación; el stand permanece ocupado hasta venta o cancelación. La transición a `en_negociacion` limpia `stands.hold_expires_at`, registra `negotiation_started_at` y fija `negotiation_expires_at = now() + negotiation.minutes`. El valor `negotiation.minutes` debe existir y ser positivo antes de activar reservas en producción. `negotiation.warning_minutes` define el aviso previo (10 minutos por defecto). Los cambios de stand durante una negociación conservan el mismo vencimiento y no reinician el plazo. El administrador puede extender el plazo una sola vez por acción explícita, con motivo, usuario y auditoría; se registra cada extensión en una tabla `reservation_extensions` (id, reservation_id, old_expires_at, new_expires_at, reason, actor_user_id, created_at).
+
+Al vencer, la API transiciona únicamente la reserva `en_negociacion` a `expirada`, libera el stand, escribe `stand_events` y `audit_log`, crea actividad de sistema y notifica al ejecutivo y administrador. Una reserva `reservado` confirmada por el cliente no tiene vencimiento de negociación. El lead no se descarta ni elimina. Una reserva expirada no ocupa el índice único parcial de reservas activas.
+
+## 4.3 Correo entrante centralizado
+
+`inbound_messages` conserva el identificador SMTP/IMAP (`message_id`), cabeceras de respuesta, remitente, destinatario, cuerpo saneado y claves de almacenamiento para adjuntos si se habilitan. La API correlaciona `In-Reply-To`/`References` con mensajes salientes, contacto y empresa. Si existe un único resultado confiable, se vincula al lead y ejecutivo propietario; si no, queda `revision` y se notifica a administración. n8n solo obtiene y entrega el correo, no asigna propietarios. Todo correo saliente fija `from_address` y `reply_to` al buzón central configurado.
+
+## 4.4 Instantáneas y constancia
+
+`documents.data_snapshot` incluye por cada línea: stand, zona, tipo, área, paquete, precio de lista, descuento, precio aplicado y moneda. La constancia de solicitud usa el mismo snapshot. El enlace de descarga se firma con expiración y no sustituye la autenticación de paneles. El correo automático de confirmación incluye el enlace seguro, no el PDF adjunto.
 
 ## 5. Permisos
 
@@ -256,7 +286,7 @@ Prefijo `/v1`. Errores `application/problem+json` con `code` estable. Paginació
 | GET | `/stands` | Código, zona, tipo, área, precio, beneficios básicos y estado público (`disponible`, `reservado`, `vendido`), con ETag |
 | GET | `/packages` | Paquetes activos con descripción, precio y beneficios |
 | GET | `/event` | Datos públicos del evento, incluido `limits.max_stands_per_request` (`hold.max_stands`) y `aviso_datos` (texto legal configurable por el administrador) |
-| POST | `/requests` | Cuerpo: `empresa`, `correo`, `rubro`, `pais`, `whatsapp`, opcional `origin` (`web`\|`whatsapp`\|`chat`, por defecto `web`), opcional `conversation_id` (vincula la conversación del chat, AF-06) y, opcional, stands con opción de compra. Crea empresa, contacto y lead; asigna; bloquea si hay stands; devuelve código, expiración, ejecutivo y enlaces (`constancia`, `wa.me`) |
+| POST | `/requests` | Cuerpo: `empresa`, `correo`, `rubro`, `pais`, `whatsapp`, opcional `origin` (`web`\|`whatsapp`\|`chat`, por defecto `web`), opcional `conversation_id` (vincula la conversación del chat, AF-06) y, opcional, stands con opción de compra. Crea empresa, contacto y lead; asigna si hay candidato elegible; bloquea si hay stands; devuelve código, expiración, ejecutivo o canal general EMC y enlaces (`constancia`, `wa.me`) |
 | GET | `/requests/{code}/constancia` | PDF por URL firmada |
 | POST | `/requests/{code}/constancia-link` | Recupera la constancia por código **y correo de la solicitud** (límite de tasa; 404 idéntico exista o no el código) |
 | POST | `/chat` | Mensaje del chat (solo FAQ); devuelve la respuesta o el mensaje de respaldo y la acción de interfaz (formulario o WhatsApp) |
@@ -278,13 +308,13 @@ revoca los refrescos del usuario.
 | Ajustes | `GET/PUT /settings/{key}`, `GET/POST /rubros`, `PATCH /rubros/{id}`, `GET/PUT /event`, `GET /sender-accounts`, `PUT /sender-accounts/{id}`, `POST /sender-accounts/{id}/test` |
 | Inventario | CRUD `/stands`, `POST /stands/{id}/transition`, `GET /stands/{id}/events`, `POST /stands/bulk-price`, CRUD `/zones`; `GET/POST /packages`, `PATCH/DELETE /packages/{id}`, `POST /packages/reorder` («Reordenar») |
 | Empresas | `GET /search` (búsqueda global por empresa, contacto, oportunidad y código de stand; respeta cartera por rol), `GET/POST /companies` (filtro `seguimiento`), `PATCH /companies/{id}`, `GET /companies/{id}/contacts`, `GET /companies/{id}/history`, `POST /companies/{id}/do-not-contact`, `POST /companies/bulk-do-not-contact` (AF-09), `POST /companies/bulk-reassign`, `POST /companies/invite` |
-| Importación | `POST /imports`, `POST /imports/parse` (valida las columnas de la plantilla CSV), `GET /imports/{id}`, `POST /imports/{id}/confirm`, `GET /imports/template` |
+| Importación | `POST /imports`, `POST /imports/parse`, `GET /imports/{id}`, `POST /imports/{id}/confirm` (solo carga administrativa), `GET /imports/template`, `GET /imports/pending`, `POST /imports/{id}/rows/{row_id}/approve`, `/reject`, `POST /imports/{id}/approve-batch`, `/reject-batch` |
 | Duplicados | `GET /duplicates`, `POST /duplicates/{id}/resolve` (`vincular`, `distinto`, `fusionar`, `revision`) |
 | Oportunidades | `GET /leads` (incluye `items`: stands y paquetes elegidos), `GET /leads/{id}`, `POST /leads/{id}/reassign`, `POST /leads/{id}/change-stand`, `POST /leads/{id}/add-stand`; mismas acciones que `/v1/exec/leads/{id}/*` sin filtro de propietario |
-| Reservas | `GET /reservations` (filtro `status`), `POST /reservations/{id}/sell` (con `currency`, `proof_key`, `contract_key`), `/release`, `/cancel`, `POST /reservations/direct-sale` (con `company` nueva, `currency`, `sale_date`, `proof_key`, `contract_key`) |
+| Reservas | `GET /reservations` (filtro `status`), `POST /reservations/{id}/start-negotiation`, `POST /reservations/{id}/confirm` (cliente confirmó formalmente; limpia el vencimiento), `POST /reservations/{id}/extend-negotiation` (solo admin, motivo y nuevo vencimiento), `POST /reservations/{id}/sell` (con `currency`, `proof_key`, `contract_key`), `/release`, `/cancel`, `POST /reservations/direct-sale` (con `company` nueva, `currency`, `sale_date`, `proof_key`, `contract_key`) |
 | Plantillas | `GET/POST /templates`, `PATCH /templates/{id}` (nombre), `GET/POST /templates/{id}/versions`, `POST /templates/{id}/publish`, `/preview`, `/duplicate`, `/archive`, `/restore-version`, `/default`, `GET /templates/variables` (lista blanca de `07` §5). «Tema y marca» usa `GET/PUT /settings/templates.theme` |
 | Documentos | `GET /documents`, `POST /documents`, `POST /documents/{id}/send`, `/void`, `GET /documents/{id}/download` |
-| Envíos | `GET /outbound` (filtros `status`, `kind`, `company_id`), `POST /outbound/{id}/cancel`, `GET/POST/DELETE /suppression` |
+| Envíos y respuestas | `GET /outbound` (filtros `status`, `kind`, `company_id`), `POST /outbound/{id}/cancel`, `GET/POST/DELETE /suppression`, `GET /inbound` (bandeja), `GET /inbound/{id}`, `POST /inbound/{id}/resolve` (correlación manual) |
 | Archivos | `POST /files` (multipart: `file` + `purpose` = `comprobante`\|`contrato`\|`avatar`\|`logo`; máx. 10 MB), `GET /files/url?key=` (URL firmada de lectura). El administrador puede leer todos; el ejecutivo solo su avatar y comprobantes/contratos de sus reservas. Sin R2 configurado responde `storage_not_configured` (`docs/08`) |
 | Chat (solo FAQ) | CRUD `/faq` y `POST /faq/{id}/test` («Probar»), `GET /conversations`, `GET /conversations/{id}`, `POST /conversations/{id}/to-lead` |
 | Notificaciones | `GET /notifications` (filtro `unread`), `POST /notifications/{id}/read` — las suyas, para la campana |
@@ -303,10 +333,10 @@ devuelve `new_password`, que también funciona de inmediato.
 
 `GET /home` entrega las tarjetas, la meta, «Hoy» y las alertas (`docs/03` §4.1);
 `GET /notifications` y `POST /notifications/{id}/read` son las mismas rutas que
-las del administrador: cada usuario solo ve y marca las suyas.
-| Empresas | `GET /search` (búsqueda global por empresa, contacto, oportunidad y código de stand; respeta cartera por rol), `GET/POST /companies` (filtro `seguimiento`), `PATCH /companies/{id}`, `GET /companies/{id}/contacts`, `GET /companies/{id}/history`, `GET /companies/{id}/outbound`, `POST /companies/{id}/do-not-contact`, `POST /companies/bulk-do-not-contact`, `POST /companies/invite`, `POST /imports`, `POST /imports/parse`, `POST /imports/{id}/confirm` |
+las del administrador: cada usuario solo ve y marca las suyas. Las importaciones presentadas por ejecutivos se consultan por `GET /imports/{id}`; no existe ruta ejecutiva para aprobarlas.
+| Empresas | `GET /search` (búsqueda global por empresa, contacto, oportunidad y código de stand; respeta cartera por rol), `GET/POST /companies` (filtro `seguimiento`), `PATCH /companies/{id}`, `GET /companies/{id}/contacts`, `GET /companies/{id}/history`, `GET /companies/{id}/outbound`, `POST /companies/{id}/do-not-contact`, `POST /companies/bulk-do-not-contact`, `POST /companies/invite` (reenvío explícito), `POST /imports`, `POST /imports/parse`, `GET /imports/{id}`, `POST /imports/{id}/submit` (queda pendiente de aprobación) |
 | Oportunidades | `GET /leads` (incluye `items`: stands y paquetes elegidos), `GET /leads/{id}`, `PATCH /leads/{id}`, `POST /leads/{id}/activities`, `/first-contact`, `/stage`, `/discard`, `POST /leads/{id}/change-stand`, `POST /leads/{id}/add-stand` |
-| Plano y reservas | `GET /stands`, `POST /stands/{id}/reserve`, `POST /reservations/{id}/sell` (con `currency`, `proof_key`, `contract_key`), `/release` |
+| Plano y reservas | `GET /stands`, `POST /stands/{id}/reserve` (inicia negociación y plazo configurado), `POST /reservations/{id}/start-negotiation`, `POST /reservations/{id}/confirm`, `POST /reservations/{id}/sell` (con `currency`, `proof_key`, `contract_key`), `/release` |
 | Documentos | `GET /documents`, `GET /templates` (solo publicadas), `POST /templates/{id}/preview`, `POST /documents`, `POST /documents/{id}/send`, `GET /documents/{id}/download` |
 | Perfil, reportes y archivos | `GET/PUT /profile`, `POST /password/change`, `GET /reports` («Mis reportes»: ocupación general, cartera propia y meta), `GET /backup` (respaldo manual de su cartera en XLSX, `03` §4.5), `POST /files` (`comprobante`, `contrato`, `avatar`), `GET /files/url?key=` |
 
@@ -327,29 +357,30 @@ Un stand **bloqueado** por otra solicitud (30 min), **reservado** o **vendido** 
 puede seleccionarse ni venderse hasta volver a **Disponible**. Las acciones solo
 se permiten en oportunidades abiertas (no `vendido` ni `descartado`).
 
-### 6.5 Interna para n8n (`/v1/internal`)
+### 6.5 Interna para n8n y Northflank Cron (`/v1/internal`)
 
-Todas exigen `X-Internal-Key` (401 sin ella) y registran ejecuciones en `automation_runs`. El scheduler interno (`asyncio`, configurable con `SCHEDULER_ENABLED`) invoca directamente las rutinas de `tick` y `daily`; sus rutas se conservan para ejecución interna autenticada y diagnóstico. n8n llama a `outbound/claim`, descarga los PDF y reporta `outbound/{id}/result` para enviar el correo.
+Todas exigen `X-Internal-Key` (401 sin ella) y registran ejecuciones en `automation_runs`. Northflank Cron llama `/automation/tick` cada minuto y `/automation/daily` a las 08:00; la API ejecuta las rutinas transaccionales. No hay scheduler crítico dentro del proceso web de Render. n8n llama a `outbound/claim`, descarga los PDF de documentos comerciales y reporta `outbound/{id}/result`; además entrega correo entrante a `/inbound/ingest`.
 
 | Método | Ruta | Cuerpo | Respuesta |
 |---|---|---|---|
 | POST | `/outbound/claim` | `{limit}` | `[{id, claim_token, to, subject, body, reply_to, sender:{email, n8n_credential}, document_id}]` |
 | GET | `/documents/{id}/pdf?claim_token=` | — | `application/pdf` |
 | POST | `/outbound/{id}/result` | `{claim_token, status: enviado\|fallido, error}` | `{status, next_attempt_at}` |
-| POST | `/tick` | — | `{released, alerts, invitations_scheduled, requeued, health}` |
-| POST | `/daily` | — | `{alerts, cleaned}` |
+| POST | `/automation/tick` | — | `{initial_holds_released, negotiations_expired, warnings_created, requeued, health}` |
+| POST | `/automation/daily` | — | `{alerts, cleaned}` |
+| POST | `/inbound/ingest` | `{message_id, in_reply_to, references, from, to, subject, body_text}` | `{status, company_id, lead_id, executive_id}` |
 | POST | `/alerts/system` | `{workflow, message}` | `{created}` |
 
 `daily` devuelve alertas de inactividad y limpieza. La descarga manual del
 respaldo está en el panel (`03` §3.12).
 
-Rutas públicas de salud: `GET /health` (sin base), `GET /ready` (con base) y `GET /health/automation` (solo `ok` o `error` según el estado del scheduler del backend y la cola de envío; responde 503 cuando hay un problema, para que cron-job.org avise).
+Rutas públicas de salud: `GET /health` (sin base), `GET /ready` (con base) y `GET /health/automation` (valida cola de correo y último latido de Northflank Cron; responde 503 cuando falta una ejecución dentro del umbral, para que el monitor externo avise).
 
 **Webhook API → n8n** (`X-Webhook-Secret`): `outbound-ready` `{count}`.
 
 ### 6.6 Eventos de dominio (auditoría)
 
-`lead_creado`, `lead_asignado`, `stand_bloqueado`, `stand_liberado`, `stand_reservado`, `stand_vendido`, `venta_directa_registrada`, `documento_generado`, `documento_enviado`, `envio_fallido`.
+`lead_creado`, `lead_asignado`, `stand_bloqueado`, `stand_liberado`, `negociacion_iniciada`, `negociacion_avisada`, `negociacion_expirada`, `negociacion_extendida`, `stand_reservado`, `stand_vendido`, `venta_directa_registrada`, `importacion_enviada`, `importacion_aprobada`, `importacion_rechazada`, `correo_entrante_correlacionado`, `documento_generado`, `documento_enviado`, `envio_fallido`.
 
 ---
 
@@ -371,3 +402,12 @@ Rutas públicas de salud: `GET /health` (sin base), `GET /ready` (con base) y `G
 - Auditoría de estados, reasignaciones, publicación de plantillas, descuentos sobre el tope y exportaciones.
 - Respaldos: descarga manual XLSX desde el panel, con alcance según el rol (`03` §3.12 y §4.5). No hay respaldos automáticos ni retención de copias en R2.
 - CI con `pip-audit` y `npm audit`; HTTPS, cabeceras de seguridad y CORS estricto.
+
+
+## 7.5 Reglas normativas de versión 1.5
+
+- Empresas activas para reparto: `prospecto`, `en_gestion`, `cliente`; `descartada` no cuenta.
+- Estados de reserva válidos: `bloqueo_temporal`, `en_negociacion`, `vendido`, `expirada`, `cancelada`. El estado `reservado` del stand representa la ocupación temporal durante negociación, no el estado persistido de la reserva.
+- El vencimiento de negociación se procesa cada minuto mediante el endpoint interno disparado por Northflank Cron. Nunca depende de n8n ni de un proceso residente en Render Free.
+- Los correos usan el buzón central EMC como `From` y `Reply-To`. El correo público del ejecutivo es dato de perfil, no destino automático de respuestas.
+- La invitación inicial se encola tras importación administrativa confirmada o aprobación de fila ejecutiva. Se elimina `invitations.mode` y `invitations.wait_hours` como reglas de negocio.
