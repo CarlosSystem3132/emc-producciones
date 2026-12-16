@@ -27,16 +27,11 @@ function standStateClass(status: string): string {
   return status === 'disponible' ? '' : 'reserved';
 }
 
-
-
-
 export default function InteractivePlano() {
   const [stands, setStands] = useState<StandItem[]>([]);
   const [packages, setPackages] = useState<PublicPackage[]>([]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [selectedPackageId, setSelectedPackageId] = useState<number | null>(null);
-  /** La ventana flotante del stand solo se abre al elegirlo (`docs/03` §0.2). */
-  const [detailOpen, setDetailOpen] = useState(false);
   const [, setSelectionVersion] = useState(0);
   const [loadError, setLoadError] = useState(false);
   const [filter, setFilter] = useState<'all' | 'disponibles' | 'reservados'>('all');
@@ -63,35 +58,24 @@ export default function InteractivePlano() {
             const explicit = match ? Number(match[1]) : NaN;
             return Number.isInteger(explicit) && explicit >= 1 && explicit <= 52 ? explicit : index + 1;
           })(),
-
           size: Number(stand.area_m2),
           reserved: stand.status !== 'disponible',
         }));
         setStands(mapped);
         setPackages(packageResult.items ?? []);
         setSelectedId((current) => current ?? mapped[0]?.id ?? null);
-        const chosen = new Set(getSelection().map((item) => item.stand.id));
-        const lost = mapped.filter((item) => chosen.has(item.id) && item.status !== 'disponible');
         for (const item of mapped) if (item.status !== 'disponible') dropIfUnavailable(item.id);
-        if (lost.length > 0) {
-          // `docs/03` §1.1: se avisa y se quita de la selección.
-          setNotice(`Este stand ya no está disponible y se quitó de su solicitud: ${lost.map((item) => item.code).join(', ')}.`);
-        }
         setLoadError(false);
       } catch {
         if (active) setLoadError(true);
       }
     };
     const unsubscribe = subscribeSelection(() => setSelectionVersion((version) => version + 1));
-    // `docs/03` §1.1–1.2: el máximo de stands por solicitud lo define el panel.
     void apiGet<PublicEvent>('/v1/public/event')
       .then((event) => {
         if (active) setMaxSelection(event.limits?.max_stands_per_request ?? 3);
       })
-      .catch(() => {
-        /* Sin configuración se conserva el máximo por defecto (3). */
-      });
-    // `docs/03` §1.1: refresco inmediato cuando otro componente lo pide (p. ej. un 409).
+      .catch(() => { /* Sin configuración se conserva el máximo por defecto (3). */ });
     const onRefresh = (event: Event) => {
       const detail = (event as CustomEvent<StandsRefreshDetail>).detail;
       if (detail?.notice) setNotice(detail.notice);
@@ -114,7 +98,8 @@ export default function InteractivePlano() {
   const types = [...new Set(stands.map((stand) => stand.type))].sort();
   const selectionCount = getSelection().length;
   const maxSelection = getMaxSelection();
-  // Ventana flotante del stand (`docs/03` §1.1): muestra el stand elegido.
+
+  // Stand seleccionado: se muestra en el panel lateral (no en modal)
   const detailStand = stands.find((stand) => stand.id === selectedId) ?? null;
   const currentPackages = detailStand ? packagesForStand(detailStand, packages) : [];
   const selectedPackage = currentPackages.find((pack) => pack.id === selectedPackageId) ?? null;
@@ -129,7 +114,6 @@ export default function InteractivePlano() {
       if (id) {
         setSelectedId(id);
         setSelectedPackageId(getSelection().find((item) => item.stand.id === id)?.packageId ?? null);
-        setDetailOpen(true);
       }
     }
   };
@@ -139,7 +123,6 @@ export default function InteractivePlano() {
       e.preventDefault();
       setSelectedId(id);
       setSelectedPackageId(getSelection().find((item) => item.stand.id === id)?.packageId ?? null);
-      setDetailOpen(true);
     }
   };
 
@@ -165,21 +148,10 @@ export default function InteractivePlano() {
     });
   };
 
-  // `docs/03` §0.2: la ventana flotante se cierra con Escape.
-  useEffect(() => {
-    if (!detailOpen) return undefined;
-    const onKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') setDetailOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [detailOpen]);
-
   if (loadError && stands.length === 0) return <section className="plan" id="plano"><div className="wrap"><h2>Plano de stands</h2><p role="status">No se pudo cargar el inventario.</p></div></section>;
   if (stands.length === 0) return <section className="plan" id="plano"><div className="wrap"><h2>Plano de stands</h2><p role="status">Cargando disponibilidad…</p></div></section>;
 
   return (
-    <>
     <section className="plan" id="plano">
       <div className="wrap">
         <motion.div
@@ -261,7 +233,7 @@ export default function InteractivePlano() {
                 </div>
               )}
 
-              <MapViewport label="Controles para explorar el plano de stands">
+              <MapViewport label="Plano de stands del Polideportivo Héroes de Octubre">
               <ExpoArena label="Plano de stands del Polideportivo Héroes de Octubre">
                 {stands.map((stand) => {
                   const coords = STAND_COORDS[stand.slot];
@@ -311,116 +283,135 @@ export default function InteractivePlano() {
             </div>
           </div>
 
+          {/* Panel lateral: detalle del stand + bandeja de selección + botón continuar */}
           <div className="stand-side">
 
-          {/* Bandeja de selección (`docs/03` §1.1): stands elegidos, su opción y total referencial. */}
-          <div className="stand-tray" aria-live="polite">
-            <h3>Su selección ({selectionCount}/{maxSelection})</h3>
-            {selectionCount === 0 ? (
-              <p className="tray-empty">Aún no ha elegido stands. Puede elegir hasta {maxSelection}.</p>
-            ) : (
-              <>
-                <ul>
-                  {getSelection().map((item) => (
-                    <li key={item.stand.id}>
-                      <span className="tray-stand">STAND {item.stand.code}</span>
-                      <span className="tray-option">{item.packageName}</span>
-                      <span className="tray-price">{formatMoney(item.price, item.currency)}</span>
-                      <button
-                        type="button"
-                        className="btn btn-link"
-                        onClick={() => removeStand(item.stand.id)}
-                        aria-label={`Quitar el stand ${item.stand.code} de la solicitud`}
-                      >
-                        Quitar
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                {Object.entries(selectionTotalsByCurrency()).map(([currency, total]) => (
-                  <p className="tray-total" key={currency}>
-                    <span>Total referencial</span>
-                    <span>{formatMoney(total, currency)}</span>
-                  </p>
-                ))}
-                <p className="tray-note">El paquete incluye el stand y reemplaza su precio; nunca se suman.</p>
-              </>
+            {/* Detalle del stand seleccionado (antes estaba en modal) */}
+            {detailStand && (
+              <div className="stand-info stand-detail-inline" aria-live="polite">
+                <span className="stand-id">STAND {detailStand.code}</span>
+                <h3>{detailStand.location_label ?? `Zona ${detailStand.zone}`} · {detailStand.type}</h3>
+
+                <div className="stand-info-row">
+                  <span className="k">Estado</span>
+                  <span className="v">
+                    <span className={`status-pill ${detailStand.status === 'disponible' ? 'free' : detailStand.status === 'vendido' ? 'sold' : 'taken'}`}>
+                      {publicStatusLabel(detailStand.status)}
+                    </span>
+                  </span>
+                </div>
+
+                <div className="stand-info-row">
+                  <span className="k">Superficie</span>
+                  <span className="v">{detailStand.size} m²</span>
+                </div>
+
+                <div className="stand-info-row">
+                  <span className="k">Tarifa oficial</span>
+                  <span className="v">{formatMoney(Number(detailStand.price) / detailStand.size, detailStand.currency)} / m²</span>
+                </div>
+
+                <div className="stand-price">
+                  <span className="lbl">Inversión estimada:</span>
+                  <span className="amt">{formatMoney(estimatedPrice, detailStand.currency)}</span>
+                  <span className="cur">Precio publicado por EMC</span>
+                </div>
+
+                <label className="stand-package-option">
+                  Opción por stand
+                  <select
+                    value={selectedPackageId ?? ''}
+                    disabled={detailStand.status !== 'disponible'}
+                    onChange={(event) => {
+                      const pack = currentPackages.find((item) => item.id === Number(event.target.value)) ?? null;
+                      setSelectedPackageId(pack?.id ?? null);
+                      if (getSelection().some((item) => item.stand.id === detailStand.id)) {
+                        setPurchaseOption(detailStand.id, pack);
+                      }
+                    }}
+                  >
+                    <option value="">Stand con paquete básico</option>
+                    {currentPackages.map((pack) => <option key={pack.id} value={pack.id}>{pack.name} · {formatMoney(pack.price, pack.currency)}</option>)}
+                  </select>
+                </label>
+
+                <div className="stand-includes">
+                  <h4>Incluye:</h4>
+                  <ul>
+                    {detailStand.benefits.map((benefit) => <li key={benefit}>{benefit}</li>)}
+                  </ul>
+                </div>
+
+                <button
+                  type="button"
+                  className="btn btn-primary stand-add-btn"
+                  disabled={detailStand.status !== 'disponible' || (selectionCount >= maxSelection && !getSelection().some((item) => item.stand.id === detailStand.id))}
+                  onClick={() => {
+                    if (getSelection().some((item) => item.stand.id === detailStand.id)) setPurchaseOption(detailStand.id, selectedPackage);
+                    else addStand(detailStand, selectedPackage);
+                  }}
+                >
+                  {detailStand.status !== 'disponible'
+                    ? 'Stand no disponible'
+                    : getSelection().some((item) => item.stand.id === detailStand.id)
+                      ? 'Actualizar selección'
+                      : 'Agregar a mi solicitud'}
+                </button>
+              </div>
             )}
-            <button type="button" className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }} disabled={selectionCount === 0} onClick={() => openRequestForm({ source: 'plano' })}>
-              Continuar solicitud ({selectionCount})
-            </button>
-          </div>
+
+            {!detailStand && (
+              <div className="stand-info stand-detail-inline">
+                <p className="tray-empty">Seleccione un stand en el plano para ver su información.</p>
+              </div>
+            )}
+
+            {/* Bandeja de selección (`docs/03` §1.1): stands elegidos, su opción y total referencial. */}
+            <div className="stand-tray" aria-live="polite">
+              <h3>Su selección ({selectionCount}/{maxSelection})</h3>
+              {selectionCount === 0 ? (
+                <p className="tray-empty">Aún no ha elegido stands. Puede elegir hasta {maxSelection}.</p>
+              ) : (
+                <>
+                  <ul>
+                    {getSelection().map((item) => (
+                      <li key={item.stand.id}>
+                        <span className="tray-stand">STAND {item.stand.code}</span>
+                        <span className="tray-option">{item.packageName}</span>
+                        <span className="tray-price">{formatMoney(item.price, item.currency)}</span>
+                        <button
+                          type="button"
+                          className="btn btn-link"
+                          onClick={() => removeStand(item.stand.id)}
+                          aria-label={`Quitar el stand ${item.stand.code} de la solicitud`}
+                        >
+                          Quitar
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {Object.entries(selectionTotalsByCurrency()).map(([currency, total]) => (
+                    <p className="tray-total" key={currency}>
+                      <span>Total referencial</span>
+                      <span>{formatMoney(total, currency)}</span>
+                    </p>
+                  ))}
+                  <p className="tray-note">El paquete incluye el stand y reemplaza su precio; nunca se suman.</p>
+                </>
+              )}
+              <button
+                type="button"
+                className="btn btn-primary"
+                style={{ width: '100%', justifyContent: 'center' }}
+                disabled={selectionCount === 0}
+                onClick={() => openRequestForm({ source: 'plano' })}
+              >
+                Continuar solicitud ({selectionCount})
+              </button>
+            </div>
           </div>
         </div>
       </div>
     </section>
-
-    {/* Ventana flotante del stand (`docs/03` §0.2 y §1.1): modal centrado en
-        escritorio y hoja a pantalla completa en móvil. */}
-    {detailOpen && detailStand && (
-      <div className="stand-detail-backdrop" role="presentation" onMouseDown={(event) => {
-        if (event.target === event.currentTarget) setDetailOpen(false);
-      }}>
-        <section className="stand-info stand-detail-modal" role="dialog" aria-modal="true" aria-labelledby="stand-detail-title">
-          <button className="public-request-close" type="button" onClick={() => setDetailOpen(false)} aria-label="Cerrar">×</button>
-          <span className="stand-id">STAND {detailStand.code}</span>
-          <h3 id="stand-detail-title">{detailStand.location_label ?? `Zona ${detailStand.zone}`} · {detailStand.type}</h3>
-
-          <div className="stand-info-row">
-            <span className="k">Estado</span>
-            <span className="v">
-              <span className={`status-pill ${detailStand.status === 'disponible' ? 'free' : detailStand.status === 'vendido' ? 'sold' : 'taken'}`}>
-                {publicStatusLabel(detailStand.status)}
-              </span>
-            </span>
-          </div>
-
-          <div className="stand-info-row">
-            <span className="k">Superficie</span>
-            <span className="v">{detailStand.size} m²</span>
-          </div>
-
-          <div className="stand-info-row">
-            <span className="k">Tarifa oficial</span>
-            <span className="v">{formatMoney(Number(detailStand.price) / detailStand.size, detailStand.currency)} / m²</span>
-          </div>
-
-          <div className="stand-price">
-            <span className="lbl">Inversión estimada:</span>
-            <span className="amt">{formatMoney(estimatedPrice, detailStand.currency)}</span>
-            <span className="cur">Precio publicado por EMC</span>
-          </div>
-
-          <label className="stand-package-option">
-            Opción por stand
-            <select value={selectedPackageId ?? ''} disabled={detailStand.status !== 'disponible'} onChange={(event) => {
-              const pack = currentPackages.find((item) => item.id === Number(event.target.value)) ?? null;
-              setSelectedPackageId(pack?.id ?? null);
-              if (getSelection().some((item) => item.stand.id === detailStand.id)) {
-                setPurchaseOption(detailStand.id, pack);
-              }
-            }}>
-              <option value="">Stand con paquete básico</option>
-              {currentPackages.map((pack) => <option key={pack.id} value={pack.id}>{pack.name} · {formatMoney(pack.price, pack.currency)}</option>)}
-            </select>
-          </label>
-
-          <div className="stand-includes">
-            <h4>Incluye:</h4>
-            <ul>
-              {detailStand.benefits.map((benefit) => <li key={benefit}>{benefit}</li>)}
-            </ul>
-          </div>
-
-          <button type="button" className="btn btn-primary" style={{ width: '100%', justifyContent: 'center' }} disabled={detailStand.status !== 'disponible' || (selectionCount >= maxSelection && !getSelection().some((item) => item.stand.id === detailStand.id))} onClick={() => {
-            if (getSelection().some((item) => item.stand.id === detailStand.id)) setPurchaseOption(detailStand.id, selectedPackage);
-            else addStand(detailStand, selectedPackage);
-          }}>
-            {detailStand.status !== 'disponible' ? 'Stand no disponible' : getSelection().some((item) => item.stand.id === detailStand.id) ? 'Actualizar selección' : 'Seleccionar'}
-          </button>
-        </section>
-      </div>
-    )}
-    </>
   );
 }
