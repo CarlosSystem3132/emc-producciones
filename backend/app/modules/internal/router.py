@@ -1,14 +1,15 @@
-"""API interna para n8n `/v1/internal/*` (`docs/04` §6.5).
+"""API interna para n8n y Northflank Cron `/v1/internal/*` (`docs/04` §6.5).
 
 Todas las rutas exigen `X-Internal-Key` (401 sin ella o con clave incorrecta).
 Son idempotentes y **registran una fila en `automation_runs`** en cada llamada:
-con ese latido la API detecta que n8n se detuvo (`docs/06` §3.1).
+con ese latido `/health/automation` detecta que Northflank Cron o n8n se detuvo
+(`docs/06` §3.1).
 
-Reglas (`AGENTS.md` regla 4): n8n solo envía el correo; la API decide. Estos
-routers son delgados: no hay reglas de negocio aquí, solo delegar y registrar.
-La orquestación de `tick` y `daily` vive en `internal.tasks`, que es lo que
-ejecuta el scheduler del backend (`docs/06` AF-02); estas rutas la exponen para
-pruebas y diagnóstico manual.
+Reglas (`AGENTS.md` regla 4): n8n solo transporta el correo y Northflank Cron solo
+dispara `tick`/`daily`; la API decide. Estos routers son delgados: no hay reglas de
+negocio aquí, solo delegar y registrar. Las rutinas viven en `internal.tasks` y se
+ejecutan **únicamente** cuando Northflank Cron llama a estas rutas (`docs/12`
+DEC-12): no hay scheduler dentro del proceso web de Render.
 """
 
 from __future__ import annotations
@@ -103,12 +104,12 @@ async def document_pdf(document_id: int, claim_token: str, db: DbSession) -> Res
     return Response(content=payload, media_type="application/pdf")
 
 
-@router.post("/tick")
+@router.post("/automation/tick")
 async def tick(db: DbSession) -> dict[str, Any]:
-    """Tareas programadas cada 5 minutos (`docs/06` AF-02).
+    """Tareas programadas cada minuto (`docs/06` AF-02, `docs/08` §11.1).
 
-    Ruta delgada sobre `internal.tasks`: es exactamente lo que ejecuta el
-    scheduler del backend cada 5 minutos en la ventana operativa.
+    Ruta delgada sobre `internal.tasks`: Northflank Cron la llama cada minuto y la
+    API ejecuta las transiciones pendientes de forma idempotente.
 
     **La corrección no depende de n8n:** los bloqueos vencidos se exponen como
     Disponibles en toda lectura (`docs/02` §3); estas tareas solo persisten el
@@ -117,9 +118,12 @@ async def tick(db: DbSession) -> dict[str, Any]:
     return await tasks.run_tick(db)
 
 
-@router.post("/daily")
+@router.post("/automation/daily")
 async def daily(db: DbSession) -> dict[str, Any]:
-    """Alertas de inactividad y limpieza diaria (`docs/06` AF-02)."""
+    """Alertas de inactividad y limpieza diaria (`docs/06` AF-02, `docs/08` §11.1).
+
+    Northflank Cron la llama a las 08:00, de lunes a sábado, en `America/La_Paz`.
+    """
     return await tasks.run_daily(db)
 
 

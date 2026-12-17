@@ -244,11 +244,19 @@ async def purge_expired_tokens(session: AsyncSession) -> int:
     no se tocan. Devuelve la cantidad de filas eliminadas.
     """
     now = utc_now()
-    refreshes = await session.execute(
-        delete(RefreshToken).where(RefreshToken.expires_at < now)
-    )
-    resets = await session.execute(
-        delete(PasswordResetToken).where(PasswordResetToken.expires_at < now)
-    )
+    refreshes = (
+        await session.execute(
+            delete(RefreshToken)
+            .where(RefreshToken.expires_at < now)
+            .returning(RefreshToken.id)
+        )
+    ).scalars().all()
+    resets = (
+        await session.execute(
+            delete(PasswordResetToken)
+            .where(PasswordResetToken.expires_at < now)
+            .returning(PasswordResetToken.id)
+        )
+    ).scalars().all()
     await session.commit()
-    return int(refreshes.rowcount or 0) + int(resets.rowcount or 0)
+    return len(refreshes) + len(resets)

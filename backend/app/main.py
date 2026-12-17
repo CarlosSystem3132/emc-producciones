@@ -11,8 +11,7 @@ prefijo de rol, de modo que la superficie de `docs/04` §6.3 (admin) y §6.4
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from collections.abc import Awaitable, Callable
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -21,7 +20,6 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core import health
 from app.core.config import get_settings
-from app.core.db import get_sessionmaker
 from app.core.errors import ProblemError, http_exception_handler
 from app.modules.assignment.router import admin_router as assignment_admin
 from app.modules.audit.router import admin_router as audit_admin
@@ -43,7 +41,6 @@ from app.modules.files.router import exec_router as files_exec
 from app.modules.imports.router import admin_router as imports_admin
 from app.modules.imports.router import exec_router as imports_exec
 from app.modules.internal.router import router as internal_routes
-from app.modules.internal.scheduler import Scheduler
 from app.modules.leads.router import admin_router as leads_admin
 from app.modules.leads.router import exec_router as leads_exec
 from app.modules.leads.router import public_router as leads_public
@@ -120,27 +117,15 @@ EXEC_ROUTERS = (
 def create_app() -> FastAPI:
     settings = get_settings()
 
-    @asynccontextmanager
-    async def lifespan(_application: FastAPI) -> AsyncIterator[None]:
-        """Scheduler interno del backend (`docs/06` AF-02, `docs/09`).
-
-        Dispara `tick` y `daily` dentro del contenedor de la API. Sin él, las
-        tareas programadas no se ejecutan: n8n solo envía el correo (`docs/06` §3).
-        """
-        scheduler = Scheduler(get_sessionmaker(), enabled=settings.scheduler_enabled)
-        scheduler.start()
-        try:
-            yield
-        finally:
-            await scheduler.stop()
-
     application = FastAPI(
         title="API Plataforma Comercial EMC — Expo El Alto 2027",
         version="0.2.0",
         docs_url="/docs",
         redoc_url=None,
-        lifespan=lifespan,
     )
+
+    # El proceso web no programa tareas: `tick` y `daily` los dispara Northflank
+    # Cron sobre `/v1/internal/automation/*` (`docs/12` DEC-12, `docs/08` §11.1).
     if settings.allowed_origins:
         application.add_middleware(
             CORSMiddleware,

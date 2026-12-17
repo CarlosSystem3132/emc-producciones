@@ -79,6 +79,7 @@ emc-producciones/
 │   ├── app/
 │   │   ├── main.py         monta los routers con el prefijo de rol
 │   │   ├── core/           config · db · errors · pagination · security · deps · scope · health
+│   │   │                   business_hours · clock · public_guard
 │   │   └── modules/        corte vertical por dominio
 │   │       └── <dominio>/  models.py · schemas.py · repository.py · service.py · router.py
 │   └── tests/
@@ -87,6 +88,9 @@ emc-producciones/
 ├── design/
 └── frontend/  (Astro: sitio y paneles)
 ```
+
+El inventario real de módulos, archivos y desviaciones frente a este documento está
+en `docs/14` §2 y §3.
 
 **`core/`** es infraestructura transversal, sin dominio. Incluye `scope.py`, que
 define el filtro de propietario de **una sola vez** (`docs/04` §5) y que todos los
@@ -113,9 +117,13 @@ que la superficie de `docs/04` §6.3 y §6.4 no depende de la distribución inte
 
 #### Módulos
 
-| Módulo | Contenido hoy | Fase |
+La tabla lista los archivos de cada módulo y la fase en la que nace (`docs/09`).
+El estado de implementación y las desviaciones se llevan en `docs/14` §3 y §5.
+
+| Módulo | Contenido | Fase |
 |---|---|---|
 | `auth` | models · schemas · service · router | 0 |
+| `internal` | models · router · service · tasks | 0 |
 | `users` | models · schemas · service · router | 1 |
 | `settings` | models · schemas · service · router | 1 |
 | `audit` | models · schemas · service · router | 1 |
@@ -130,19 +138,23 @@ que la superficie de `docs/04` §6.3 y §6.4 no depende de la distribución inte
 | `pricing` | service | 1 |
 | `notifications` | models · service · router | 2 |
 | `dashboard` | service · router | 2 |
-| `internal` | models · router | 0 |
-| `templates` | models | 3 |
-| `documents` | models | 3 |
-| `outbound` | models | 2–3 |
+| `outbound` | models · schemas · service · router · invitations · suppression | 2–3 |
+| `templates` | models · schemas · service · router | 3 |
+| `documents` | models · schemas · service · router · context · templating · pdf | 3 |
 | `chat` | models · schemas · service · router (solo FAQ) | 4 |
 | `faq` | models · schemas · service · router | 4 |
-| `reports` | — (aún no existe) | 5 |
+| `reports` | service · router | 5 |
+| `files` | service · router | — |
+| `backup` | service · router | — |
 
-Un módulo nace cuando su fase lo necesita: `reports` existe hoy sin código,
-porque el esquema de datos aún no lo define (`docs/04` §1.4 y §1.5).
+Un módulo nace cuando su fase lo necesita. `files` y `backup` responden a
+`docs/04` §8 (archivos y respaldos manuales) y no pertenecen a una fase propia.
 
-`internal/` solo tiene routers delgados que llaman a los servicios existentes;
-hoy responden `501 not_implemented` hasta que su fase los implemente.
+`internal/` conserva routers delgados: las rutas delegan en `tasks.py` (rutinas de
+`tick` y `daily`) y en `service.py` (`automation_runs` y salud de automatización).
+Las tareas programadas **no** se ejecutan dentro del proceso web: las dispara
+Northflank Cron sobre `/v1/internal/automation/tick` y `/daily` (`docs/12` DEC-12,
+`docs/08` §11.1).
 
 ---
 

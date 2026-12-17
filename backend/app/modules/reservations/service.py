@@ -24,7 +24,12 @@ from app.modules.leads.models import Lead
 from app.modules.leads.service import get_lead_or_404
 from app.modules.packages.models import Package
 from app.modules.pricing.service import exec_max_discount, resolve_prices
-from app.modules.reservations.models import Reservation
+from app.modules.reservations.models import (
+    RES_BLOQUEO_TEMPORAL,
+    RES_EN_NEGOCIACION,
+    RES_RESERVADO,
+    Reservation,
+)
 from app.modules.stands import service as stands_service
 from app.modules.stands.models import Stand
 from app.modules.stands.service import REASON_VENTA_DIRECTA, write_stand_event
@@ -172,9 +177,10 @@ async def get_reservation_or_404(db: AsyncSession, user: User, reservation_id: i
 async def sell_reservation(
     db: AsyncSession, user: User, reservation_id: int, payload: dict[str, Any]
 ) -> Reservation:
+    """Venta desde una reserva confirmada (`docs/06` AF-07)."""
     reservation = await get_reservation_or_404(db, user, reservation_id)
-    if reservation.status != "reservado":
-        raise ProblemError(409, "conflict", reason="not_reservado")
+    if reservation.status != RES_RESERVADO:
+        raise ProblemError(409, "conflict", reason="not_confirmed")
     stand = await db.get(Stand, reservation.stand_id, with_for_update=True)
     if stand is None:
         raise ProblemError(404, "not_found", entity="stand")
@@ -193,9 +199,14 @@ async def sell_reservation(
 async def release_reservation(
     db: AsyncSession, user: User, reservation_id: int, payload: dict[str, Any]
 ) -> None:
+    """Liberación manual de una reserva activa (`docs/05` §2.5).
+
+    El lead permanece en su etapa salvo que el usuario registre explícitamente un
+    descarte con motivo (`docs/06` AF-07).
+    """
     reservation = await get_reservation_or_404(db, user, reservation_id)
-    if reservation.status != "reservado":
-        raise ProblemError(409, "conflict", reason="not_reservado")
+    if reservation.status not in (RES_BLOQUEO_TEMPORAL, RES_EN_NEGOCIACION, RES_RESERVADO):
+        raise ProblemError(409, "conflict", reason="reservation_not_active")
     stand = await db.get(Stand, reservation.stand_id, with_for_update=True)
     if stand is None:
         raise ProblemError(404, "not_found", entity="stand")
@@ -203,7 +214,53 @@ async def release_reservation(
     await stands_service.release_reservation(
         db, reservation, stand, lead,
         actor_id=user.id, is_admin=user.role == "admin",
-        reason=payload["reason"], to_stage=payload.get("stage", "descartado"),
+        reason=payload["reason"], to_stage=payload.get("stage"),
+    )
+
+async def start_negotiation(db: AsyncSession, user: User, reservation_id: int) -> Reservation:
+    """«Iniciar negociación» (`docs/06` AF-07, `docs/05` §1.1).
+
+    El filtro de propietario se aplica al cargar la reserva (`docs/04` §5): el
+    ejecutivo solo negocia las de su cartera.
+    """
+    reservation = await get_reservation_or_404(db, user, reservation_id)
+    stand = await db.get(Stand, reservation.stand_id, with_for_update=True)
+    if stand is None:
+        raise ProblemError(404, "not_found", entity="stand")
+    lead = await get_lead_or_404(db, user, reservation.lead_id)
+    return await stands_service.start_negotiation(
+        db, reservation, stand, lead,
+        actor_id=user.id, is_admin=user.role == "admin",
+    )
+
+async def confirm_reservation(db: AsyncSession, user: User, reservation_id: int) -> Reservation:
+    """«Confirmar reserva»: el cliente confirmó formalmente (`docs/06` AF-07)."""
+    reservation = await get_reservation_or_404(db, user, reservation_id)
+    stand = await db.get(Stand, reservation.stand_id, with_for_update=True)
+    if stand is None:
+        raise ProblemError(404, "not_found", entity="stand")
+    lead = await get_lead_or_404(db, user, reservation.lead_id)
+    return await stands_service.confirm_reservation(
+        db, reservation, stand, lead,
+        actor_id=user.id, is_admin=user.role == "admin",
+    )
+
+async def extend_negotiation(
+    db: AsyncSession, user: User, reservation_id: int, payload: dict[str, Any]
+) -> Reservation:
+    """Extensión del plazo, solo administrador (`docs/12` DEC-08, EMC-017/EMC-018)."""
+    if user.role != "admin":
+        raise ProblemError(403, "forbidden_role")
+    reservation = await get_reservation_or_404(db, user, reservation_id)
+    stand = await db.get(Stand, reservation.stand_id, with_for_update=True)
+    if stand is None:
+        raise ProblemError(404, "not_found", entity="stand")
+    lead = await get_lead_or_404(db, user, reservation.lead_id)
+    return await stands_service.extend_negotiation(
+        db, reservation, stand, lead,
+        actor_id=user.id,
+        reason=payload["reason"],
+        new_expires_at=payload["new_expires_at"],
     )
 
 async def reserve_stand(

@@ -22,11 +22,12 @@ from app.core.config import get_settings
 from app.core.errors import ProblemError
 from app.modules.audit import service as audit_service
 from app.modules.companies.models import Company, Contact
-from app.modules.leads.models import Activity, Lead
+from app.modules.leads.models import Activity, Lead, LeadItem
 from app.modules.packages.models import Package
+from app.modules.pricing.service import exec_max_discount
 from app.modules.reservations.models import Reservation
 from app.modules.stands.models import Stand
-from app.modules.stands.service import ensure_lead_item, hold_stand
+from app.modules.stands.service import add_lead_stand, change_lead_stand, ensure_lead_item, hold_stand
 from app.modules.users.models import User
 
 # Orden de las etapas (`docs/05` §4). `descartado` se alcanza desde cualquier etapa.
@@ -42,18 +43,21 @@ STAGE_ORDER = (
 OPEN_STAGES = STAGE_ORDER[:-1]
 
 
-def set_stage(lead: Lead, stage: str, *, reason: str | None = None) -> None:
+def set_stage(lead: Lead, stage: str, *, reason: str | None = None, force: bool = False) -> None:
     """Cambia la etapa con las reglas de `docs/05` §4.
 
     Desde cualquier etapa se puede ir a `descartado` (con motivo). El resto solo
-    avanza o vuelve a una etapa anterior (liberación de reserva).
+    avanza o vuelve a una etapa anterior (liberación de reserva). `force=True` es
+    para las transiciones que impone un flujo documentado —«Iniciar negociación»,
+    «Confirmar reserva» y sus vencimientos— que fijan la etapa sin recorrer las
+    intermedias (`docs/05` §1.1 y §2.3).
     """
     valid = (*STAGE_ORDER, "descartado")
     if stage not in valid:
         raise ProblemError(422, "invalid_stage", stage=stage)
     if stage == "descartado" and not reason:
         raise ProblemError(422, "validation_error", reason="discard_reason_required")
-    if stage != "descartado" and lead.stage != "descartado":
+    if stage != "descartado" and lead.stage != "descartado" and not force:
         current = STAGE_ORDER.index(lead.stage) if lead.stage in STAGE_ORDER else 0
         target = STAGE_ORDER.index(stage)
         if target > current + 1:
@@ -425,7 +429,7 @@ async def create_web_request(
         )
         # Si es dudosa, quedan los candidatos de duplicado sin fusionar (§4).
         if matches:
-            await register_company_candidates(db, company_a=company.id, matches=matches)
+            await register_company_candidates(db, company)
 
     # 2) Contacto (sin nombre; el ejecutivo completa los datos) y lead.
     contact = (
@@ -570,17 +574,12 @@ async def create_web_request(
         )
 
     code = lead.code
+    holds = [stand.hold_expires_at for stand, _ in stands if stand.hold_expires_at is not None]
+    latest_hold = max(holds, default=None)
     response = {
         "code": code,
         "lead_id": lead.id,
-        "expires_at": (
-            max(
-                (stand.hold_expires_at for stand, _ in stands if stand.hold_expires_at),
-                default=None,
-            ).isoformat()
-            if stands
-            else None
-        ),
+        "expires_at": latest_hold.isoformat() if latest_hold is not None else None,
         "executive": {
             "full_name": getattr(executive_user, "full_name", None),
             "job_title": getattr(executive_profile, "job_title", None),
@@ -688,3 +687,137 @@ async def signed_constancia_for_contact(
     if (contact.email or "").strip().lower() != (email or "").strip().lower():
         return None
     return signed_constancia_url(code)
+
+
+async def items_for_leads(
+    db: AsyncSession, lead_ids: list[int]
+) -> dict[int, list[dict[str, Any]]]:
+    """`items` de varias oportunidades en una sola consulta (`docs/04` §6.4).
+
+    Cada línea informa `stand_id`, `stand_code`, `stand_status`,
+    `stand_hold_expires_at`, `package_id`, `package_name` y los precios con su
+    instantáneo (`docs/04` §1.8).
+    """
+    if not lead_ids:
+        return {}
+    rows = (
+        await db.execute(
+            select(LeadItem, Stand, Package)
+            .join(Stand, Stand.id == LeadItem.stand_id)
+            .outerjoin(Package, Package.id == LeadItem.package_id)
+            .where(LeadItem.lead_id.in_(lead_ids))
+            .order_by(LeadItem.id.asc())
+        )
+    ).all()
+    grouped: dict[int, list[dict[str, Any]]] = {}
+    for item, stand, package in rows:
+        grouped.setdefault(item.lead_id, []).append(
+            {
+                "stand_id": stand.id,
+                "stand_code": stand.code,
+                "stand_status": stand.status,
+                "stand_hold_expires_at": stand.hold_expires_at,
+                "package_id": package.id if package is not None else None,
+                "package_name": package.name if package is not None else None,
+                "list_price": item.list_price,
+                "final_price": item.final_price,
+                "discount_pct": item.discount_pct,
+                "price_snapshot": item.price_snapshot,
+            }
+        )
+    return grouped
+
+
+async def items_for_lead(db: AsyncSession, lead_id: int) -> list[dict[str, Any]]:
+    """`items` de una oportunidad (`docs/04` §6.4)."""
+    return (await items_for_leads(db, [lead_id])).get(lead_id, [])
+
+
+async def _lead_item_or_404(db: AsyncSession, lead: Lead, stand_id: int) -> LeadItem:
+    item = (
+        await db.execute(
+            select(LeadItem).where(LeadItem.lead_id == lead.id, LeadItem.stand_id == stand_id)
+        )
+    ).scalar_one_or_none()
+    if item is None:
+        raise ProblemError(404, "not_found", entity="lead_item")
+    return item
+
+
+async def _package_for_line(
+    db: AsyncSession, current_package_id: int | None, data: dict[str, Any]
+) -> Package | None:
+    """Paquete de la línea: se mantiene, se cambia o se retira (`docs/04` §6.4).
+
+    Si el ejecutivo no informa `package_id`, se conserva el actual; si lo informa
+    como nulo, la línea queda con los beneficios básicos del stand (`docs/04` §1.8).
+    """
+    if "package_id" not in data:
+        return await db.get(Package, current_package_id) if current_package_id else None
+    package_id = data["package_id"]
+    if package_id is None:
+        return None
+    package = await db.get(Package, package_id)
+    if package is None or not package.active:
+        raise ProblemError(422, "validation_error", reason="package_not_available")
+    return package
+
+
+async def change_stand(
+    db: AsyncSession, user: User, lead_id: int, data: dict[str, Any]
+) -> dict[str, Any]:
+    """«Cambiar stand» (`docs/04` §6.4): el nuevo queda Reservado y el anterior
+    Disponible; el paquete se mantiene o se cambia. El plazo de la negociación en
+    curso no se reinicia (`docs/04` §4.2).
+    """
+    lead = await get_lead_or_404(db, user, lead_id)
+    item = await _lead_item_or_404(db, lead, int(data["stand_id"]))
+    new_stand = await db.get(Stand, int(data["new_stand_id"]), with_for_update=True)
+    if new_stand is None:
+        raise ProblemError(404, "not_found", entity="stand")
+    package = await _package_for_line(db, item.package_id, data)
+    updated, reservation = await change_lead_stand(
+        db, lead, item, new_stand,
+        package=package, actor_id=user.id, is_admin=user.role == "admin",
+        exec_max_pct=await exec_max_discount(db),
+        discount_pct=data.get("discount_pct"), final_price=data.get("final_price"),
+    )
+    return {
+        "lead_id": lead.id,
+        "item_id": updated.id,
+        "stand_id": updated.stand_id,
+        "package_id": updated.package_id,
+        "list_price": updated.list_price,
+        "final_price": updated.final_price,
+        "discount_pct": updated.discount_pct,
+        "reservation_status": reservation.status,
+    }
+
+
+async def add_stand(
+    db: AsyncSession, user: User, lead_id: int, data: dict[str, Any]
+) -> dict[str, Any]:
+    """«Agregar stand» (`docs/04` §6.4): el stand disponible queda Reservado y entra
+    en la negociación en curso con el mismo vencimiento (`docs/04` §4.2).
+    """
+    lead = await get_lead_or_404(db, user, lead_id)
+    stand = await db.get(Stand, int(data["stand_id"]), with_for_update=True)
+    if stand is None:
+        raise ProblemError(404, "not_found", entity="stand")
+    package = await _package_for_line(db, None, data)
+    item, reservation = await add_lead_stand(
+        db, lead, stand,
+        package=package, actor_id=user.id, is_admin=user.role == "admin",
+        exec_max_pct=await exec_max_discount(db),
+        discount_pct=data.get("discount_pct"), final_price=data.get("final_price"),
+    )
+    return {
+        "lead_id": lead.id,
+        "item_id": item.id,
+        "stand_id": item.stand_id,
+        "package_id": item.package_id,
+        "list_price": item.list_price,
+        "final_price": item.final_price,
+        "discount_pct": item.discount_pct,
+        "reservation_status": reservation.status,
+    }

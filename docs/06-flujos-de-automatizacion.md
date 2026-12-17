@@ -216,7 +216,7 @@ n8n transporta correo saliente y entrante; no ejecuta reglas comerciales. Cada w
 | Lead | `nuevo`, `contactado`, `interesado`, `propuesta_enviada`, `negociacion`, `reservado`, `vendido`, `descartado` | Sistema, ejecutivo, administrador |
 | Empresa | `prospecto`, `en_gestion`, `cliente`, `descartada` | Administrador y sistema |
 | Documento | `generado`, `enviado`, `anulado` | Usuario (anular), sistema (enviado) |
-| Reserva | `bloqueo_temporal`, `en_negociacion`, `vendido`, `expirada`, `cancelada` | API y sistema de expiración |
+| Reserva | `bloqueo_temporal`, `en_negociacion`, `reservado`, `vendido`, `expirada`, `cancelada` | API y sistema de expiración |
 | Mensaje | `en_cola`, `enviando`, `enviado`, `fallido`, `cancelado`, `omitido` | API, según el resultado que informa n8n |
 | Plantilla | `borrador`, `activa` (publicada), `archivada` | Administrador |
 

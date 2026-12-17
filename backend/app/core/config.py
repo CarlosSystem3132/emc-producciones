@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from functools import lru_cache
+from typing import Literal, cast
 
 _REQUIRED = ("DATABASE_URL", "JWT_SECRET", "INTERNAL_API_KEY")
 
@@ -59,7 +60,7 @@ class Settings:
     refresh_cookie_name: str
     refresh_cookie_domain: str
     refresh_cookie_secure: bool
-    refresh_cookie_samesite: str
+    refresh_cookie_samesite: Literal["lax", "strict", "none"]
 
     timezone: str
 
@@ -68,9 +69,6 @@ class Settings:
     turnstile_secret: str
     signing_secret: str
     templates_dir: str
-
-    # Scheduler interno del backend (`docs/06` AF-02). `false` lo desactiva.
-    scheduler_enabled: bool
 
     # Almacenamiento de archivos (R2/S3, `docs/08` §5). Vacío = sin configurar.
     s3_endpoint: str
@@ -93,6 +91,7 @@ class Settings:
         cookie_samesite = os.environ.get("REFRESH_COOKIE_SAMESITE", "lax").strip().lower()
         if cookie_samesite not in {"lax", "strict", "none"}:
             raise RuntimeError("REFRESH_COOKIE_SAMESITE debe ser lax, strict o none")
+        samesite = cast(Literal["lax", "strict", "none"], cookie_samesite)
         return cls(
             database_url=os.environ["DATABASE_URL"],
             jwt_secret=os.environ["JWT_SECRET"],
@@ -106,14 +105,13 @@ class Settings:
             refresh_cookie_name=os.environ.get("REFRESH_COOKIE_NAME", "emc_refresh"),
             refresh_cookie_domain=os.environ.get("REFRESH_COOKIE_DOMAIN", ""),
             refresh_cookie_secure=_env_bool("REFRESH_COOKIE_SECURE", True),
-            refresh_cookie_samesite=cookie_samesite,
+            refresh_cookie_samesite=samesite,
             timezone=os.environ.get("TZ", "America/La_Paz"),
             n8n_webhook_base_url=os.environ.get("N8N_WEBHOOK_BASE_URL", "").rstrip("/"),
             n8n_webhook_secret=os.environ.get("N8N_WEBHOOK_SECRET", ""),
             turnstile_secret=os.environ.get("TURNSTILE_SECRET", ""),
             signing_secret=os.environ.get("SIGNING_SECRET", ""),
             templates_dir=os.environ.get("TEMPLATES_DIR", _default_templates_dir()),
-            scheduler_enabled=_env_bool("SCHEDULER_ENABLED", True),
             s3_endpoint=os.environ.get("S3_ENDPOINT", "").rstrip("/"),
             s3_bucket=os.environ.get("S3_BUCKET", ""),
             s3_key=os.environ.get("S3_KEY", ""),

@@ -1,7 +1,8 @@
 """Rutas de salud y disponibilidad (`docs/02` §1.3).
 
 `/health` no toca la base; `/ready` sí; `/health/automation` resume el estado de
-la automatización (latido de n8n) para la vigilancia externa de `docs/06` AF-11.
+la automatización (latido de Northflank Cron y de n8n en `automation_runs`) para
+la vigilancia externa de `docs/06` AF-11.
 """
 
 from __future__ import annotations
@@ -35,7 +36,8 @@ async def health_automation(db: DbSession, response: Response) -> dict[str, str]
     """Estado de la automatización (`docs/02` §1.3, `docs/06` AF-11).
 
     Devuelve solo `ok` o `error`; `error` responde 503 para que cron-job.org avise
-    al administrador. La comprobación es la del latido de n8n (`automation_runs`).
+    al administrador. La comprobación es la del último latido registrado en
+    `automation_runs` (`docs/04` §6.5).
     """
     from app.modules.internal import service as internal_service
 

@@ -173,7 +173,7 @@ async def enqueue_invitation(
     executive: User | None,
     profile: Any,
     index: int,
-) -> outbound_service.OutboundMessage | None:
+) -> OutboundMessage | None:
     """Encola la invitación de una empresa elegible (clave `invitacion:{empresa}`)."""
     subject, body = await _render_invitation(
         db, company=company, contact=contact, executive=executive, profile=profile

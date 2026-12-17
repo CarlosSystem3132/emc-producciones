@@ -96,7 +96,7 @@ async def refresh(request: Request, response: Response, db: DbSession) -> TokenR
     except AuthError as exc:
         # No se borra la cookie aquí: si hubo una rotación concurrente (otra
         # pestaña o un reintento), la cookie del navegador ya puede ser la nueva
-        # y válida; borrarla destruiría la sesión (`docs/09` §18).
+        # y válida; borrarla destruiría la sesión (`docs/04` §6.2, refresco rotativo).
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=exc.code) from exc
 
     _set_refresh_cookie(response, new_raw)

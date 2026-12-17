@@ -41,6 +41,7 @@ _TITLES: dict[str, str] = {
     "stand_not_available": "Stand no disponible",
     "company_has_sales": "Paquete con ventas",
     "unknown_key": "Clave desconocida",
+    "configuration_missing": "Configuración requerida",
     "suppressed": "Destino en lista de exclusión",
 }
 

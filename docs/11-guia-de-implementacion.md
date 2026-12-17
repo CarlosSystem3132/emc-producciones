@@ -300,11 +300,11 @@ prompts (`AGENTS.md` regla 10).
 | `TURNSTILE_SECRET` | (vacío) | Cloudflare Turnstile; vacío = local sin Turnstile |
 | `SIGNING_SECRET` | (vacío) | Firma de enlaces (constancias) |
 | `TEMPLATES_DIR` | `templates/layouts/expoinco` | Layouts PDF (en el contenedor: `/srv/templates/layouts/expoinco`) |
-| `AUTOMATION_INTERNAL_ENABLED` | `true` | Habilita endpoints internos de automatización; las ejecuciones productivas las dispara Northflank Cron. En pruebas se invocan explícitamente. |
 | `N8N_WEBHOOK_BASE_URL` | (vacía) | Base de los webhooks a n8n (sin barra final) |
 | `N8N_WEBHOOK_SECRET` | (vacía) | Cabecera `X-Webhook-Secret` hacia n8n |
-| `S3_ENDPOINT`, `S3_BUCKET`, `S3_KEY`, `S3_SECRET`, `SENTRY_DSN` | — | Reservadas para R2/Sentry; no están conectadas en el código local actual |
-| `LOCAL_SEED_PASSWORD`, `LOCAL_ADMIN_PASSWORD` | (vacías) | Solo semilla local (§3.2) |
+| `S3_ENDPOINT`, `S3_BUCKET`, `S3_KEY`, `S3_SECRET` | (vacías) | Cloudflare R2; las usa el módulo `files`. Sin las cuatro, los archivos no se guardan |
+| `SENTRY_DSN` | (vacía) | Declarada para Sentry; la integración aún no está conectada al código (Fase 5) |
+| `LOCAL_SEED_PASSWORD`, `LOCAL_ADMIN_PASSWORD`, `LOCAL_EXECUTIVE_1_PASSWORD`, `LOCAL_EXECUTIVE_2_PASSWORD` | (vacías) | Solo semilla local (§3.2) |
 
 ### 7.3 n8n
 

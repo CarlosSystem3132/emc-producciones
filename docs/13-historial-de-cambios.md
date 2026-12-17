@@ -31,3 +31,92 @@ El ZIP recibido no contenía el directorio `design/` aunque algunos documentos a
 ## 4. Alcance de esta entrega
 
 Esta entrega modifica únicamente documentación. No genera migraciones Alembic, endpoints, workflows JSON, credenciales, cron jobs desplegados ni cambios en el repositorio de código. Esos artefactos deberán implementarse siguiendo esta línea base y validarse con los escenarios `EMC-001` a `EMC-019` de `docs/12`.
+
+## 5. Validación del código — Fase 0 (16 de diciembre de 2026)
+
+Primera entrega de alineación del código con la línea base documental. El estado
+real verificado y las desviaciones se registran en `docs/14`.
+
+- **Eliminado el scheduler residente** del proceso web (`internal/scheduler.py` y
+  su arranque en `main.py`), conforme a `AGENTS.md` regla 4, `docs/12` DEC-12 y
+  `docs/10` §9. `tick` y `daily` solo se ejecutan cuando Northflank Cron llama a
+  los endpoints internos. Eliminada la variable `SCHEDULER_ENABLED`, que no
+  figuraba en `docs/08` §5, de `config.py`, `render.yaml`, `docker-compose.yml` y
+  `.env.example`.
+- **Alineadas las rutas internas** con `docs/04` §6.5 y `docs/08` §11.1:
+  `/v1/internal/automation/tick` y `/v1/internal/automation/daily`.
+- **Corregidos comentarios y docstrings** que describían el comportamiento
+  prohibido, la referencia inexistente `docs/09 §18` y la atribución del latido de
+  `automation_runs` a n8n en vez de a los disparadores de la automatización.
+- **Actualizada la documentación al estado real:** `docs/02` §1.4 (árbol y tabla de
+  módulos), `docs/11` §7.2 (variables de entorno) y nuevo `docs/14`.
+- **Unificada la versión** de la aplicación (`0.2.0`) en `main.py` y
+  `pyproject.toml`.
+- **Corregidos dos defectos de ejecución** detectados en la revisión:
+  `register_company_candidates` se llamaba con argumentos ajenos a su firma
+  (provocaba `TypeError` en la solicitud pública con coincidencias de duplicado) y
+  `outbound/invitations.py` anotaba un tipo inexistente (`docs/14` §5.1).
+
+Quedan pendientes, por fase, las desviaciones abiertas de `docs/14` §5: contrato y
+vencimiento de negociación (Fase 1), aviso de bloqueo configurable (Fase 2),
+correo entrante `/v1/internal/inbound/ingest` (Fase 3) y observabilidad (Fase 5).
+
+## 6. Validación del código — Fase 1, núcleo comercial (16 de diciembre de 2026)
+
+Alineación de la máquina de estados de la reserva con `docs/04` §1.3, §2 y §4.2 y
+con `docs/06` AF-07. Detalle completo en `docs/14` §5.
+
+- **Estados de reserva documentados:** `bloqueo_temporal`, `en_negociacion`,
+  `reservado`, `vendido`, `expirada`, `cancelada` (migración `0012`). El valor
+  legado `cancelado` se corrige a `cancelada`. El índice único parcial de reservas
+  activas cubre los cuatro estados activos; `expirada` y `cancelada` no lo ocupan.
+- **Plazos excluyentes:** `initial_hold_expires_at` (bloqueo web) y
+  `negotiation_expires_at` (negociación), con `negotiation_started_at`, `expired_at`
+  y `cancelled_at`, más la tabla `reservation_extensions` (`docs/12` DEC-08).
+- **Flujo completo:** el formulario público crea la reserva `bloqueo_temporal`;
+  «Iniciar negociación» la pasa a `en_negociacion` con el plazo configurado;
+  «Confirmar reserva» la deja `reservado` y detiene el temporizador; la venta se
+  registra desde una reserva confirmada; el vencimiento libera el stand, marca la
+  reserva `expirada` y conserva lead y empresa en CRM (EMC-007 a EMC-009, EMC-020).
+- **Extensión del plazo:** solo administrador, con motivo, vencimiento anterior y
+  nuevo, fila en `reservation_extensions` y auditoría (EMC-017, EMC-018).
+- **`negotiation.minutes` obligatorio:** sin la configuración del administrador la
+  API rechaza iniciar negociación y reservar (`docs/12` DEC-01, `docs/08` §11.3).
+- **`tick` cumple el contrato** de `docs/04` §6.5:
+  `{initial_holds_released, negotiations_expired, warnings_created, requeued, health}`,
+  y procesa el vencimiento de negociación cada minuto. Los avisos usan
+  `hold.warning_minutes` y `negotiation.warning_minutes` (10 por defecto) en vez de
+  un minuto absoluto fijo.
+- **Liberación sin descarte automático:** el lead permanece en su etapa salvo que el
+  usuario registre explícitamente un descarte con motivo (`docs/06` AF-07).
+- **Corregida la documentación** de `docs/04` §7.5 y `docs/06` §4, que listaban los
+  estados de reserva sin `reservado` (`docs/14` §7.1).
+
+Pendiente en Fase 1: `change-stand` y `add-stand` (`docs/04` §6.3/§6.4) y la
+aprobación de importaciones de ejecutivos (`docs/12` DEC-05).
+
+## 7. Validación del código — Fase 1, gestión de stands de la oportunidad (17 de diciembre de 2026)
+
+«Cambiar stand» y «Agregar stand» con las decisiones del propietario, y `items` en
+las respuestas de oportunidades (`docs/04` §6.4).
+
+- **`POST /leads/{id}/change-stand`** (admin y ejecutivo): el nuevo stand queda
+  **Reservado** y el anterior **Disponible**; el paquete se mantiene o se cambia
+  según indique el ejecutivo (omitir `package_id` lo conserva, `null` deja los
+  beneficios básicos). No se cambia un stand vendido y las acciones solo aplican a
+  oportunidades abiertas. El precio se recalcula con el nuevo stand y el paquete
+  elegido (`docs/04` §1.8) y, si el ejecutivo no informa descuento, se conserva el
+  ya aprobado para la línea.
+- **`POST /leads/{id}/add-stand`**: un stand **disponible** queda **Reservado** y
+  entra en la negociación en curso **con el mismo vencimiento**, sin reiniciar el
+  plazo (`docs/04` §4.2). Sin negociación vigente se abre una con
+  `negotiation.minutes` (`docs/04` §2).
+- **`items`** en `GET /leads` y `GET /leads/{id}`: `stand_id`, `stand_code`,
+  `stand_status`, `stand_hold_expires_at`, `package_id`, `package_name` y precios
+  con su instantáneo, consultados en una sola sentencia por página.
+- **Pruebas:** `tests/test_fase1_stands_oportunidad.py` (6 casos): conservación del
+  plazo al cambiar y al agregar, cambio/mantenimiento de paquete, exigencia de
+  stand disponible, rechazo tras la venta y en oportunidades cerradas.
+
+Pendiente en Fase 1: aprobación de importaciones de ejecutivos (`docs/12` DEC-05,
+`docs/14` DEV-19 y DEV-21).

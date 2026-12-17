@@ -31,18 +31,27 @@ class SellReservation(BaseModel):
 
 class ReleaseReservation(BaseModel):
     reason: str = Field(min_length=1, max_length=200)
-    stage: str = Field(
-        default="descartado",
+    #: Descarte explícito del lead; sin este valor el lead permanece en su etapa
+    #: (`docs/06` AF-07).
+    stage: str | None = Field(
+        default=None,
         pattern="^(nuevo|contactado|interesado|propuesta_enviada|negociacion|descartado)$",
     )
 
 
 class CancelReservation(BaseModel):
     reason: str = Field(min_length=1, max_length=200)
-    stage: str = Field(
-        default="descartado",
+    stage: str | None = Field(
+        default=None,
         pattern="^(nuevo|contactado|interesado|propuesta_enviada|negociacion|descartado)$",
     )
+
+
+class ExtendNegotiation(BaseModel):
+    """Extensión excepcional del plazo (`docs/12` DEC-08): motivo y vencimiento nuevo."""
+
+    reason: str = Field(min_length=1, max_length=500)
+    new_expires_at: datetime
 
 
 class DirectSaleItem(BaseModel):
@@ -84,7 +93,12 @@ def reservation_out(reservation: Reservation) -> dict[str, Any]:
         "executive_id": reservation.executive_id,
         "status": reservation.status,
         "reserved_at": reservation.reserved_at,
+        "initial_hold_expires_at": reservation.initial_hold_expires_at,
+        "negotiation_started_at": reservation.negotiation_started_at,
+        "negotiation_expires_at": reservation.negotiation_expires_at,
         "sold_at": reservation.sold_at,
+        "expired_at": reservation.expired_at,
+        "cancelled_at": reservation.cancelled_at,
         "total_amount": reservation.total_amount,
         "advance_amount": reservation.advance_amount,
         "currency": reservation.currency,

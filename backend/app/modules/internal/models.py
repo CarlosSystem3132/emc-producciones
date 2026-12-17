@@ -1,4 +1,4 @@
-"""Modelo ORM para registrar ejecuciones del scheduler y de n8n (`docs/06`)."""
+"""Modelo ORM para registrar ejecuciones de las tareas programadas y de n8n (`docs/06`)."""
 
 from __future__ import annotations
 

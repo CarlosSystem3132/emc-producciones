@@ -1,8 +1,9 @@
 """Salud de la automatización (`docs/06` AF-02 «Salud», AF-11).
 
 Reúne las comprobaciones que `tick` debe hacer y que `GET /health/automation`
-expone fuera de la ventana operativa: latido de n8n (`automation_runs`), atraso
-de la cola de envío y estado de las cuentas de envío.
+expone fuera de la ventana operativa: latido de la automatización
+(`automation_runs`, registrado por Northflank Cron y por los workflows de n8n),
+atraso de la cola de envío y estado de las cuentas de envío.
 
 No hay reglas de negocio aquí: solo lectura y diagnóstico.
 """
@@ -22,7 +23,7 @@ from app.modules.outbound.models import OutboundMessage
 from app.modules.settings.models import SenderAccount
 from app.modules.settings.service import get_setting
 
-# Sin latido durante este tiempo, con la ventana abierta, n8n se considera detenido.
+# Sin latido durante este tiempo, con la ventana abierta, la automatización se considera detenida.
 HEARTBEAT_TOLERANCE_MINUTES = 30
 # Sin latido en absoluto durante este tiempo, a cualquier hora.
 HEARTBEAT_MAX_AGE_HOURS = 26
@@ -39,8 +40,8 @@ async def last_heartbeat(db: AsyncSession) -> datetime | None:
 async def last_run_at(db: AsyncSession, workflow: str) -> datetime | None:
     """Última ejecución registrada de un workflow (`docs/06` §3.1).
 
-    El scheduler lo usa para deduplicar `daily` después de un reinicio del
-    proceso: una tarea programada no debe repetirse el mismo día.
+    La rutina `daily` lo usa para deduplicar su ejecución después de un reinicio:
+    una tarea programada no debe repetirse el mismo día.
     """
     return (
         await db.execute(
@@ -86,7 +87,7 @@ async def automation_health(db: AsyncSession) -> dict[str, Any]:
     problems: list[dict[str, Any]] = []
     now = utc_now()
 
-    # 1) Latido de n8n.
+    # 1) Latido de la automatización (Northflank Cron y workflows de n8n).
     heartbeat = await last_heartbeat(db)
     age_minutes = (now - heartbeat).total_seconds() / 60 if heartbeat else None
     stale_inside_window = await inside_operational_window(db) and (
@@ -96,7 +97,7 @@ async def automation_health(db: AsyncSession) -> dict[str, Any]:
     if stale_inside_window or too_old or heartbeat is None:
         problems.append(
             {
-                "check": "n8n_heartbeat",
+                "check": "automation_heartbeat",
                 "detail": None if heartbeat else "sin_ejecuciones",
             }
         )

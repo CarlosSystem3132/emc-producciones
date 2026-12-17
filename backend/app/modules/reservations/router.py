@@ -27,6 +27,7 @@ from app.modules.reservations.models import Reservation
 from app.modules.reservations.schemas import (
     CancelReservation,
     DirectSale,
+    ExtendNegotiation,
     ReleaseReservation,
     ReserveStand,
     SellReservation,
@@ -78,6 +79,58 @@ async def release_reservation(
 ) -> dict[str, Any]:
     await reservations_service.release_reservation(db, user, reservation_id, payload.model_dump())
     return {"status": "liberado"}
+
+
+@exec_router.post(
+    "/reservations/{reservation_id}/start-negotiation",
+    dependencies=[Depends(require_roles("ejecutivo", "admin"))],
+)
+@admin_router.post(
+    "/reservations/{reservation_id}/start-negotiation",
+    dependencies=[Depends(require_roles("admin"))],
+)
+async def start_negotiation(
+    reservation_id: int,
+    db: DbSession,
+    user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """«Iniciar negociación»: detiene el bloqueo inicial y abre el plazo configurado."""
+    reservation = await reservations_service.start_negotiation(db, user, reservation_id)
+    return reservation_out(reservation)
+
+
+@exec_router.post(
+    "/reservations/{reservation_id}/confirm",
+    dependencies=[Depends(require_roles("ejecutivo", "admin"))],
+)
+@admin_router.post(
+    "/reservations/{reservation_id}/confirm", dependencies=[Depends(require_roles("admin"))]
+)
+async def confirm_reservation(
+    reservation_id: int,
+    db: DbSession,
+    user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """«Confirmar reserva»: el cliente confirmó; se detiene el vencimiento."""
+    reservation = await reservations_service.confirm_reservation(db, user, reservation_id)
+    return reservation_out(reservation)
+
+
+@admin_router.post(
+    "/reservations/{reservation_id}/extend-negotiation",
+    dependencies=[Depends(require_roles("admin"))],
+)
+async def extend_negotiation(
+    reservation_id: int,
+    payload: ExtendNegotiation,
+    db: DbSession,
+    user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Extensión del plazo, solo administrador, con motivo y auditoría (EMC-018)."""
+    reservation = await reservations_service.extend_negotiation(
+        db, user, reservation_id, payload.model_dump()
+    )
+    return reservation_out(reservation)
 
 
 @exec_router.get("/reservations", dependencies=[Depends(require_roles("ejecutivo", "admin"))])

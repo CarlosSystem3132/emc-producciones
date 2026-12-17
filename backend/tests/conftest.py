@@ -16,9 +16,6 @@ os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://emc:emc@127.0.0.1:55
 os.environ.setdefault("JWT_SECRET", "secreto-de-pruebas-solo-en-entorno-de-test")
 os.environ.setdefault("INTERNAL_API_KEY", "clave-interna-de-pruebas")
 os.environ.setdefault("REFRESH_COOKIE_SECURE", "false")
-# El scheduler del backend (`docs/06` AF-02) no debe correr durante la suite:
-# sus rutinas se prueban invocándolas directamente (`test_fase2_scheduler.py`).
-os.environ.setdefault("SCHEDULER_ENABLED", "false")
 
 import httpx
 import pytest
@@ -90,6 +87,19 @@ async def db() -> AsyncIterator[AsyncSession]:
         await session.commit()
         yield session
     await engine.dispose()
+
+
+@pytest_asyncio.fixture(autouse=True)
+async def seed_negotiation_minutes(db: AsyncSession) -> None:
+    """Configura `negotiation.minutes` como haría el administrador (`docs/12` DEC-01).
+
+    El plazo no tiene valor productivo supuesto: sin él la API rechaza iniciar
+    negociación y reservar (`docs/08` §11.3). La suite lo fija para operar; la prueba
+    que verifica el rechazo lo restablece explícitamente.
+    """
+    from app.modules.settings.service import put_setting
+
+    await put_setting(db, "negotiation.minutes", 30, updated_by=None)
 
 
 @pytest_asyncio.fixture

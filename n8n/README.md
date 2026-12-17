@@ -13,9 +13,10 @@ accede a la base de datos**: solo llama a `/v1/internal/*`.
 | `dispatch_outbound` | Cada minuto en la ventana operativa + webhook `outbound-ready` | `POST /v1/internal/outbound/claim` → envía → `POST /v1/internal/outbound/{id}/result` | 2 |
 | `error_notify` | Error Trigger | `POST /v1/internal/alerts/system` | 2 |
 
-> **`tick` y `daily` no están en n8n.** Los dispara el scheduler interno del
-> backend (`docs/06` AF-02, `docs/09` stack): la liberación de bloqueos, las
-> alertas y el seguimiento funcionan aunque n8n esté caído.
+> **`tick` y `daily` no están en n8n.** Los dispara Northflank Cron llamando a
+> `/v1/internal/automation/tick` y `/automation/daily` (`docs/06` AF-02,
+> `docs/08` §11.1): la liberación de bloqueos, las alertas y el seguimiento
+> funcionan aunque n8n esté caído.
 
 El contrato completo de cada endpoint está en `docs/04` §6.5 y los flujos en
 `docs/06` §3. Autenticación:

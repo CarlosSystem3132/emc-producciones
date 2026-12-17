@@ -205,12 +205,19 @@ async def test_modo_automatico_envia_una_sola_vez(
     row.created_at = datetime.now(UTC) - timedelta(hours=48)  # supera `invitations.wait_hours`
     await db.commit()
 
-    first = await client.post("/v1/internal/tick", headers=INTERNAL)
+    first = await client.post("/v1/internal/automation/tick", headers=INTERNAL)
     assert first.status_code == 200
-    assert first.json()["invitations_scheduled"] == 1
+    # El efecto observable es la cola de envío (`docs/04` §6.5 devuelve contadores
+    # de vencimientos y avisos, no de invitaciones).
+    tras_primero = (
+        await db.execute(
+            select(OutboundMessage).where(OutboundMessage.idempotency_key == f"invitacion:{company_id}")
+        )
+    ).scalars().all()
+    assert len(tras_primero) == 1
 
-    second = await client.post("/v1/internal/tick", headers=INTERNAL)
-    assert second.json()["invitations_scheduled"] == 0
+    second = await client.post("/v1/internal/automation/tick", headers=INTERNAL)
+    assert second.status_code == 200
 
     messages = (
         await db.execute(
@@ -228,10 +235,8 @@ async def test_modo_manual_no_envia_sin_accion(
     await _invitation_template(client, headers)
     await _eligible_company(db, seed_users["ejecutivo"], "Manual", "h@manual.com")
 
-    response = await client.post("/v1/internal/tick", headers=INTERNAL)
+    response = await client.post("/v1/internal/automation/tick", headers=INTERNAL)
     assert response.status_code == 200
-    assert response.json()["invitations_scheduled"] == 0
-    assert response.json()["alerts"] >= 0
 
     messages = (
         await db.execute(select(OutboundMessage).where(OutboundMessage.kind == "invitacion"))
@@ -320,7 +325,7 @@ async def test_n1_se_encola_una_vez_con_plantilla_publicada(
     await db.commit()
 
     for _ in range(2):
-        response = await client.post("/v1/internal/tick", headers=INTERNAL)
+        response = await client.post("/v1/internal/automation/tick", headers=INTERNAL)
         assert response.status_code == 200
 
     refreshed = await db.get(Stand, stand.id)

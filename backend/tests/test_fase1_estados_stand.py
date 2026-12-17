@@ -186,6 +186,24 @@ async def test_venta_exige_monto_y_comprobante_si_hay_anticipo(
     )
 
     headers = await auth_headers(client, EXEC_EMAIL, EXEC_PASSWORD)
+
+    # Una negociación abierta no se vende sin «Confirmar reserva» (`docs/06` AF-07).
+    await db.refresh(reservation)
+    assert reservation.status == "en_negociacion"
+    sin_confirmar = await client.post(
+        f"/v1/exec/reservations/{reservation.id}/sell",
+        json={"total_amount": 900}, headers=headers,
+    )
+    assert sin_confirmar.status_code == 409
+
+    confirmada = await client.post(
+        f"/v1/exec/reservations/{reservation.id}/confirm", headers=headers
+    )
+    assert confirmada.status_code == 200
+    await db.refresh(reservation)
+    assert reservation.status == "reservado"
+    assert reservation.negotiation_expires_at is None
+
     sin_monto = await client.post(
         f"/v1/exec/reservations/{reservation.id}/sell",
         json={"total_amount": 0}, headers=headers,
@@ -235,7 +253,7 @@ async def test_liberar_reserva_devuelve_stand_y_etapa(
     await db.refresh(lead)
     assert lead.stage == "negociacion"
     await db.refresh(reservation)
-    assert reservation.status == "cancelado"
+    assert reservation.status == "cancelada"
 
 
 async def test_cancelar_venta_es_solo_admin_y_con_motivo(
@@ -249,6 +267,11 @@ async def test_cancelar_venta_es_solo_admin_y_con_motivo(
         db, stand, lead,
         executive_id=seed_users["ejecutivo"], package=None,
         discount_pct=None, final_price=None, is_admin=False, exec_max_pct=Decimal("0"),
+    )
+    # La venta se registra desde una reserva confirmada (`docs/06` AF-07).
+    await stands_service.confirm_reservation(
+        db, reservation, stand, lead,
+        actor_id=seed_users["ejecutivo"], is_admin=False,
     )
     await stands_service.sell_reservation(
         db, reservation, stand, lead,

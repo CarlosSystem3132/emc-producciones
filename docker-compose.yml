@@ -108,7 +108,6 @@ services:
       TURNSTILE_SECRET: ${TURNSTILE_SECRET:-}
       SIGNING_SECRET: ${SIGNING_SECRET:-}
       TEMPLATES_DIR: ${TEMPLATES_DIR:-/srv/templates/layouts/expoinco}
-      SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-true}
       TZ: ${TZ:-America/La_Paz}
     ports:
       - "8000:8000"

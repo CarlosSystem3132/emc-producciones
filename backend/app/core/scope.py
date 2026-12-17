@@ -35,41 +35,44 @@ def _owned_lead_ids(user: User) -> Select[Any]:
     )
 
 
-def companies(user: User, stmt: Select[Any]) -> Select[Any]:
+#: Consulta de SQLAlchemy en cualquiera de sus formas (`select(Entidad)` o
+#: `select(Entidad, Otra)`). Los filtros conservan y devuelven la misma consulta.
+_Stmt = Any
+
+
+def companies(user: User, stmt: _Stmt) -> _Stmt:
     if is_admin(user):
         return stmt
     return stmt.where(Company.owner_executive_id == user.id)
 
 
-def leads(user: User, stmt: Select[Any]) -> Select[Any]:
+def leads(user: User, stmt: _Stmt) -> _Stmt:
     """El ejecutivo solo ve leads propios o de empresas de su cartera (`docs/04` §5)."""
     if is_admin(user):
         return stmt
-    return stmt.where(
-        or_(Lead.executive_id == user.id, Lead.company_id.in_(_owned_company_ids(user)))
-    )
+    return stmt.where(or_(Lead.executive_id == user.id, Lead.company_id.in_(_owned_company_ids(user))))
 
 
-def reservations(user: User, stmt: Select[Any]) -> Select[Any]:
+def reservations(user: User, stmt: _Stmt) -> _Stmt:
     if is_admin(user):
         return stmt
     return stmt.where(Reservation.lead_id.in_(_owned_lead_ids(user)))
 
 
-def contacts(user: User, stmt: Select[Any]) -> Select[Any]:
+def contacts(user: User, stmt: _Stmt) -> _Stmt:
     """El ejecutivo solo ve contactos de empresas de su cartera (`docs/04` §5)."""
     if is_admin(user):
         return stmt
     return stmt.where(Contact.company_id.in_(_owned_company_ids(user)))
 
 
-def activities(user: User, stmt: Select[Any]) -> Select[Any]:
+def activities(user: User, stmt: _Stmt) -> _Stmt:
     if is_admin(user):
         return stmt
     return stmt.where(Activity.company_id.in_(_owned_company_ids(user)))
 
 
-def documents(user: User, stmt: Select[Any]) -> Select[Any]:
+def documents(user: User, stmt: _Stmt) -> _Stmt:
     """El ejecutivo solo ve documentos de empresas de su cartera (`docs/04` §5)."""
     if is_admin(user):
         return stmt

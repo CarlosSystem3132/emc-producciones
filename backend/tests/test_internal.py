@@ -28,8 +28,8 @@ RUTAS: list[tuple[str, str, dict[str, object] | None]] = [
     ("POST", "/v1/internal/outbound/claim", {"limit": 5}),
     ("GET", "/v1/internal/documents/1/pdf?claim_token=abc", None),
     ("POST", "/v1/internal/outbound/7/result", {"claim_token": "abc", "status": "enviado"}),
-    ("POST", "/v1/internal/tick", None),
-    ("POST", "/v1/internal/daily", None),
+    ("POST", "/v1/internal/automation/tick", None),
+    ("POST", "/v1/internal/automation/daily", None),
     ("POST", "/v1/internal/alerts/system", {"workflow": "tick", "message": "aviso"}),
 ]
 
@@ -47,7 +47,7 @@ async def _call(
 
 
 async def _daily(client: httpx.AsyncClient) -> dict:
-    response = await _call(client, "POST", "/v1/internal/daily", None, INTERNAL_HEADERS)
+    response = await _call(client, "POST", "/v1/internal/automation/daily", None, INTERNAL_HEADERS)
     assert response.status_code == 200, response.text
     return response.json()
 

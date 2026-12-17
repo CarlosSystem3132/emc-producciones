@@ -25,6 +25,8 @@ from app.modules.leads import service as leads_service
 from app.modules.leads.models import Activity, Lead
 from app.modules.leads.schemas import (
     ActivityCreate,
+    AddStand,
+    ChangeStand,
     ConstanciaRecover,
     Discard,
     LeadPatch,
@@ -110,7 +112,11 @@ async def _list_leads(
     if executive_id is not None:
         stmt = stmt.where(Lead.executive_id == executive_id)
     rows, next_cursor = await paginate(db, stmt, Lead, cursor, limit)
-    return page_dict([lead_out(lead) for lead in rows], next_cursor)
+    # `items` de cada oportunidad en una sola consulta (`docs/04` §6.4).
+    grouped = await leads_service.items_for_leads(db, [lead.id for lead in rows])
+    return page_dict(
+        [dict(lead_out(lead), items=grouped.get(lead.id, [])) for lead in rows], next_cursor
+    )
 
 
 @exec_router.get("/leads/{lead_id}", dependencies=[Depends(require_roles("ejecutivo", "admin"))])
@@ -119,7 +125,7 @@ async def get_lead(
     lead_id: int, db: DbSession, user: User = Depends(get_current_user)
 ) -> dict[str, Any]:
     lead = await leads_service.get_lead_or_404(db, user, lead_id)
-    return lead_out(lead)
+    return dict(lead_out(lead), items=await leads_service.items_for_lead(db, lead.id))
 
 
 @exec_router.patch("/leads/{lead_id}", dependencies=[Depends(require_roles("ejecutivo", "admin"))])
@@ -131,7 +137,39 @@ async def patch_lead(
     user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
     lead = await leads_service.patch_lead(db, user, lead_id, payload.model_dump(exclude_none=True))
-    return lead_out(lead)
+    return dict(lead_out(lead), items=await leads_service.items_for_lead(db, lead.id))
+
+
+@exec_router.post(
+    "/leads/{lead_id}/change-stand",
+    dependencies=[Depends(require_roles("ejecutivo", "admin"))],
+)
+@admin_router.post(
+    "/leads/{lead_id}/change-stand", dependencies=[Depends(require_roles("admin"))]
+)
+async def change_stand(
+    lead_id: int,
+    payload: ChangeStand,
+    db: DbSession,
+    user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """«Cambiar stand» (`docs/04` §6.4): el nuevo queda Reservado y el anterior Disponible."""
+    return await leads_service.change_stand(db, user, lead_id, payload.model_dump(exclude_unset=True))
+
+
+@exec_router.post(
+    "/leads/{lead_id}/add-stand",
+    dependencies=[Depends(require_roles("ejecutivo", "admin"))],
+)
+@admin_router.post("/leads/{lead_id}/add-stand", dependencies=[Depends(require_roles("admin"))])
+async def add_stand(
+    lead_id: int,
+    payload: AddStand,
+    db: DbSession,
+    user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """«Agregar stand» (`docs/04` §6.4): el stand disponible queda Reservado."""
+    return await leads_service.add_stand(db, user, lead_id, payload.model_dump(exclude_unset=True))
 
 
 @exec_router.post(

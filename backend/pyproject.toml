@@ -1,6 +1,6 @@
 [project]
 name = "emc-plataforma-comercial-api"
-version = "0.1.0"
+version = "0.2.0"
 description = "API de la Plataforma Comercial EMC — Expo El Alto 2027"
 requires-python = ">=3.12,<3.13"
 
@@ -35,4 +35,12 @@ addopts = "-q"
 [[tool.mypy.overrides]]
 # WeasyPrint no publica marcadores de tipos (`documents/pdf.py`).
 module = ["weasyprint", "weasyprint.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# `boto3` (R2, `files/service.py`) y `openpyxl` (respaldos XLSX,
+# `backup/service.py`) tampoco publican marcadores de tipos. Los paquetes de
+# tipos no están en `docs/10`, así que no se agregan dependencias sin decisión
+# del propietario: se declara la omisión mientras tanto.
+module = ["boto3", "boto3.*", "openpyxl", "openpyxl.*"]
 ignore_missing_imports = true

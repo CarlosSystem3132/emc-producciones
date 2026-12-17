@@ -407,7 +407,7 @@ Rutas públicas de salud: `GET /health` (sin base), `GET /ready` (con base) y `G
 ## 7.5 Reglas normativas de versión 1.5
 
 - Empresas activas para reparto: `prospecto`, `en_gestion`, `cliente`; `descartada` no cuenta.
-- Estados de reserva válidos: `bloqueo_temporal`, `en_negociacion`, `vendido`, `expirada`, `cancelada`. El estado `reservado` del stand representa la ocupación temporal durante negociación, no el estado persistido de la reserva.
+- Estados de reserva válidos: `bloqueo_temporal`, `en_negociacion`, `reservado`, `vendido`, `expirada`, `cancelada` (`docs/04` §1.3). El estado `reservado` del **stand** representa la ocupación temporal durante la negociación; el estado `reservado` de la **reserva** es la confirmación formal del cliente y no vence por temporizador (`docs/04` §4.2, EMC-020).
 - El vencimiento de negociación se procesa cada minuto mediante el endpoint interno disparado por Northflank Cron. Nunca depende de n8n ni de un proceso residente en Render Free.
 - Los correos usan el buzón central EMC como `From` y `Reply-To`. El correo público del ejecutivo es dato de perfil, no destino automático de respuestas.
 - La invitación inicial se encola tras importación administrativa confirmada o aprobación de fila ejecutiva. Se elimina `invitations.mode` y `invitations.wait_hours` como reglas de negocio.

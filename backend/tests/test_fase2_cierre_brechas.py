@@ -172,7 +172,7 @@ async def test_tick_reporta_salud_y_alerta_al_admin(
     client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
 ) -> None:
     """Sin latido ni cuentas de envío, `tick` informa `error` y crea alerta de sistema."""
-    response = await client.post("/v1/internal/tick", headers=INTERNAL_HEADERS)
+    response = await client.post("/v1/internal/automation/tick", headers=INTERNAL_HEADERS)
     assert response.status_code == 200, response.text
     assert response.json()["health"] == "error"
 

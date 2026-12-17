@@ -27,8 +27,6 @@ services:
         sync: false
       - key: SIGNING_SECRET
         sync: false
-      - key: SCHEDULER_ENABLED
-        value: "true"
       - key: S3_ENDPOINT
         sync: false
       - key: S3_BUCKET

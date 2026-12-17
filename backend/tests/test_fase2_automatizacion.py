@@ -199,7 +199,7 @@ async def test_tick_libera_bloqueo_vencido_sin_plantilla_n1(
     assert next(s for s in listed if s["id"] == stand.id)["status"] == STAND_DISPONIBLE
 
     for _ in range(2):
-        response = await client.post("/v1/internal/tick", headers=INTERNAL)
+        response = await client.post("/v1/internal/automation/tick", headers=INTERNAL)
         assert response.status_code == 200
 
     refreshed = await db.get(Stand, stand.id)
@@ -235,7 +235,7 @@ async def test_tick_no_duplica_alerta_de_bloqueo_por_expirar(
     await db.commit()
 
     for _ in range(3):
-        await client.post("/v1/internal/tick", headers=INTERNAL)
+        await client.post("/v1/internal/automation/tick", headers=INTERNAL)
 
     from app.modules.notifications.models import Notification
 
@@ -260,7 +260,7 @@ async def test_tick_reposiciona_reclamos_vencidos(
     stored.claimed_at = datetime.now(UTC) - timedelta(minutes=15)
     await db.commit()
 
-    response = await client.post("/v1/internal/tick", headers=INTERNAL)
+    response = await client.post("/v1/internal/automation/tick", headers=INTERNAL)
     assert response.json()["requeued"] == 1
 
     refreshed = await db.get(OutboundMessage, message_id)
@@ -276,7 +276,7 @@ async def test_cada_llamada_interna_registra_el_latido(
     client: httpx.AsyncClient, db: AsyncSession
 ) -> None:
     """`docs/06` §3.1: con `automation_runs` la API detecta que n8n se detuvo."""
-    await client.post("/v1/internal/tick", headers=INTERNAL)
+    await client.post("/v1/internal/automation/tick", headers=INTERNAL)
     await client.post(
         "/v1/internal/alerts/system",
         json={"workflow": "tick", "message": "x"},

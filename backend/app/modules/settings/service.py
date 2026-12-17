@@ -14,7 +14,12 @@ SETTING_KEYS: dict[str, Any] = {
     "org.profile": {},
     "org.legal_fields": {},
     "hold.minutes": 30,
+    "hold.warning_minutes": 10,
     "hold.max_stands": 3,
+    # Duración comercial de la negociación: **no** hay valor productivo supuesto.
+    # El administrador debe configurarla antes de producción (`docs/12` DEC-01).
+    "negotiation.minutes": None,
+    "negotiation.warning_minutes": 10,
     "alerts.new_lead_hours": 4,
     "alerts.inactive_days": 7,
     "business.hours": {},

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
 from typing import Any
 
 from pydantic import BaseModel, EmailStr, Field
@@ -66,6 +67,38 @@ class Discard(BaseModel):
 
 class Reassign(BaseModel):
     executive_id: int | None = None
+
+
+class ChangeStand(BaseModel):
+    """«Cambiar stand» (`docs/04` §6.4).
+
+    `stand_id` es el stand actual de la línea y `new_stand_id` el que la sustituye.
+    `package_id` se omite para mantener el paquete, se informa como `null` para
+    dejar la línea con los beneficios básicos o se informa con el nuevo paquete.
+    """
+
+    stand_id: int = Field(gt=0)
+    new_stand_id: int = Field(gt=0)
+    package_id: int | None = Field(default=None, gt=0)
+    discount_pct: Decimal | None = Field(
+        default=None, ge=0, le=100, max_digits=5, decimal_places=2
+    )
+    final_price: Decimal | None = Field(
+        default=None, ge=0, max_digits=12, decimal_places=2
+    )
+
+
+class AddStand(BaseModel):
+    """«Agregar stand» (`docs/04` §6.4): un stand disponible a la oportunidad."""
+
+    stand_id: int = Field(gt=0)
+    package_id: int | None = Field(default=None, gt=0)
+    discount_pct: Decimal | None = Field(
+        default=None, ge=0, le=100, max_digits=5, decimal_places=2
+    )
+    final_price: Decimal | None = Field(
+        default=None, ge=0, max_digits=12, decimal_places=2
+    )
 
 
 def lead_out(lead: Lead) -> dict[str, Any]:
