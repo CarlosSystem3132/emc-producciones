@@ -125,7 +125,8 @@ async def create_company(
         company.contact_status = "con_contacto"
     audit_service.record(
         db, action="empresa_creada", entity="company", entity_id=company.id,
-        actor_user_id=created_by, diff={"legal_name": legal_name, "origin": origin},
+        actor_user_id=created_by,
+        diff={"legal_name": legal_name, "origin": origin, "owner_executive_id": owner_executive_id},
     )
     await db.flush()
     return company

@@ -102,11 +102,12 @@ reservation_extensions id PK, reservation_id FK, old_expires_at, new_expires_at,
                       reason, actor_user_id FK, created_at
 
 assignment_history  id PK, lead_id FK, from_executive NULL, to_executive,
-                    reason CHECK (auto|manual|reasignacion_masiva|bloqueo_ejecutivo), by_user NULL
+                    reason CHECK (auto|manual|reasignacion_masiva|bloqueo_ejecutivo), by_user NULL,
+                    created_at   -- momento de la selección: alimenta el cursor rotativo (§3)
 
 duplicate_candidates  id PK, company_a FK, company_b FK, score, signals jsonb,
                       status CHECK (pendiente|vinculado|distinto|fusionado), resolved_by NULL, resolved_at
-imports / import_rows  id PK, user_id, filename, total, ok, duplicates, errors, status CHECK (procesando|pendiente_aprobacion|aprobada|rechazada|parcial), submitted_by_exec_id NULL, reviewed_by NULL, reviewed_at NULL / filas con resultado individual CHECK (pendiente|aprobada|rechazada|duplicada|error), approved_at NULL, rejection_reason NULL
+imports / import_rows  id PK, user_id, filename, total, ok, duplicates, errors, status CHECK (procesando|pendiente_aprobacion|aprobada|rechazada|parcial), assignment_mode NULL (equitativa|ejecutivo_especifico|sin_asignar), submitted_by_exec_id NULL, reviewed_by NULL, reviewed_at NULL / filas con resultado individual CHECK (pendiente|aprobada|rechazada|duplicada|error), approved_at NULL, rejection_reason NULL
 suppression_list  id PK, kind CHECK (email|dominio|telefono), value, reason, source, created_by, UNIQUE (kind, value)
 ```
 
@@ -239,7 +240,7 @@ Señales: correo exacto, teléfono o WhatsApp normalizado, razón social normali
 
 ## 4.1 Importaciones con aprobación
 
-`imports` registra el archivo, autor, resumen y estado global. `import_rows` conserva cada fila original normalizada, el resultado de validación, el candidato duplicado, la decisión administrativa y el motivo de rechazo. Cuando `user_id` corresponde a un ejecutivo, el estado inicial es `pendiente_aprobacion`; no se insertan empresas finales ni mensajes de invitación. La aprobación individual o masiva crea solo filas nuevas y asigna `owner_executive_id` al ejecutivo remitente. Las filas duplicadas nunca crean una segunda empresa ni disparan invitaciones. Para cargas del administrador, el modo de asignación se guarda en la importación: `equitativa`, `ejecutivo_especifico` o `sin_asignar`.
+`imports` registra el archivo, autor, resumen y estado global. `import_rows` conserva cada fila original normalizada, el resultado de validación, el candidato duplicado, la decisión administrativa y el motivo de rechazo. Cuando `user_id` corresponde a un ejecutivo, la importación se **presenta** con `POST /imports/{id}/submit` y queda en `pendiente_aprobacion` (estado inicial de la carga ya presentada; la presentación es idempotente); no se insertan empresas finales ni mensajes de invitación. La aprobación individual o masiva crea solo filas nuevas y asigna `owner_executive_id` al ejecutivo remitente. Las filas duplicadas nunca crean una segunda empresa ni disparan invitaciones. Para cargas del administrador, el modo de asignación se guarda en la importación: `equitativa`, `ejecutivo_especifico` o `sin_asignar`.
 
 ## 4.2 Negociación y vencimientos
 

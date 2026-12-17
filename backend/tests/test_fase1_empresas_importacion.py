@@ -37,10 +37,14 @@ CINCO_EMPRESAS = [
 ]
 
 
-async def test_importa_cinco_empresas(
+async def test_importa_empresas_y_no_crea_segunda_empresa_para_duplicados(
     client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
 ) -> None:
-    """5 empresas importadas con detección de duplicados internos."""
+    """El archivo base tiene 5 filas, dos del mismo nombre normalizado.
+
+    `docs/12` §4 y EMC-004: los duplicados nunca generan empresas ni invitaciones
+    adicionales; la fila duplicada conserva la empresa existente y su propietario.
+    """
     headers = await auth_headers(client, ADMIN_EMAIL, ADMIN_PASSWORD)
 
     preview = await client.post(
@@ -52,23 +56,67 @@ async def test_importa_cinco_empresas(
     body = preview.json()
     assert body["total"] == 5
     assert body["duplicates"] >= 1  # «Urbanizaciones del Sur S.R.L.» vs «Urbanizaciones del Sur S.A.»
+    assert body["status"] == "procesando"
 
     confirm = await client.post(
-        f"/v1/admin/imports/{body['id']}/confirm", json={}, headers=headers
+        f"/v1/admin/imports/{body['id']}/confirm",
+        json={"assignment_mode": "equitativa"}, headers=headers,
+    )
+    assert confirm.status_code == 200, confirm.text
+    resumen = confirm.json()
+    assert resumen["created"] == 4
+    assert len(resumen["conservadas"]) == 1
+    assert resumen["rechazadas"] == 0
+    assert resumen["import"]["status"] == "aprobada"
+
+    empresas = list((await db.execute(select(Company))).scalars())
+    assert len(empresas) == 4
+    nombres = {c.legal_name for c in empresas}
+    assert "Urbanizaciones del Sur S.R.L." in nombres
+    assert "Urbanizaciones del Sur S.A." not in nombres
+
+    # La fila duplicada queda registrada como conservada sobre la empresa existente.
+    filas = resumen["rows"]
+    conservada = [f for f in filas if f["result"] == "aprobada"][-1]
+    assert conservada["outcome"] == "conservada"
+
+    # La fila duplicada no genera una segunda empresa ni un candidato nuevo:
+    # conserva la empresa existente (`docs/12` §4, EMC-004).
+    candidatos = list((await db.execute(select(DuplicateCandidate))).scalars())
+    assert candidatos == []
+
+
+async def test_importa_cinco_empresas_nuevas(
+    client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
+) -> None:
+    """Criterio de salida de Fase 1: 5 empresas importadas (`docs/09`)."""
+    headers = await auth_headers(client, ADMIN_EMAIL, ADMIN_PASSWORD)
+    filas = [
+        {"legal_name": f"Empresa Base {i}", "country": "Bolivia",
+         "contact_email": f"contacto{i}@base.com"}
+        for i in range(1, 6)
+    ]
+    preview = await client.post("/v1/admin/imports", json={"rows": filas}, headers=headers)
+    assert preview.status_code == 201
+    assert preview.json()["ok"] == 5
+
+    confirm = await client.post(
+        f"/v1/admin/imports/{preview.json()['id']}/confirm",
+        json={"assignment_mode": "equitativa"}, headers=headers,
     )
     assert confirm.status_code == 200
     assert confirm.json()["created"] == 5
 
-    empresas = (await db.execute(select(Company))).scalars()
-    assert len(list(empresas)) == 5
-
-    candidatos = (await db.execute(select(DuplicateCandidate))).scalars()
-    assert len(list(candidatos)) >= 1
+    empresas = list((await db.execute(select(Company))).scalars())
+    assert len(empresas) == 5
+    assert all(c.origin == "carga_admin" for c in empresas)
 
 
 async def test_importacion_de_ejecutivo_queda_en_su_cartera(
     client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
 ) -> None:
+    """EMC-002 y EMC-003: el CSV del ejecutivo queda pendiente, sin cartera ni
+    correo, hasta que el administrador aprueba sus filas (`docs/12` DEC-05)."""
     headers = await auth_headers(client, EXEC_EMAIL, EXEC_PASSWORD)
     rows = [
         {"legal_name": f"Empresa Ejecutivo {i}", "country": "Bolivia",
@@ -77,14 +125,39 @@ async def test_importacion_de_ejecutivo_queda_en_su_cartera(
     ]
     preview = await client.post("/v1/exec/imports", json={"rows": rows}, headers=headers)
     assert preview.status_code == 201
+    assert preview.json()["status"] == "procesando"
 
-    confirm = await client.post(
-        f"/v1/exec/imports/{preview.json()['id']}/confirm", json={}, headers=headers
+    submit = await client.post(
+        f"/v1/exec/imports/{preview.json()['id']}/submit", headers=headers
     )
-    assert confirm.status_code == 200
+    assert submit.status_code == 200
+    assert submit.json()["status"] == "pendiente_aprobacion"
+    assert submit.json()["submitted_by_exec_id"] == seed_users["ejecutivo"]
 
-    empresas = (await db.execute(select(Company))).scalars()
+    # Mientras está pendiente no se crea cartera ni se envía ningún correo.
+    assert list((await db.execute(select(Company))).scalars()) == []
+    assert list((await db.execute(select(OutboundMessage))).scalars()) == []
+
+    admin = await auth_headers(client, ADMIN_EMAIL, ADMIN_PASSWORD)
+    bandeja = await client.get("/v1/admin/imports/pending", headers=admin)
+    assert bandeja.status_code == 200
+    pendientes = bandeja.json()["items"]
+    assert len(pendientes) == 1
+    assert pendientes[0]["submitted_by"]["email"] == EXEC_EMAIL
+
+    filas = submit.json()["rows"]
+    aprobadas = await client.post(
+        f"/v1/admin/imports/{preview.json()['id']}/approve-batch",
+        json={"row_ids": [f["id"] for f in filas]}, headers=admin,
+    )
+    assert aprobadas.status_code == 200, aprobadas.text
+    assert aprobadas.json()["created"] == 3
+
+    empresas = list((await db.execute(select(Company))).scalars())
+    assert len(empresas) == 3
     assert all(c.owner_executive_id == seed_users["ejecutivo"] for c in empresas)
+    assert all(c.origin == "carga_ejecutivo" for c in empresas)
+    assert aprobadas.json()["import"]["status"] == "aprobada"
 
 
 async def test_importacion_con_fila_invalida(

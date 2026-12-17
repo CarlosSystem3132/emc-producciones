@@ -42,6 +42,7 @@ MOTIVO_CON_ACTIVIDAD = "con_actividad"
 MOTIVO_NO_ELEGIBLE = "no_elegible"
 MOTIVO_FUERA_DE_CARTERA = "fuera_de_cartera"
 MOTIVO_SIN_PLANTILLA = "sin_plantilla"
+MOTIVO_SIN_EJECUTIVO = "sin_ejecutivo"
 MOTIVO_EN_ESPERA = "en_espera"
 
 FRASE_BAJA_DEFAULT = "Si no desea recibir más información, responda con la palabra NO ENVIAR."
@@ -203,6 +204,34 @@ async def _executive_of(db: AsyncSession, company: Company) -> tuple[User | None
     return user, profile
 
 
+async def invite_company(
+    db: AsyncSession,
+    *,
+    company: Company,
+    index: int = 0,
+    fallback_user: User | None = None,
+) -> tuple[OutboundMessage | None, str | None]:
+    """Encola la invitación inicial de una empresa elegible (`docs/06` AF-04).
+
+    Devuelve `(mensaje, motivo)`: cuando `motivo` no es `None` la empresa no se
+    invitó y el motivo indica por qué. Lo usan la importación (`docs/03` §3.2.1)
+    y «Invitar» (`docs/03` §3.8) para aplicar exactamente las mismas reglas.
+    """
+    motivo = await ineligibility_reason(db, company)
+    if motivo is not None:
+        return None, motivo
+    contact = await _primary_contact(db, company)
+    executive, profile = await _executive_of(db, company)
+    if executive is None and fallback_user is not None:
+        executive, profile = fallback_user, await db.get(ExecutiveProfile, fallback_user.id)
+    if executive is None:
+        return None, MOTIVO_SIN_EJECUTIVO
+    message = await enqueue_invitation(
+        db, company=company, contact=contact, executive=executive, profile=profile, index=index
+    )
+    return message, (MOTIVO_YA_INVITADA if message is None else None)
+
+
 async def invite_companies(
     db: AsyncSession,
     *,
@@ -217,19 +246,9 @@ async def invite_companies(
         if company is None:
             skipped.append({"company_id": company_id, "motivo": MOTIVO_FUERA_DE_CARTERA})
             continue
-        motivo = await ineligibility_reason(db, company)
-        if motivo is not None:
-            skipped.append({"company_id": company_id, "motivo": motivo})
-            continue
-        contact = await _primary_contact(db, company)
-        executive, profile = await _executive_of(db, company)
-        if executive is None:
-            executive, profile = user, await db.get(ExecutiveProfile, user.id)
-        message = await enqueue_invitation(
-            db, company=company, contact=contact, executive=executive, profile=profile, index=index
-        )
+        message, motivo = await invite_company(db, company=company, index=index, fallback_user=user)
         if message is None:
-            skipped.append({"company_id": company_id, "motivo": MOTIVO_YA_INVITADA})
+            skipped.append({"company_id": company_id, "motivo": motivo})
             continue
         invited += 1
     await db.commit()

@@ -1,17 +1,21 @@
-"""Asignación equitativa de oportunidades (`docs/04` §3).
+"""Asignación equitativa de empresas y oportunidades (`docs/04` §3, `docs/01` §5.1).
 
 1. Candidatos: ejecutivos `activo`, con `accepts_assignments` y WhatsApp válido.
-2. Carga = leads fuera de `vendido` y `descartado`.
-3. Menor carga; desempate por último lead recibido hace más tiempo.
+2. Carga = cantidad de **empresas activas** (`prospecto`, `en_gestion`, `cliente`)
+   propiedad del ejecutivo. No se cuentan leads ni empresas `descartada`.
+3. Menor cantidad de empresas activas; empate por cursor rotativo persistente
+   (el menos recientemente seleccionado).
 4. `pg_advisory_xact_lock` evita asignaciones simultáneas; se registra en
    `assignment_history`.
 5. La empresa sin propietario queda a nombre del ejecutivo asignado.
-6. Ejecutivo bloqueado o desactivado: oportunidades abiertas marcadas para
-   reasignación y alerta al administrador.
+6. Ejecutivo bloqueado o desactivado: sus oportunidades abiertas quedan marcadas
+   para reasignar y se alerta al administrador.
 7. Sin candidatos: lead sin asignar y alerta crítica.
 """
 
 from __future__ import annotations
+
+from datetime import UTC, datetime
 
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,47 +27,83 @@ from app.modules.leads.models import Lead
 from app.modules.notifications.service import notify_admins
 from app.modules.users.models import ExecutiveProfile, User
 
-# Clave estable para el candado de asignación (cualquier entero fijo es válido).
+#: Estados de empresa que cuentan como cartera activa (`docs/12` §2).
+ACTIVE_COMPANY_STATES = ("prospecto", "en_gestion", "cliente")
+
+#: Clave estable para el candado de asignación (cualquier entero fijo es válido).
 ASSIGNMENT_LOCK_KEY = 815_2027
 
+#: Referencia del cursor rotativo para quien aún no fue seleccionado.
+_NEVER = datetime.min.replace(tzinfo=UTC)
 
-async def _candidates(db: AsyncSession) -> list[tuple[User, int, int | None]]:
-    """Ejecutivos elegibles con (carga, id de su último lead recibido)."""
+
+def _last_selected(*moments: datetime | None) -> datetime | None:
+    """Última selección conocida del ejecutivo (`docs/04` §3, cursor rotativo)."""
+    known = [moment for moment in moments if moment is not None]
+    return max(known) if known else None
+
+
+async def _candidates(db: AsyncSession) -> list[tuple[User, int, datetime | None]]:
+    """Ejecutivos elegibles con (carga de empresas activas, última selección).
+
+    La última selección une el historial de asignaciones con la empresa más
+    reciente que recibió el ejecutivo: cubre la asignación de oportunidades y la
+    incorporación de empresas por importación.
+    """
     load = (
-        select(Lead.executive_id, func.count(Lead.id).label("load"))
-        .where(Lead.stage.not_in(("vendido", "descartado")))
-        .group_by(Lead.executive_id)
+        select(Company.owner_executive_id, func.count(Company.id).label("load"))
+        .where(Company.status.in_(ACTIVE_COMPANY_STATES))
+        .group_by(Company.owner_executive_id)
         .subquery()
     )
-    last_lead = (
-        select(Lead.executive_id, func.max(Lead.id).label("last_lead"))
-        .group_by(Lead.executive_id)
+    last_company = (
+        select(Company.owner_executive_id, func.max(Company.created_at).label("last"))
+        .group_by(Company.owner_executive_id)
+        .subquery()
+    )
+    last_assignment = (
+        select(
+            AssignmentHistory.to_executive,
+            func.max(AssignmentHistory.created_at).label("last"),
+        )
+        .group_by(AssignmentHistory.to_executive)
         .subquery()
     )
     query = (
-        select(User, func.coalesce(load.c.load, 0), last_lead.c.last_lead)
+        select(User, func.coalesce(load.c.load, 0), last_company.c.last, last_assignment.c.last)
         .join(ExecutiveProfile, ExecutiveProfile.user_id == User.id)
-        .outerjoin(load, load.c.executive_id == User.id)
-        .outerjoin(last_lead, last_lead.c.executive_id == User.id)
+        .outerjoin(load, load.c.owner_executive_id == User.id)
+        .outerjoin(last_company, last_company.c.owner_executive_id == User.id)
+        .outerjoin(last_assignment, last_assignment.c.to_executive == User.id)
         .where(
             User.role == "ejecutivo",
             User.status == "activo",
             ExecutiveProfile.accepts_assignments.is_(True),
             ExecutiveProfile.whatsapp_e164.is_not(None),
         )
-        .order_by(func.coalesce(load.c.load, 0).asc(), last_lead.c.last_lead.asc().nullsfirst())
     )
     rows = await db.execute(query)
-    return [(row[0], int(row[1]), row[2]) for row in rows]
+    return [
+        (row[0], int(row[1]), _last_selected(row[2], row[3]))
+        for row in rows.all()
+    ]
 
 
 async def choose_executive(db: AsyncSession) -> int | None:
-    """Elige el ejecutivo con menor carga (desempate por última recepción más antigua)."""
+    """Elige el ejecutivo con menor cartera activa.
+
+    El empate se resuelve con el cursor rotativo persistente: se prefiere al
+    ejecutivo **menos recientemente seleccionado** (`docs/04` §3).
+    """
     await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": ASSIGNMENT_LOCK_KEY})
     candidates = await _candidates(db)
     if not candidates:
         return None
-    return candidates[0][0].id
+    ordered = sorted(
+        candidates,
+        key=lambda item: (item[1], item[2] is not None, item[2] or _NEVER, item[0].id),
+    )
+    return ordered[0][0].id
 
 
 async def assign_lead(
@@ -76,7 +116,8 @@ async def assign_lead(
 ) -> int | None:
     """Asigna la oportunidad y registra `assignment_history`.
 
-    `to_executive` fuerza una asignación manual; sin él se elige por carga.
+    `to_executive` fuerza una asignación manual; sin él se elige por cartera
+    activa.
     """
     previous = lead.executive_id
     if to_executive is None:
