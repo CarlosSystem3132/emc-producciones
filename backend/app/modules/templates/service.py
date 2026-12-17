@@ -155,7 +155,7 @@ async def create_version(
     *,
     template_id: int,
     subject: str | None,
-    body: dict[str, Any] | list[Any],
+    body: dict[str, Any] | list[Any] | str,
     variables_used: list[str],
     user_id: int,
 ) -> TemplateVersion:
@@ -321,6 +321,7 @@ async def preview(
     from app.modules.documents import service as documents_service
 
     template = await _template_or_404(db, template_id)
+    version: TemplateVersion | None
     if version_id is not None:
         version = await _version_or_404(db, template, version_id)
     else:

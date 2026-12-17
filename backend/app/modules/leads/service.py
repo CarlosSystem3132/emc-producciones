@@ -570,7 +570,6 @@ async def create_web_request(
             company_id=company.id,
             contact_id=contact.id,
             lead_id=lead.id,
-            reply_to=contact.email,
         )
 
     code = lead.code

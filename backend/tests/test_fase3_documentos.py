@@ -15,6 +15,7 @@ Criterios de aceptación que se comprueban aquí (`docs/06` §5):
 from __future__ import annotations
 
 from decimal import Decimal
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -63,8 +64,8 @@ async def _published_template(
     headers: dict[str, str],
     *,
     kind: str = "propuesta",
-    body: list[dict] | None = None,
-) -> dict:
+    body: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     created = await client.post(
         TEMPLATES,
         json={"kind": kind, "name": f"Plantilla {kind}", "channel": "pdf", "layout_ref": "membrete"},
@@ -83,7 +84,7 @@ async def _published_template(
         headers=headers,
     )
     assert published.status_code == 200, published.text
-    return published.json()
+    return cast(dict[str, Any], published.json())
 
 
 async def _company_with_contact(

@@ -519,13 +519,14 @@ def _aggregate_context(
                 "descuento": "", "final": "",
             },
         }
-    areas = sum(Decimal(str(line.stand.area_m2)) for line in lines)
-    stand_base = sum(Decimal(line.snapshot["stand_price"]) for line in lines)
+    areas = sum((Decimal(str(line.stand.area_m2)) for line in lines), Decimal(0))
+    stand_base = sum((Decimal(line.snapshot["stand_price"]) for line in lines), Decimal(0))
     package_total = sum(
-        Decimal(line.snapshot["package_price"]) for line in lines if line.snapshot["package_price"]
+        (Decimal(line.snapshot["package_price"]) for line in lines if line.snapshot["package_price"]),
+        Decimal(0),
     )
-    applied = sum(line.list_price for line in lines)
-    final = sum(line.final_price for line in lines)
+    applied = sum((line.list_price for line in lines), Decimal(0))
+    final = sum((line.final_price for line in lines), Decimal(0))
     discount = applied - final
     packages = [line.package for line in lines if line.package is not None]
     return {
@@ -541,7 +542,7 @@ def _aggregate_context(
         "paquete": {
             "nombre": ", ".join(dict.fromkeys(package.name for package in packages)),
             "precio": pricing.money_str(package_total) if packages else "",
-            "beneficios": [benefit for package in packages for benefit in package.benefits],
+            "beneficios": [benefit for package in packages for benefit in (package.benefits or [])],
         },
         "total": {
             "precio_stand": pricing.money_str(stand_base),
@@ -670,7 +671,7 @@ async def _package_cards(db: AsyncSession, currency: str) -> list[dict[str, Any]
             "clave": package.name.lower().replace(" ", "_"),
             "nombre": package.name,
             "precio_fmt": doc_context.fmt_money(package.price, package.currency or currency),
-            "beneficios": list(package.benefits),
+            "beneficios": list(package.benefits or []),
         }
         for package in rows
     ]
@@ -902,10 +903,6 @@ async def send_document(db: AsyncSession, *, user: User, document_id: int) -> di
     if reason is not None:
         raise ProblemError(422, "suppressed" if reason == "suppression" else "do_not_contact")
 
-    lead = await db.get(Lead, document.lead_id) if document.lead_id else None
-    executive, profile = await _executive_for(db, lead, user)
-    reply_to = (getattr(profile, "public_email", None) or getattr(executive, "email", None)) or None
-
     snapshot = document.data_snapshot or {}
     label = KIND_LABELS.get(document.kind, document.kind)
     event = await doc_context.event_context(db)
@@ -940,7 +937,6 @@ async def send_document(db: AsyncSession, *, user: User, document_id: int) -> di
         contact_id=document.contact_id,
         lead_id=document.lead_id,
         document_id=document.id,
-        reply_to=reply_to,
     )
     await outbound_service.notify_outbound_ready(db)
     return {

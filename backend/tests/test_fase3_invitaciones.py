@@ -1,17 +1,21 @@
-"""Fase 3 — invitaciones automáticas o manuales (`docs/06` AF-04, `docs/03` §3.8)
-y correo N1 con plantilla publicada (`docs/06` AF-02).
+"""Fase 3 — invitaciones iniciales y reenvíos explícitos (`docs/06` AF-04,
+`docs/03` §3.8) y correo N1 con plantilla publicada (`docs/06` AF-02).
 
-Criterios de aceptación que se comprueban aquí (`docs/06` §5):
+Criterios de aceptación que se comprueban aquí (`docs/06` §5 y `docs/12` DEC-10):
 
-- AF-04: en modo automático, una empresa nueva con correo recibe una sola
-  invitación; ninguna empresa excluida recibe correo; en modo manual no se envía
-  nada sin acción.
+- AF-04: la invitación inicial se encola solo al confirmar una importación
+  administrativa o aprobar filas ejecutivas (cubierto en las pruebas de Fase 1)
+  y por la acción explícita «Invitar»; el `tick` nunca programa invitaciones y
+  no existen `invitations.mode` ni `invitations.wait_hours`.
+- AF-04: ninguna empresa excluida recibe correo; una empresa ya invitada no se
+  invita dos veces.
 - AF-02: con plantilla N1 publicada y correo válido, N1 se encola una sola vez.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import Any, cast
 
 import httpx
 import pytest
@@ -46,7 +50,7 @@ async def _publish(
     kind: str,
     subject: str,
     body: str,
-) -> dict:
+) -> dict[str, Any]:
     created = await client.post(
         TEMPLATES,
         json={"kind": kind, "name": f"Plantilla {kind}", "channel": "correo_texto"},
@@ -65,10 +69,12 @@ async def _publish(
         headers=headers,
     )
     assert published.status_code == 200, published.text
-    return published.json()
+    return cast(dict[str, Any], published.json())
 
 
-async def _invitation_template(client: httpx.AsyncClient, headers: dict[str, str]) -> dict:
+async def _invitation_template(
+    client: httpx.AsyncClient, headers: dict[str, str]
+) -> dict[str, Any]:
     return await _publish(
         client,
         headers,
@@ -188,52 +194,21 @@ async def test_sin_plantilla_publicada_no_se_invita(
     assert response.json()["detail"] == "template_not_published"
 
 
-# ------------------------------ AF-04: modo automático ------------------------------
+# --------------------------- AF-04: solo acción explícita (DEC-10) ---------------------------
 
 
 @pytest.mark.asyncio
-async def test_modo_automatico_envia_una_sola_vez(
+async def test_el_tick_no_programa_invitaciones(
     client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
 ) -> None:
+    """DEC-10: sin `invitations.mode` ni espera; el `tick` no encola invitaciones.
+
+    La invitación inicial solo nace al confirmar una importación administrativa
+    o aprobar filas ejecutivas (EMC-003) y por la acción explícita «Invitar».
+    """
     headers = await _admin(client)
     await _invitation_template(client, headers)
-    await client.put("/v1/admin/settings/invitations.mode", json={"value": "automatico"}, headers=headers)
-
-    company_id = await _eligible_company(db, seed_users["ejecutivo"], "Automatica", "g@auto.com")
-    row = await db.get(Company, company_id)
-    assert row is not None
-    row.created_at = datetime.now(UTC) - timedelta(hours=48)  # supera `invitations.wait_hours`
-    await db.commit()
-
-    first = await client.post("/v1/internal/automation/tick", headers=INTERNAL)
-    assert first.status_code == 200
-    # El efecto observable es la cola de envío (`docs/04` §6.5 devuelve contadores
-    # de vencimientos y avisos, no de invitaciones).
-    tras_primero = (
-        await db.execute(
-            select(OutboundMessage).where(OutboundMessage.idempotency_key == f"invitacion:{company_id}")
-        )
-    ).scalars().all()
-    assert len(tras_primero) == 1
-
-    second = await client.post("/v1/internal/automation/tick", headers=INTERNAL)
-    assert second.status_code == 200
-
-    messages = (
-        await db.execute(
-            select(OutboundMessage).where(OutboundMessage.idempotency_key == f"invitacion:{company_id}")
-        )
-    ).scalars().all()
-    assert len(messages) == 1
-
-
-@pytest.mark.asyncio
-async def test_modo_manual_no_envia_sin_accion(
-    client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
-) -> None:
-    headers = await _admin(client)
-    await _invitation_template(client, headers)
-    await _eligible_company(db, seed_users["ejecutivo"], "Manual", "h@manual.com")
+    await _eligible_company(db, seed_users["ejecutivo"], "Automatica", "g@auto.com")
 
     response = await client.post("/v1/internal/automation/tick", headers=INTERNAL)
     assert response.status_code == 200
@@ -242,6 +217,22 @@ async def test_modo_manual_no_envia_sin_accion(
         await db.execute(select(OutboundMessage).where(OutboundMessage.kind == "invitacion"))
     ).scalars().all()
     assert messages == []
+
+
+@pytest.mark.asyncio
+async def test_claves_de_modo_y_espera_fueron_eliminadas(
+    client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
+) -> None:
+    """DEC-10 (`docs/04` §7.5): `invitations.mode` y `invitations.wait_hours` no existen."""
+    headers = await _admin(client)
+    for key in ("invitations.mode", "invitations.wait_hours"):
+        got = await client.get(f"/v1/admin/settings/{key}", headers=headers)
+        assert got.status_code == 404, (key, got.text)
+        assert got.json()["detail"] == "unknown_key"
+        put = await client.put(
+            f"/v1/admin/settings/{key}", json={"value": "x"}, headers=headers
+        )
+        assert put.status_code == 404, (key, put.text)
 
 
 @pytest.mark.asyncio

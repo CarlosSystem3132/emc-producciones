@@ -17,11 +17,12 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import APIRouter, Depends, Response, status
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select
 
 from app.core.deps import DbSession, require_internal_key
 from app.modules.documents import service as documents_service
+from app.modules.inbound import service as inbound_service
 from app.modules.internal import service as internal_service
 from app.modules.internal import tasks
 from app.modules.notifications.service import notify_admins
@@ -48,6 +49,20 @@ class OutboundResultRequest(BaseModel):
 class SystemAlertRequest(BaseModel):
     workflow: str
     message: str
+
+
+class InboundIngestRequest(BaseModel):
+    """Correo entregado por n8n (`docs/04` §6.5, AF-03B). Cuerpo no confiable."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    message_id: str
+    in_reply_to: str | None = None
+    references: str | None = None
+    sender: str = Field(alias="from")
+    recipient: str = Field(alias="to")
+    subject: str = ""
+    body_text: str = ""
 
 
 async def _record(db: DbSession, workflow: str, processed: int, detail: Any = None) -> None:
@@ -102,6 +117,23 @@ async def document_pdf(document_id: int, claim_token: str, db: DbSession) -> Res
     payload = await documents_service.render_pdf(db, document_id)
     await _record(db, "dispatch_outbound", 1, detail={"document": document_id})
     return Response(content=payload, media_type="application/pdf")
+
+
+@router.post("/inbound/ingest")
+async def inbound_ingest(body: InboundIngestRequest, db: DbSession) -> dict[str, Any]:
+    """Ingreso de correo entrante (`docs/06` AF-03B). Idempotente por `message_id`."""
+    result = await inbound_service.ingest_message(
+        db,
+        message_id=body.message_id,
+        in_reply_to=body.in_reply_to,
+        references=body.references,
+        from_address=body.sender,
+        to_address=body.recipient,
+        subject=body.subject,
+        body_text=body.body_text,
+    )
+    await _record(db, "ingest_inbound", 1, detail={"status": result["status"]})
+    return result
 
 
 @router.post("/automation/tick")

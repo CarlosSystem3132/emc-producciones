@@ -1,10 +1,12 @@
-"""Invitaciones automáticas o manuales (`docs/06` AF-04, `docs/03` §3.8).
+"""Invitación inicial y reenvíos explícitos (`docs/06` AF-04, `docs/03` §3.8).
 
-Reglas idénticas en ambos modos: solo empresas **elegibles**, texto plano de la
-plantilla publicada `invitacion` (sin adjuntos ni píxel) con la frase de baja
-(`docs/06` AF-03 paso 3), lote, separación de `invitations.sending` y lista de
-exclusión. El envío lo hace n8n (AF-03) sobre la cola `outbound_messages`; con el
-envío exitoso la empresa queda en seguimiento «invitada» (`companies.invited_at`).
+Solo empresas **elegibles**, texto plano de la plantilla publicada `invitacion`
+(sin adjuntos ni píxel) con la frase de baja (`docs/06` AF-03 paso 3), lote,
+separación de `invitations.sending` y lista de exclusión. La invitación inicial
+se encola al confirmar una importación administrativa o aprobar filas ejecutivas
+(`docs/12` DEC-10) y los reenvíos solo por acción explícita. El envío lo hace
+n8n (AF-03) sobre la cola `outbound_messages`; con el envío exitoso la empresa
+queda en seguimiento «invitada» (`companies.invited_at`).
 
 La plantilla se rechaza con `template_not_published` si no hay versión publicada:
 sin plantilla no hay contenido que enviar.
@@ -13,7 +15,7 @@ sin plantilla no hay contenido que enviar.
 from __future__ import annotations
 
 import random
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import exists, select
@@ -158,7 +160,7 @@ async def _render_invitation(
     return subject, body
 
 
-async def _schedule_window(db: AsyncSession, index: int):
+async def _schedule_window(db: AsyncSession, index: int) -> datetime:
     """Separación aleatoria entre envíos (`invitations.sending.interval_minutes`)."""
     sending = (await settings_service.get_setting(db, "invitations.sending")) or {}
     interval = sending.get("interval_minutes") or [20, 40]
@@ -179,9 +181,6 @@ async def enqueue_invitation(
     subject, body = await _render_invitation(
         db, company=company, contact=contact, executive=executive, profile=profile
     )
-    executive_email = (
-        getattr(profile, "public_email", None) or getattr(executive, "email", None) or None
-    )
     return await outbound_service.enqueue(
         db,
         kind=outbound_service.KIND_INVITACION,
@@ -191,7 +190,6 @@ async def enqueue_invitation(
         idempotency_key=f"invitacion:{company.id}",
         company_id=company.id,
         contact_id=contact.id if contact is not None else None,
-        reply_to=str(executive_email) if executive_email else None,
         scheduled_at=await _schedule_window(db, index),
     )
 
@@ -238,7 +236,7 @@ async def invite_companies(
     user: User,
     company_ids: list[int],
 ) -> dict[str, Any]:
-    """«Invitar» sobre una selección (`docs/03` §3.8, modo manual)."""
+    """«Invitar» sobre una selección (`docs/03` §3.8, acción explícita)."""
     invited = 0
     skipped: list[dict[str, Any]] = []
     for index, company_id in enumerate(company_ids):
@@ -255,49 +253,3 @@ async def invite_companies(
     await outbound_service.notify_outbound_ready(db)
     return {"invitadas": invited, "omitidas": skipped}
 
-
-async def schedule_automatic(db: AsyncSession, *, limit: int | None = None) -> int:
-    """Invitaciones automáticas del `tick` (`docs/06` AF-02 y AF-04)."""
-    mode = str((await settings_service.get_setting(db, "invitations.mode")) or "manual")
-    if mode != "automatico":
-        return 0
-
-    sending = (await settings_service.get_setting(db, "invitations.sending")) or {}
-    batch = sending.get("batch") or [8, 12]
-    max_batch = limit if limit is not None else int(batch[-1])
-    wait_hours = int(await settings_service.get_numeric_setting(db, "invitations.wait_hours", 24))
-    cutoff = utc_now() - timedelta(hours=wait_hours)
-
-    found = await _invitation_template(db)
-    if found is None:
-        return 0
-
-    candidates = (
-        await db.execute(
-            select(Company)
-            .where(
-                Company.status == "prospecto",
-                Company.do_not_contact.is_(False),
-                Company.invited_at.is_(None),
-                Company.created_at <= cutoff,
-            )
-            .order_by(Company.id)
-            .limit(max_batch * 3)
-        )
-    ).scalars().all()
-
-    scheduled = 0
-    for company in candidates:
-        if scheduled >= max_batch:
-            break
-        motivo = await ineligibility_reason(db, company)
-        if motivo is not None:
-            continue
-        contact = await _primary_contact(db, company)
-        executive, profile = await _executive_of(db, company)
-        message = await enqueue_invitation(
-            db, company=company, contact=contact, executive=executive, profile=profile, index=scheduled
-        )
-        if message is not None:
-            scheduled += 1
-    return scheduled

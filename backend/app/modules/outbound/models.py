@@ -53,6 +53,9 @@ class OutboundMessage(Base):
     to_address: Mapped[str] = mapped_column(String(254), nullable=False)
     subject: Mapped[str] = mapped_column(String(200), nullable=False)
     body: Mapped[str] = mapped_column(Text, nullable=False)
+    #: Buzón central EMC (`docs/04` §4.3): `From` y `Reply-To` nunca son del
+    #: ejecutivo ni del cliente (DEC-07).
+    from_address: Mapped[str] = mapped_column(String(254), nullable=False)
     reply_to: Mapped[str | None] = mapped_column(String(254))
     sender_account_id: Mapped[int | None] = mapped_column(
         ForeignKey("sender_accounts.id", ondelete="SET NULL")

@@ -40,6 +40,7 @@ from app.modules.files.router import admin_router as files_admin
 from app.modules.files.router import exec_router as files_exec
 from app.modules.imports.router import admin_router as imports_admin
 from app.modules.imports.router import exec_router as imports_exec
+from app.modules.inbound.router import admin_router as inbound_admin
 from app.modules.internal.router import router as internal_routes
 from app.modules.leads.router import admin_router as leads_admin
 from app.modules.leads.router import exec_router as leads_exec
@@ -85,6 +86,7 @@ ADMIN_ROUTERS = (
     settings_admin,
     audit_admin,
     outbound_admin,
+    inbound_admin,
     templates_admin,
     documents_admin,
     faq_admin,

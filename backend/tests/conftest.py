@@ -54,7 +54,7 @@ EXEC_PASSWORD = "***"
 
 TABLES = (
     "chat_messages", "conversations", "faq_items",
-    "automation_runs", "notifications", "outbound_messages", "documents",
+    "automation_runs", "notifications", "outbound_messages", "inbound_messages", "documents",
     "template_versions", "templates", "layouts",
     "suppression_list", "import_rows", "imports", "duplicate_candidates",
     "assignment_history", "reservations", "activities", "lead_items", "leads",

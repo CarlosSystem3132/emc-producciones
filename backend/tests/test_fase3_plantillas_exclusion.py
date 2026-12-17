@@ -5,6 +5,8 @@ Cubren `docs/03` §3.6-§3.7, `docs/06` AF-09 y `AGENTS.md` regla 8.
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 import httpx
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -22,16 +24,20 @@ async def _admin(client: httpx.AsyncClient) -> dict[str, str]:
     return await auth_headers(client, ADMIN_EMAIL, ADMIN_PASSWORD)
 
 
-async def _create_template(client: httpx.AsyncClient, headers: dict[str, str], **overrides) -> dict:
+async def _create_template(
+    client: httpx.AsyncClient, headers: dict[str, str], **overrides: Any
+) -> dict[str, Any]:
     payload = {"kind": "invitacion", "name": "Invitación por correo", "channel": "correo_texto"}
     payload.update(overrides)
     response = await client.post(TEMPLATES, json=payload, headers=headers)
     assert response.status_code == 201, response.text
-    return response.json()
+    return cast(dict[str, Any], response.json())
 
 
 @pytest.mark.asyncio
-async def test_admin_crea_version_y_publica_plantilla(client, seed_users):
+async def test_admin_crea_version_y_publica_plantilla(
+    client: httpx.AsyncClient, seed_users: dict[str, int]
+) -> None:
     headers = await _admin(client)
     template = await _create_template(client, headers)
     assert template["status"] == "borrador"
@@ -56,7 +62,9 @@ async def test_admin_crea_version_y_publica_plantilla(client, seed_users):
 
 
 @pytest.mark.asyncio
-async def test_numeracion_de_versiones_es_correlativa(client, seed_users):
+async def test_numeracion_de_versiones_es_correlativa(
+    client: httpx.AsyncClient, seed_users: dict[str, int]
+) -> None:
     headers = await _admin(client)
     template = await _create_template(client, headers)
     for _ in range(2):
@@ -72,7 +80,9 @@ async def test_numeracion_de_versiones_es_correlativa(client, seed_users):
 
 
 @pytest.mark.asyncio
-async def test_ejecutivo_no_puede_crear_ni_publicar(client, seed_users):
+async def test_ejecutivo_no_puede_crear_ni_publicar(
+    client: httpx.AsyncClient, seed_users: dict[str, int]
+) -> None:
     exec_headers = await auth_headers(client, EXEC_EMAIL, EXEC_PASSWORD)
     response = await client.post(
         TEMPLATES,
@@ -83,7 +93,9 @@ async def test_ejecutivo_no_puede_crear_ni_publicar(client, seed_users):
 
 
 @pytest.mark.asyncio
-async def test_tipo_de_plantilla_invalido_se_rechaza(client, seed_users):
+async def test_tipo_de_plantilla_invalido_se_rechaza(
+    client: httpx.AsyncClient, seed_users: dict[str, int]
+) -> None:
     headers = await _admin(client)
     response = await client.post(
         TEMPLATES,
@@ -94,7 +106,9 @@ async def test_tipo_de_plantilla_invalido_se_rechaza(client, seed_users):
 
 
 @pytest.mark.asyncio
-async def test_version_de_otra_plantilla_da_404(client, seed_users):
+async def test_version_de_otra_plantilla_da_404(
+    client: httpx.AsyncClient, seed_users: dict[str, int]
+) -> None:
     headers = await _admin(client)
     first = await _create_template(client, headers)
     second = await _create_template(client, headers, name="Otra")
@@ -115,7 +129,9 @@ async def test_version_de_otra_plantilla_da_404(client, seed_users):
 
 
 @pytest.mark.asyncio
-async def test_correo_sin_asunto_no_se_publica(client, seed_users):
+async def test_correo_sin_asunto_no_se_publica(
+    client: httpx.AsyncClient, seed_users: dict[str, int]
+) -> None:
     headers = await _admin(client)
     template = await _create_template(client, headers)
     version = (
@@ -135,7 +151,9 @@ async def test_correo_sin_asunto_no_se_publica(client, seed_users):
 
 
 @pytest.mark.asyncio
-async def test_solo_una_plantilla_predeterminada_por_tipo(client, seed_users):
+async def test_solo_una_plantilla_predeterminada_por_tipo(
+    client: httpx.AsyncClient, seed_users: dict[str, int]
+) -> None:
     headers = await _admin(client)
     first = await _create_template(client, headers, is_default=True)
     second = await _create_template(client, headers, name="Segunda", is_default=True)
@@ -146,7 +164,9 @@ async def test_solo_una_plantilla_predeterminada_por_tipo(client, seed_users):
 
 
 @pytest.mark.asyncio
-async def test_exclusion_normaliza_y_rechaza_duplicados(client, seed_users):
+async def test_exclusion_normaliza_y_rechaza_duplicados(
+    client: httpx.AsyncClient, seed_users: dict[str, int]
+) -> None:
     headers = await _admin(client)
     created = await client.post(
         SUPPRESSION,
@@ -164,7 +184,9 @@ async def test_exclusion_normaliza_y_rechaza_duplicados(client, seed_users):
 
 
 @pytest.mark.asyncio
-async def test_exclusion_de_dominio_quita_arroba(client, seed_users):
+async def test_exclusion_de_dominio_quita_arroba(
+    client: httpx.AsyncClient, seed_users: dict[str, int]
+) -> None:
     headers = await _admin(client)
     response = await client.post(
         SUPPRESSION, json={"kind": "dominio", "value": "@competencia.com"}, headers=headers
@@ -174,7 +196,9 @@ async def test_exclusion_de_dominio_quita_arroba(client, seed_users):
 
 
 @pytest.mark.asyncio
-async def test_exclusion_se_puede_retirar(client, seed_users):
+async def test_exclusion_se_puede_retirar(
+    client: httpx.AsyncClient, seed_users: dict[str, int]
+) -> None:
     headers = await _admin(client)
     created = (
         await client.post(
@@ -190,7 +214,9 @@ async def test_exclusion_se_puede_retirar(client, seed_users):
 
 
 @pytest.mark.asyncio
-async def test_ejecutivo_no_administra_exclusion(client, seed_users):
+async def test_ejecutivo_no_administra_exclusion(
+    client: httpx.AsyncClient, seed_users: dict[str, int]
+) -> None:
     exec_headers = await auth_headers(client, EXEC_EMAIL, EXEC_PASSWORD)
     response = await client.post(
         SUPPRESSION, json={"kind": "email", "value": "a@b.com"}, headers=exec_headers
@@ -199,7 +225,9 @@ async def test_ejecutivo_no_administra_exclusion(client, seed_users):
 
 
 @pytest.mark.asyncio
-async def test_tope_diario_se_actualiza_y_admite_sin_tope(client, db: AsyncSession, seed_users):
+async def test_tope_diario_se_actualiza_y_admite_sin_tope(
+    client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
+) -> None:
     account = SenderAccount(email="ventas@expoinmobiliariayconstruccion.com", status="activa", daily_cap=200)
     db.add(account)
     await db.commit()
@@ -214,7 +242,9 @@ async def test_tope_diario_se_actualiza_y_admite_sin_tope(client, db: AsyncSessi
 
 
 @pytest.mark.asyncio
-async def test_tope_diario_no_acepta_negativos(client, db: AsyncSession, seed_users):
+async def test_tope_diario_no_acepta_negativos(
+    client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
+) -> None:
     account = SenderAccount(email="ventas@expoinmobiliariayconstruccion.com", status="activa", daily_cap=200)
     db.add(account)
     await db.commit()

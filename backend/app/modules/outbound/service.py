@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 import httpx
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import ColumnElement, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import utc_now
@@ -25,6 +25,7 @@ from app.core.errors import ProblemError
 from app.modules.companies.models import Company, Contact
 from app.modules.companies.repository import normalize_phone
 from app.modules.outbound.models import OutboundMessage, SuppressionList
+from app.modules.settings import service as settings_service
 from app.modules.settings.models import SenderAccount
 
 STATUS_EN_COLA = "en_cola"
@@ -51,6 +52,15 @@ RETRY_BACKOFF_MINUTES = (5, 15, 45)
 MAX_ATTEMPTS = len(RETRY_BACKOFF_MINUTES) + 1
 # Freno de la cuenta: fallos duros seguidos que la pausan (`docs/06` AF-03 paso 5).
 HARD_FAILURE_LIMIT = 5
+# Buzón central EMC (`docs/12` DEC-07): `From` y `Reply-To` de todo envío.
+CENTRAL_MAILBOX_DEFAULT = "ventas@expoinmobiliariayconstruccion.com"
+
+
+async def central_mailbox(db: AsyncSession) -> str:
+    """Correo de envío configurado (`docs/03` §3.12) o el buzón de DEC-07."""
+    org = (await settings_service.get_setting(db, "org.profile")) or {}
+    email = org.get("email") if isinstance(org, dict) else None
+    return str(email).strip() if email else CENTRAL_MAILBOX_DEFAULT
 
 
 async def enqueue(
@@ -65,10 +75,14 @@ async def enqueue(
     contact_id: int | None = None,
     lead_id: int | None = None,
     document_id: int | None = None,
-    reply_to: str | None = None,
     scheduled_at: datetime | None = None,
 ) -> OutboundMessage | None:
-    """Encola un mensaje. Devuelve `None` si la clave ya existe (nunca duplica)."""
+    """Encola un mensaje. Devuelve `None` si la clave ya existe (nunca duplica).
+
+    `from_address` y `reply_to` son siempre el buzón central EMC (`docs/04`
+    §4.3, DEC-07): el correo del ejecutivo es dato de perfil, no destino de
+    respuestas.
+    """
     if kind not in KINDS:
         raise ValueError(f"kind desconocido: {kind}")
     existing = (
@@ -79,6 +93,7 @@ async def enqueue(
     if existing is not None:
         return None
 
+    central = await central_mailbox(db)
     message = OutboundMessage(
         company_id=company_id,
         contact_id=contact_id,
@@ -88,7 +103,8 @@ async def enqueue(
         to_address=to_address,
         subject=subject,
         body=body,
-        reply_to=reply_to,
+        from_address=central,
+        reply_to=central,
         status=STATUS_EN_COLA,
         scheduled_at=scheduled_at or utc_now(),
         idempotency_key=idempotency_key,
@@ -128,11 +144,11 @@ async def suppression_reason_for(
     """
     address = (to_address or "").strip().lower()
     domain = address.split("@")[-1] if "@" in address else None
-    value_clauses = [SuppressionList.value == address]
+    value_clauses: list[ColumnElement[bool]] = [SuppressionList.value == address]
     if domain:
         value_clauses.append(SuppressionList.value == domain)
 
-    classes: list[object] = [
+    classes: list[ColumnElement[bool]] = [
         and_(SuppressionList.kind.in_(("email", "dominio")), or_(*value_clauses))
     ]
     phones = await _contact_phones(db, contact_id)
@@ -304,6 +320,8 @@ async def claim(db: AsyncSession, *, limit: int = 10) -> list[dict[str, Any]]:
         message.claimed_at = now
         message.claim_token = secrets.token_urlsafe(24)
         message.sender_account_id = sender.id if sender is not None else None
+        if sender is not None:
+            message.from_address = sender.email
         message.attempts += 1
         delivered.append(
             {

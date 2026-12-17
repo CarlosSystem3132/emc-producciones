@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import httpx
 from sqlalchemy import select
@@ -83,7 +84,7 @@ async def test_dos_ejecuciones_simultaneas_no_duplican_envio(db: AsyncSession) -
     engine = make_engine()
     factory = async_sessionmaker(engine, expire_on_commit=False)
 
-    async def claim() -> list[dict]:
+    async def claim() -> list[dict[str, Any]]:
         async with factory() as session:
             return await outbound_service.claim(session, limit=10)
 
@@ -177,10 +178,12 @@ async def test_tick_libera_bloqueo_vencido_sin_plantilla_n1(
     from app.modules.companies.models import Company
     from app.modules.leads.service import create_lead
 
-    company = await seed_company(db, "Constructora del Sur", owner=seed_users["ejecutivo"])
+    company_id = await seed_company(db, "Constructora del Sur", owner=seed_users["ejecutivo"])
+    company = await db.get(Company, company_id)
+    assert company is not None
     lead = await create_lead(
         db,
-        company=await db.get(Company, company),
+        company=company,
         contact=None,
         executive_id=seed_users["ejecutivo"],
         origin="web",
@@ -222,9 +225,11 @@ async def test_tick_no_duplica_alerta_de_bloqueo_por_expirar(
     from app.modules.companies.models import Company
     from app.modules.leads.service import create_lead
 
-    company = await seed_company(db, "Inmobiliaria Norte", owner=seed_users["ejecutivo"])
+    company_id = await seed_company(db, "Inmobiliaria Norte", owner=seed_users["ejecutivo"])
+    company = await db.get(Company, company_id)
+    assert company is not None
     lead = await create_lead(
-        db, company=await db.get(Company, company), contact=None,
+        db, company=company, contact=None,
         executive_id=seed_users["ejecutivo"], origin="web", message="", stands=[],
     )
     stand = await db.get(Stand, seed_catalog["stand_a"])

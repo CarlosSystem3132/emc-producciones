@@ -31,7 +31,6 @@ from app.modules.dashboard import service as dashboard_service
 from app.modules.internal import service as internal_service
 from app.modules.leads.models import Lead
 from app.modules.notifications.service import notify_admins, notify_user
-from app.modules.outbound import invitations as invitations_service
 from app.modules.outbound import service as outbound_service
 from app.modules.outbound.models import OutboundMessage
 from app.modules.settings.service import get_numeric_setting, get_setting
@@ -60,7 +59,6 @@ async def run_tick(db: AsyncSession) -> dict[str, Any]:
         + await alert_expiring_negotiations(db)
         + await alert_leads_without_first_contact(db)
     )
-    invitations = await invitations_service.schedule_automatic(db)
     requeued = await requeue_stale_claims(db)
     health_problems = await check_automation_health(db)
     await internal_service.record_automation_run(
@@ -69,13 +67,11 @@ async def run_tick(db: AsyncSession) -> dict[str, Any]:
         processed=initial_holds_released
         + negotiations_expired
         + warnings_created
-        + invitations
         + requeued,
         detail={
             "initial_holds_released": initial_holds_released,
             "negotiations_expired": negotiations_expired,
             "warnings_created": warnings_created,
-            "invitations_scheduled": invitations,
             "requeued": requeued,
             "health": health_problems,
         },

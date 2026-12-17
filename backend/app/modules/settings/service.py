@@ -32,8 +32,6 @@ SETTING_KEYS: dict[str, Any] = {
     "pricing.proposal_validity": None,
     "stand.basic_benefits": [],
     "legal.texts": {},
-    "invitations.mode": "manual",
-    "invitations.wait_hours": 24,
     "invitations.sending": {
         "batch": [8, 12], "interval_minutes": [20, 40], "window": "08:30-18:00",
     },
