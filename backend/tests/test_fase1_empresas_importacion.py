@@ -252,6 +252,7 @@ async def test_no_contactar_entra_a_lista_de_exclusion_y_cancela_envios(
     envio = (
         await db.execute(select(OutboundMessage).where(OutboundMessage.company_id == company_id))
     ).scalars().first()
+    assert envio is not None
     assert envio.status == "cancelado"
 
 
@@ -264,6 +265,7 @@ async def test_seguimiento_derivado(
     await seed_company(db, "Sin Seguimiento Uno")
     invitada_id = await seed_company(db, "Invitada Uno")
     invitada = await db.get(Company, invitada_id)
+    assert invitada is not None
     invitada.invited_at = datetime.now(UTC)
     await db.commit()
 
@@ -276,3 +278,38 @@ async def test_seguimiento_derivado(
         "/v1/admin/companies", params={"seguimiento": "invitada"}, headers=headers
     )
     assert [i["legal_name"] for i in filtrada.json()["items"]] == ["Invitada Uno"]
+
+
+async def test_importacion_sin_canales_de_contacto_queda_sin_contacto(
+    client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
+) -> None:
+    """`docs/03` §3.2: sin correo, WhatsApp ni teléfono la empresa queda
+    «sin_contacto», aunque la fila traiga solo el nombre del contacto."""
+    headers = await auth_headers(client, ADMIN_EMAIL, ADMIN_PASSWORD)
+    preview = await client.post(
+        "/v1/admin/imports",
+        json={"rows": [
+            {"legal_name": "Sin Canal Uno", "country": "Bolivia", "contact_name": "Ana"},
+            {"legal_name": "Sin Canal Dos", "country": "Bolivia"},
+            {"legal_name": "Con Correo", "country": "Bolivia", "contact_email": "a@correo.com"},
+            {"legal_name": "Con WhatsApp", "country": "Bolivia", "contact_whatsapp": "+59170000004"},
+        ]},
+        headers=headers,
+    )
+    assert preview.status_code == 201, preview.text
+    confirm = await client.post(
+        f"/v1/admin/imports/{preview.json()['id']}/confirm",
+        json={"assignment_mode": "sin_asignar"}, headers=headers,
+    )
+    assert confirm.status_code == 200, confirm.text
+
+    estados = {
+        c.legal_name: c.contact_status
+        for c in (await db.execute(select(Company))).scalars()
+    }
+    assert estados == {
+        "Sin Canal Uno": "sin_contacto",
+        "Sin Canal Dos": "sin_contacto",
+        "Con Correo": "con_contacto",
+        "Con WhatsApp": "con_contacto",
+    }

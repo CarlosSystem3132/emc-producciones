@@ -10,6 +10,7 @@ import os
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 
 # Deben definirse antes de importar `app` (la configuración se lee al arrancar).
 os.environ.setdefault("DATABASE_URL", "postgresql+asyncpg://emc:emc@127.0.0.1:55432/emc_test")
@@ -199,7 +200,9 @@ async def seed_catalog(db: AsyncSession) -> dict[str, int]:
     return await make_seed_catalog(db)
 
 
-async def seed_company(db: AsyncSession, legal_name: str, owner: int | None = None, **kw) -> int:
+async def seed_company(
+    db: AsyncSession, legal_name: str, owner: int | None = None, **kw: Any
+) -> int:
     from app.modules.companies.repository import create_company
 
     company = await create_company(

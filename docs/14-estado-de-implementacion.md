@@ -1,6 +1,6 @@
 # Estado real de la implementación
 
-**Fecha:** 16 de diciembre de 2026 · **Alcance:** inventario verificado del código frente a `docs/01`–`docs/13`
+**Fecha:** 17 de diciembre de 2026 · **Alcance:** inventario verificado del código frente a `docs/01`–`docs/13`
 
 ---
 
@@ -101,8 +101,8 @@ siguen siendo delgados: delegan en `tasks` y en los servicios del dominio.
 
 ## 4. Pruebas
 
-157 funciones de prueba en `backend/tests` que producen **167 casos** (hay
-parametrizaciones). Todas en verde en la validación de las fases 0 y 1.
+174 funciones de prueba en `backend/tests` que producen **184 casos** (hay
+parametrizaciones). Todas en verde al cerrar la Fase 1.
 
 | Archivo | Funciones | Área |
 |---|---|---|
@@ -112,7 +112,12 @@ parametrizaciones). Todas en verde en la validación de las fases 0 y 1.
 | `test_fase1_estados_stand.py` | 10 | Fase 1 · máquina de estados y bloqueo atómico |
 | `test_fase1_negociacion.py` | 8 | Fase 1 · negociación, confirmación, extensión y vencimiento |
 | `test_fase1_stands_oportunidad.py` | 6 | Fase 1 · «Cambiar stand» y «Agregar stand» |
-| `test_fase1_*.py` (resto) | 27 | Fase 1 · precio, empresas, importación, permisos |
+| `test_fase1_asignacion_cartera.py` | 4 | Fase 1 · cartera activa, cursor rotativo y concurrencia |
+| `test_fase1_empresas_importacion.py` | 9 | Fase 1 · empresas, importación CSV, duplicados y exclusión |
+| `test_fase1_oportunidades.py` | 9 | Fase 1 · etapas, actividades, reasignación y venta directa |
+| `test_fase1_permisos.py` | 5 | Fase 1 · permisos entre ejecutivos |
+| `test_fase1_precio.py` | 6 | Fase 1 · regla de precio, topes y snapshot |
+| `test_fase1_aprobacion_importaciones.py` | 11 | Fase 1 · aprobación de importaciones de ejecutivos |
 | `test_fase2_*.py` (3 archivos) | 26 | Fase 2 · solicitud pública, automatización |
 | `test_fase3_*.py` (3 archivos) | 40 | Fase 3 · plantillas, documentos, invitaciones |
 | `test_fase4_chat.py` | 12 | Fase 4 · chat solo FAQ |
@@ -148,9 +153,11 @@ documental o de comentarios.
 | DEV-16 | La liberación de una reserva descartaba el lead por defecto; AF-07 exige que permanezca en su etapa salvo descarte explícito con motivo | `docs/06` AF-07 · `docs/05` §2.5 | B | **Corregido en Fase 1** |
 | DEV-17 | `invitations.mode` y `invitations.wait_hours` siguen como claves de ajuste y como regla en `outbound/invitations.py`, aunque `docs/12` las eliminó en v1.5 | `docs/12` DEC-10 · `docs/04` §7.5 | B | **Pendiente · Fase 3** |
 | DEV-18 | Faltaban `POST /leads/{id}/change-stand` y `POST /leads/{id}/add-stand` (admin y ejecutivo) | `docs/04` §6.3 y §6.4 | A | **Corregido en Fase 1** |
-| DEV-19 | La importación ejecutiva expone `POST /imports/{id}/confirm` en vez de `/submit`, y faltan `/imports/pending`, aprobación/rechazo por fila y por lote | `docs/04` §6.3 y §6.4 · `docs/12` DEC-05 | A | **Pendiente · Fase 1** |
+| DEV-19 | La importación ejecutiva expone `POST /imports/{id}/confirm` en vez de `/submit`, y faltan `/imports/pending`, aprobación/rechazo por fila y por lote | `docs/04` §6.3 y §6.4 · `docs/12` DEC-05 | A | **Corregido en Fase 1** |
 | DEV-20 | `GET /leads` y `GET /leads/{id}` no devolvían `items` (stands y paquetes de la oportunidad) | `docs/04` §6.4 | A | **Corregido en Fase 1** |
-| DEV-21 | `imports` e `import_rows` no modelan `submitted_by_exec_id`, `reviewed_by`, `reviewed_at`, `approved_at` ni `rejection_reason`, y sus estados no son los de `docs/04` §1.3 | `docs/04` §1.3 · `docs/12` §4 | A | **Pendiente · Fase 1** |
+| DEV-21 | `imports` e `import_rows` no modelan `submitted_by_exec_id`, `reviewed_by`, `reviewed_at`, `approved_at` ni `rejection_reason`, y sus estados no son los de `docs/04` §1.3 | `docs/04` §1.3 · `docs/12` §4 | A | **Corregido en Fase 1** |
+| DEV-22 | `POST /imports/{id}/confirm` aceptaba importaciones de ejecutivo y podía crear sus empresas fuera de la cartera del remitente | `docs/04` §6.3 («solo carga administrativa») · `docs/12` DEC-05 | B | **Corregido en Fase 1** |
+| DEV-23 | Una fila de importación sin correo, WhatsApp ni teléfono quedaba `con_contacto` aunque solo traiga el nombre del contacto | `docs/03` §3.2 | C | **Corregido en Fase 1** |
 
 ### 5.1 Defectos de ejecución detectados y corregidos
 
@@ -168,8 +175,8 @@ se corrigen al detectarlos, con independencia de la fase en la que trabajen:
 | Herramienta | Estado | Detalle |
 |---|---|---|
 | `ruff check` | En verde | — |
-| `mypy` (estricto) | 27 errores pendientes | Sin errores en Fase 0 ni en el núcleo de Fase 1 (`core`, `auth`, `users`, `internal`, `stands`, `reservations`, `settings`, `leads`, `companies`); restantes: `documents` 11, `templates` 3, `outbound` 3, `dashboard` 3, `reports` 2, `faq` 2, `chat` 2, `files` 1 |
-| `pytest` | **167 en verde** | 0 fallos; ~21 min en el entorno de validación (base PostgreSQL 16.16 local) |
+| `mypy` (estricto) | 27 errores pendientes | Cero errores en el código y las pruebas de las fases 0 y 1 (`core`, `auth`, `users`, `internal`, `stands`, `reservations`, `settings`, `leads`, `companies`, `imports`, `assignment`, `duplicates`, `pricing`, `packages`, `audit`, `scripts/seed_local.py` y `tests/` de esas fases). Restantes, todos en módulos y pruebas de fases posteriores: `documents` 11, `dashboard` 3, `templates` 3, `outbound` 3, `reports` 2, `faq` 2, `chat` 2, `files` 1 (los 27 ya registrados) y 32 avisos de tipado en las pruebas de las fases 2 a 5 (`test_fase2_*`, `test_fase3_*`, `test_fase4_chat`, `test_fase5_respaldo`), que se cierran con su fase |
+| `pytest` | **184 en verde** | 0 fallos (base PostgreSQL 16.16 local) |
 
 La corrección de `mypy` avanza con cada fase: se cierran los errores de los módulos
 que toca la fase. Los paquetes de tipos de `boto3` y `openpyxl` **no** se agregan
@@ -196,12 +203,10 @@ declarada en `pyproject.toml`, igual que la de WeasyPrint.
 Una fase a la vez (`AGENTS.md` regla 13), cerrando las desviaciones de la fase antes
 de pasar a la siguiente:
 
-1. **Fase 0** — fundamentos: DEV-01, DEV-02, DEV-03, DEV-08, DEV-09, DEV-10, DEV-11, DEV-12.
-2. **Fase 1** — núcleo comercial: DEV-05, DEV-06, DEV-07, DEV-15, DEV-16, DEV-18 y
-   DEV-20 (cerrados); DEV-19 y DEV-21 en curso. Validación de estados, precio,
-   asignación, importación y permisos frente a `docs/04` §1.8, §2, §3, §5.
+1. **Fase 0** — fundamentos: DEV-01, DEV-02, DEV-03, DEV-08, DEV-09, DEV-10, DEV-11, DEV-12. **Cerrada.**
+2. **Fase 1** — núcleo comercial: DEV-05, DEV-06, DEV-07, DEV-15, DEV-16, DEV-18, DEV-20, DEV-19, DEV-21, DEV-22 y DEV-23 **cerrados**. Validación de estados, precio, asignación, importación y permisos frente a `docs/04` §1.8, §2, §3, §5. **Fase cerrada.**
 3. **Fase 2** — sitio y panel del ejecutivo: AF-02.
-4. **Fase 3** — documentos e invitaciones: DEV-04 (correo entrante).
+4. **Fase 3** — documentos e invitaciones: DEV-04 (correo entrante) y DEV-17 (claves `invitations.mode` y `invitations.wait_hours`).
 5. **Fase 4** — chat solo FAQ.
 6. **Fase 5** — reportes y endurecimiento: DEV-13.
 7. **Fase 6** — aceptación.

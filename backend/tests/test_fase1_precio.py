@@ -27,6 +27,7 @@ from tests.conftest import (
 async def test_precio_sin_paquete(db: AsyncSession) -> None:
     catalog = await make_seed_catalog(db)
     stand = await db.get(Stand, catalog["stand_a"])
+    assert stand is not None
     assert pricing.stand_list_price(stand) == Decimal("900.00")
 
 
@@ -34,6 +35,8 @@ async def test_paquete_reemplaza_precio_y_no_se_suma(db: AsyncSession) -> None:
     catalog = await make_seed_catalog(db)
     stand = await db.get(Stand, catalog["stand_a"])
     package = await db.get(Package, catalog["package"])
+    assert stand is not None
+    assert package is not None
     assert pricing.list_price(stand, package) == Decimal("2500")
     assert pricing.list_price(stand, package) != pricing.stand_list_price(stand) + package.price
 
@@ -42,6 +45,8 @@ async def test_paquete_no_aplicable_rechazado(db: AsyncSession) -> None:
     catalog = await make_seed_catalog(db)
     stand = await db.get(Stand, catalog["stand_a"])
     package = await db.get(Package, catalog["package"])
+    assert stand is not None
+    assert package is not None
     package.applies_to = "exterior"
     await db.commit()
     with pytest.raises(ProblemError):
@@ -96,6 +101,7 @@ async def test_snapshot_de_precio_en_la_reserva(
 async def test_precio_final_editable_por_debajo_del_limite(db: AsyncSession) -> None:
     catalog = await make_seed_catalog(db)
     stand = await db.get(Stand, catalog["stand_a"])
+    assert stand is not None
     base, final, discount, snapshot = pricing.resolve_prices(
         stand, None, None, Decimal("810.00"), is_admin=True, exec_max_pct=Decimal("0")
     )

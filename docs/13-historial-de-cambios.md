@@ -1,7 +1,7 @@
 # Historial de cambios — documentación EMC v1.5
 
-**Fecha:** 16 de diciembre de 2026  
-**Base:** paquete documental v1.4 entregado por el propietario  
+**Fecha:** 16 de diciembre de 2026
+**Base:** paquete documental v1.4 entregado por el propietario
 **Estado:** documentación funcional y técnica consolidada; pendiente de implementación y pruebas de aceptación en código.
 
 ## 1. Cambios principales
@@ -120,3 +120,41 @@ las respuestas de oportunidades (`docs/04` §6.4).
 
 Pendiente en Fase 1: aprobación de importaciones de ejecutivos (`docs/12` DEC-05,
 `docs/14` DEV-19 y DEV-21).
+
+## 8. Validación del código — Fase 1, importaciones con aprobación (17 de diciembre de 2026)
+
+Cierre de la Fase 1 (`docs/09` §1): se completa la aprobación administrativa de
+las importaciones de ejecutivos (DEV-19 y DEV-21, `docs/12` DEC-05) y se ajustan
+dos reglas de la importación. Detalle de desviaciones en `docs/14` §5.
+
+- **Superficie de importación idéntica a `docs/04` §6.3 y §6.4:** en
+  `/v1/admin`, `GET /imports/pending`, `POST /imports/{id}/confirm` (solo carga
+  administrativa), `POST /imports/{id}/rows/{row_id}/approve|reject` y
+  `POST /imports/{id}/approve-batch|reject-batch`; en `/v1/exec`,
+  `POST /imports/{id}/submit`, que deja la carga en `pendiente_aprobacion` sin
+  crear cartera ni enviar correo (EMC-002). La presentación es idempotente.
+- **Columnas de revisión** (`docs/04` §1.3, migración `0013`): en `imports`,
+  `submitted_by_exec_id`, `reviewed_by`, `reviewed_at` y `assignment_mode`; en
+  `import_rows`, `approved_at` y `rejection_reason`. Estados de la importación
+  `procesando`, `pendiente_aprobacion`, `aprobada`, `rechazada` y `parcial`, y
+  resultado por fila `pendiente`, `aprobada`, `rechazada`, `duplicada` y `error`.
+- **Aprobación por fila y por lote:** la aprobación crea solo las filas nuevas en
+  la cartera del ejecutivo remitente y encola la invitación inicial si es
+  elegible (EMC-003); las filas duplicadas conservan la empresa existente y su
+  propietario, sin segunda empresa ni invitación (EMC-004); el rechazo conserva
+  la fila y el motivo. Una decisión ya tomada no se vuelve a aplicar.
+- **`confirm` es solo para cargas del administrador** (`docs/04` §6.3): una
+  importación de ejecutivo, presentada o en borrador, responde
+  `not_admin_import`. Su cartera solo se incorpora mediante la revisión de
+  filas, de modo que las empresas aprobadas siempre quedan a nombre del
+  remitente y nunca se reasignan por confirmación directa.
+- **«Sin contacto» en importaciones** (`docs/03` §3.2): una fila sin correo,
+  WhatsApp ni teléfono crea la empresa como `sin_contacto`, aunque traiga el
+  nombre del contacto.
+- **Pruebas:** `tests/test_fase1_aprobacion_importaciones.py` (11 funciones) y
+  `tests/test_fase1_empresas_importacion.py` (9 funciones) cubren EMC-002,
+  EMC-003 y EMC-004, más los tres modos de asignación administrativa
+  (`docs/12` §4) y las reglas de duplicados. La suite completa queda en verde.
+- **Calidad:** `ruff` en verde y `mypy` sin errores en el código y las pruebas
+  de las fases 0 y 1; los errores restantes pertenecen a los módulos y pruebas
+  de las fases 2 a 5 (`docs/14` §5.2).

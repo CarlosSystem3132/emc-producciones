@@ -8,6 +8,7 @@ import getpass
 import os
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any, cast
 from urllib.parse import urlsplit
 
 from sqlalchemy import select
@@ -167,7 +168,7 @@ USER_PASSWORD_ENV = {
     LOCAL_USERS[2][0]: "LOCAL_EXECUTIVE_2_PASSWORD",
 }
 
-LOCAL_FAQS = (
+LOCAL_FAQS: tuple[dict[str, Any], ...] = (
     {
         "question": "¿Cuándo se realizará la Expo EMC El Alto 2027?",
         "answer": "La Expo Inmobiliaria y Construcción EMC El Alto 2027 se realizará los días 21, 22 y 23 de abril de 2027.",
@@ -473,13 +474,16 @@ Si no desea recibir más información, responda con la palabra NO ENVIAR."""
             )
             db.add(template)
             await db.flush()
+            blocks: Any
             if kind == "invitacion_comercial" and channel == "pdf":
                 # Se crea con el tipo especial ya validado por la plantilla de diseño.
                 blocks = body_source
             elif channel == "pdf":
                 blocks = [
                     {"id": block_id, "tipo": block_type, "contenido": content, "locked": locked}
-                    for block_id, block_type, content, locked in body_source
+                    for block_id, block_type, content, locked in cast(
+                        "list[tuple[str, str, str, bool]]", body_source
+                    )
                 ]
             else:
                 blocks = body_source

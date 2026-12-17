@@ -19,6 +19,7 @@ from app.modules.companies.models import Company
 from app.modules.leads.models import Lead
 from app.modules.leads.service import create_lead
 from app.modules.notifications.models import Notification
+from app.modules.packages.models import Package
 from app.modules.stands import service as stands_service
 from app.modules.stands.models import Stand, StandEvent
 from tests.conftest import (
@@ -34,12 +35,21 @@ from tests.conftest import (
 )
 
 
+async def _stand(db: AsyncSession, stand_id: int) -> Stand:
+    """Carga un stand que debe existir en el catálogo de la prueba."""
+    stand = await db.get(Stand, stand_id)
+    assert stand is not None
+    return stand
+
+
 async def _new_lead(
     db: AsyncSession, company_id: int, executive_id: int | None, stand_ids: list[int]
 ) -> Lead:
     company = await db.get(Company, company_id)
     assert company is not None
-    stands = [(await db.get(Stand, sid), None) for sid in stand_ids]
+    stands: list[tuple[Stand, Package | None]] = [
+        (await _stand(db, sid), None) for sid in stand_ids
+    ]
     return await create_lead(
         db,
         company=company,
@@ -166,6 +176,7 @@ async def test_toma_de_bloqueo_vencido_registra_expiracion(
 async def test_transicion_invalida_rechazada(db: AsyncSession) -> None:
     catalog = await make_seed_catalog(db)
     stand = await db.get(Stand, catalog["stand_a"])
+    assert stand is not None
     with pytest.raises(ProblemError) as exc:
         await stands_service.manual_transition(
             db, stand, to_status="vendido", actor_id=1, is_admin=True
@@ -180,7 +191,7 @@ async def test_venta_exige_monto_y_comprobante_si_hay_anticipo(
     company_id = await seed_company(db, "Empresa Venta", owner=seed_users["ejecutivo"])
     lead = await _new_lead(db, company_id, seed_users["ejecutivo"], [])
     reservation = await stands_service.reserve_stand(
-        db, await db.get(Stand, catalog["stand_a"]), lead,
+        db, await _stand(db, catalog["stand_a"]), lead,
         executive_id=seed_users["ejecutivo"], package=None,
         discount_pct=None, final_price=None, is_admin=False, exec_max_pct=Decimal("0"),
     )
@@ -236,7 +247,7 @@ async def test_liberar_reserva_devuelve_stand_y_etapa(
     company_id = await seed_company(db, "Empresa Liberar", owner=seed_users["ejecutivo"])
     lead = await _new_lead(db, company_id, seed_users["ejecutivo"], [])
     reservation = await stands_service.reserve_stand(
-        db, await db.get(Stand, catalog["stand_a"]), lead,
+        db, await _stand(db, catalog["stand_a"]), lead,
         executive_id=seed_users["ejecutivo"], package=None,
         discount_pct=None, final_price=None, is_admin=False, exec_max_pct=Decimal("0"),
     )
@@ -263,6 +274,7 @@ async def test_cancelar_venta_es_solo_admin_y_con_motivo(
     company_id = await seed_company(db, "Empresa Cancela", owner=seed_users["ejecutivo"])
     lead = await _new_lead(db, company_id, seed_users["ejecutivo"], [])
     stand = await db.get(Stand, catalog["stand_a"])
+    assert stand is not None
     reservation = await stands_service.reserve_stand(
         db, stand, lead,
         executive_id=seed_users["ejecutivo"], package=None,
@@ -314,6 +326,7 @@ async def test_inhabilitar_stand_con_reserva_activa(
     company_id = await seed_company(db, "Empresa Disable", owner=seed_users["ejecutivo"])
     lead = await _new_lead(db, company_id, seed_users["ejecutivo"], [])
     stand = await db.get(Stand, catalog["stand_a"])
+    assert stand is not None
     await stands_service.reserve_stand(
         db, stand, lead,
         executive_id=seed_users["ejecutivo"], package=None,

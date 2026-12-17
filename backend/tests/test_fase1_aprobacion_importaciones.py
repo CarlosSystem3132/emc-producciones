@@ -11,6 +11,8 @@ Escenarios de aceptación que se comprueban aquí (`docs/12` §6):
 
 from __future__ import annotations
 
+from typing import Any
+
 import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,7 +38,9 @@ async def _admin(client: httpx.AsyncClient) -> dict[str, str]:
     return await auth_headers(client, ADMIN_EMAIL, ADMIN_PASSWORD)
 
 
-async def _publish_invitation(client: httpx.AsyncClient, headers: dict[str, str]) -> dict:
+async def _publish_invitation(
+    client: httpx.AsyncClient, headers: dict[str, str]
+) -> dict[str, Any]:
     """Publica la plantilla `invitacion`; publicar = aprobar (`docs/03` §3.6)."""
     created = await client.post(
         TEMPLATES,
@@ -56,12 +60,13 @@ async def _publish_invitation(client: httpx.AsyncClient, headers: dict[str, str]
         headers=headers,
     )
     assert published.status_code == 200, published.text
-    return published.json()
+    resultado: dict[str, Any] = published.json()
+    return resultado
 
 
 async def _submit(
-    client: httpx.AsyncClient, headers: dict[str, str], rows: list[dict]
-) -> dict:
+    client: httpx.AsyncClient, headers: dict[str, str], rows: list[dict[str, Any]]
+) -> dict[str, Any]:
     """Carga y presenta un CSV del ejecutivo (`POST /imports` + `/submit`)."""
     preview = await client.post("/v1/exec/imports", json={"rows": rows}, headers=headers)
     assert preview.status_code == 201, preview.text
@@ -69,7 +74,8 @@ async def _submit(
         f"/v1/exec/imports/{preview.json()['id']}/submit", headers=headers
     )
     assert submit.status_code == 200, submit.text
-    return submit.json()
+    resultado: dict[str, Any] = submit.json()
+    return resultado
 
 
 async def test_aprobacion_crea_cartera_del_remitente_y_encola_invitacion(
@@ -382,3 +388,46 @@ async def test_submit_es_idempotente(
     assert segunda.status_code == 200
     assert segunda.json()["status"] == "pendiente_aprobacion"
     assert list((await db.execute(select(Company))).scalars()) == []
+
+
+async def test_la_confirmacion_es_solo_para_cargas_del_administrador(
+    client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
+) -> None:
+    """`docs/04` §6.3: `confirm` es solo para carga administrativa.
+
+    La cartera de un ejecutivo se incorpora únicamente aprobando sus filas
+    (`docs/12` DEC-05); la confirmación directa no puede saltarse ese paso ni
+    reasignar sus empresas a otro ejecutivo.
+    """
+    admin = await _admin(client)
+    ejecutivo = await auth_headers(client, EXEC_EMAIL, EXEC_PASSWORD)
+
+    # Presentada por el ejecutivo: la confirmación no aplica.
+    presentada = await _submit(
+        client, ejecutivo, [{"legal_name": "Del Ejecutivo", "country": "Bolivia"}]
+    )
+    denegada = await client.post(
+        f"/v1/admin/imports/{presentada['id']}/confirm",
+        json={"assignment_mode": "equitativa"}, headers=admin,
+    )
+    assert denegada.status_code == 409
+    assert denegada.json()["detail"] == "not_admin_import"
+
+    # Tampoco sin presentar: una carga del ejecutivo nunca se confirma.
+    borrador = await client.post(
+        "/v1/exec/imports", json={"rows": [{"legal_name": "Sin Presentar", "country": "Bolivia"}]},
+        headers=ejecutivo,
+    )
+    denegada = await client.post(
+        f"/v1/admin/imports/{borrador.json()['id']}/confirm",
+        json={"assignment_mode": "ejecutivo_especifico",
+              "owner_executive_id": seed_users["ejecutivo"]}, headers=admin,
+    )
+    assert denegada.status_code == 409
+    assert denegada.json()["detail"] == "not_admin_import"
+
+    # Nada se creó fuera del flujo de aprobación de filas.
+    assert list((await db.execute(select(Company))).scalars()) == []
+    import_row = await db.get(Import, presentada["id"])
+    assert import_row is not None
+    assert import_row.status == "pendiente_aprobacion"

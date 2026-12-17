@@ -9,6 +9,7 @@ manual desde el panel (`docs/09` §17).
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import httpx
 import pytest
@@ -38,7 +39,7 @@ async def _call(
     client: httpx.AsyncClient,
     method: str,
     path: str,
-    body: dict | None,
+    body: dict[str, Any] | None,
     headers: dict[str, str] | None = None,
 ) -> httpx.Response:
     return await client.request(
@@ -46,15 +47,16 @@ async def _call(
     )
 
 
-async def _daily(client: httpx.AsyncClient) -> dict:
+async def _daily(client: httpx.AsyncClient) -> dict[str, Any]:
     response = await _call(client, "POST", "/v1/internal/automation/daily", None, INTERNAL_HEADERS)
     assert response.status_code == 200, response.text
-    return response.json()
+    resultado: dict[str, Any] = response.json()
+    return resultado
 
 
 @pytest.mark.parametrize(("method", "path", "body"), RUTAS)
 async def test_rechaza_sin_clave(
-    client: httpx.AsyncClient, method: str, path: str, body: dict | None
+    client: httpx.AsyncClient, method: str, path: str, body: dict[str, Any] | None
 ) -> None:
     response = await _call(client, method, path, body)
     assert response.status_code == 401
@@ -63,7 +65,7 @@ async def test_rechaza_sin_clave(
 
 @pytest.mark.parametrize(("method", "path", "body"), RUTAS)
 async def test_rechaza_con_clave_incorrecta(
-    client: httpx.AsyncClient, method: str, path: str, body: dict | None
+    client: httpx.AsyncClient, method: str, path: str, body: dict[str, Any] | None
 ) -> None:
     response = await _call(client, method, path, body, {"X-Internal-Key": CLAVE_MALA})
     assert response.status_code == 401
@@ -100,7 +102,7 @@ async def test_daily_alerta_sin_actividad_y_deduplica_por_dia(
     assert sorted(row.user_id for row in rows) == sorted(
         [seed_users["admin"], seed_users["ejecutivo"]]
     )
-    assert all(row.payload["lead"] == lead.code for row in rows)
+    assert all((row.payload or {})["lead"] == lead.code for row in rows)
 
 
 async def test_daily_limpia_tokens_vencidos_y_sesiones_antiguas(

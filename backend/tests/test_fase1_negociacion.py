@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.audit.models import AuditLog
 from app.modules.companies.models import Company
+from app.modules.leads.models import Lead
 from app.modules.leads.service import create_lead
 from app.modules.notifications.models import Notification
 from app.modules.reservations.models import Reservation, ReservationExtension
@@ -34,7 +35,9 @@ from tests.conftest import (
 )
 
 
-async def _lead_with_hold(db: AsyncSession, company_id: int, executive_id: int | None, stand_id: int):
+async def _lead_with_hold(
+    db: AsyncSession, company_id: int, executive_id: int | None, stand_id: int
+) -> Lead:
     """Oportunidad con el stand bloqueado, como el formulario público (AF-01)."""
     company = await db.get(Company, company_id)
     assert company is not None
@@ -157,8 +160,10 @@ async def test_confirmar_reserva_detiene_el_vencimiento(
     company_id = await seed_company(db, "Empresa Confirma", owner=seed_users["ejecutivo"])
     lead = await _lead_with_hold(db, company_id, seed_users["ejecutivo"], catalog["stand_a"])
     reservation = await _reservation_of(db, lead.id)
+    stand = await db.get(Stand, catalog["stand_a"])
+    assert stand is not None
     await stands_service.start_negotiation(
-        db, reservation, await db.get(Stand, catalog["stand_a"]), lead,
+        db, reservation, stand, lead,
         actor_id=seed_users["ejecutivo"], is_admin=False,
     )
 
@@ -244,8 +249,10 @@ async def test_aviso_de_negociacion_se_envia_una_sola_vez(
     company_id = await seed_company(db, "Empresa Aviso", owner=seed_users["ejecutivo"])
     lead = await _lead_with_hold(db, company_id, seed_users["ejecutivo"], catalog["stand_a"])
     reservation = await _reservation_of(db, lead.id)
+    stand = await db.get(Stand, catalog["stand_a"])
+    assert stand is not None
     await stands_service.start_negotiation(
-        db, reservation, await db.get(Stand, catalog["stand_a"]), lead,
+        db, reservation, stand, lead,
         actor_id=seed_users["ejecutivo"], is_admin=False,
     )
     await db.refresh(reservation)
@@ -281,8 +288,10 @@ async def test_ejecutivo_no_puede_extender_y_el_administrador_si(
     company_id = await seed_company(db, "Empresa Extiende", owner=seed_users["ejecutivo"])
     lead = await _lead_with_hold(db, company_id, seed_users["ejecutivo"], catalog["stand_a"])
     reservation = await _reservation_of(db, lead.id)
+    stand = await db.get(Stand, catalog["stand_a"])
+    assert stand is not None
     await stands_service.start_negotiation(
-        db, reservation, await db.get(Stand, catalog["stand_a"]), lead,
+        db, reservation, stand, lead,
         actor_id=seed_users["ejecutivo"], is_admin=False,
     )
     await db.refresh(reservation)

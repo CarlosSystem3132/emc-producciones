@@ -40,24 +40,30 @@ async def _escenario(db: AsyncSession) -> dict[str, int]:
 
     company_a = await seed_company(db, "Cartera Uno", owner=exec_a)
     company_b = await seed_company(db, "Cartera Dos", owner=exec_b)
+    company_a_row = await db.get(Company, company_a)
+    company_b_row = await db.get(Company, company_b)
+    assert company_a_row is not None
+    assert company_b_row is not None
 
     lead_a = await create_lead(
         db,
-        company=await db.get(Company, company_a),
+        company=company_a_row,
         contact=None, origin="web", message=None, executive_id=exec_a,
     )
     lead_b = await create_lead(
         db,
-        company=await db.get(Company, company_b),
+        company=company_b_row,
         contact=None, origin="web", message=None, executive_id=exec_b,
     )
     stand = await db.get(Stand, catalog["stand_a"])
+    assert stand is not None
     reservation_a = await stands_service.reserve_stand(
         db, stand, lead_a,
         executive_id=exec_a, package=None, discount_pct=None, final_price=None,
         is_admin=False, exec_max_pct=Decimal("0"),
     )
     stand_b = await db.get(Stand, catalog["stand_b"])
+    assert stand_b is not None
     await stands_service.reserve_stand(
         db, stand_b, lead_b,
         executive_id=exec_b, package=None, discount_pct=None, final_price=None,

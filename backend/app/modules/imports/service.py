@@ -48,6 +48,7 @@ from app.modules.imports.models import (
     ImportRow,
 )
 from app.modules.outbound.invitations import MOTIVO_SIN_PLANTILLA, invite_company
+from app.modules.users.models import ROLE_ADMIN, User
 
 #: Tamaño máximo de la carga (`docs/03` §3.2): 5 MB.
 MAX_IMPORT_BYTES = 5 * 1024 * 1024
@@ -234,7 +235,12 @@ async def confirm_import(
 
     Solo las filas nuevas crean empresa; las duplicadas conservan la empresa
     existente y su propietario (EMC-004).
+
+    La confirmación es exclusiva de las cargas del administrador (`docs/04`
+    §6.3): la cartera de un ejecutivo solo se incorpora por aprobación de filas
+    (`docs/12` DEC-05).
     """
+    await _require_admin_load(db, import_row)
     if import_row.status != STATUS_PROCESANDO:
         raise ProblemError(409, "already_processed", status=import_row.status)
     _validate_mode(assignment_mode, owner_executive_id)
@@ -286,7 +292,7 @@ async def review_rows(
             raise ProblemError(409, "row_not_reviewable", row_id=row.id, result=row.result)
         if decision.get("action") == "rechazar":
             row.result = ROW_RECHAZADA
-            row.rejection_reason = (str(decision.get("reason") or "") or None)[:300] or None
+            row.rejection_reason = str(decision.get("reason") or "").strip()[:300] or None
             outcome.rechazadas += 1
             outcome.filas.append({"row_id": row.id, "result": row.result, "outcome": "rechazada"})
             continue
@@ -334,6 +340,21 @@ async def _rows_of(db: AsyncSession, import_row: Import) -> list[ImportRow]:
     )
 
 
+async def _require_admin_load(db: AsyncSession, import_row: Import) -> None:
+    """Solo las cargas del administrador admiten confirmación directa.
+
+    Una importación de ejecutivo se procesa únicamente con la revisión de filas
+    (`review_rows`), de modo que sus empresas siempre queden en su cartera
+    (`docs/04` §4.1 y §6.3).
+    """
+    if import_row.submitted_by_exec_id is not None:
+        raise ProblemError(409, "not_admin_import", status=import_row.status)
+    if import_row.user_id is not None:
+        author = await db.get(User, import_row.user_id)
+        if author is not None and author.role != ROLE_ADMIN:
+            raise ProblemError(409, "not_admin_import", status=import_row.status)
+
+
 def _validate_mode(assignment_mode: str, owner_executive_id: int | None) -> None:
     if assignment_mode not in (MODE_EQUITATIVA, MODE_EJECUTIVO_ESPECIFICO, MODE_SIN_ASIGNAR):
         raise ProblemError(422, "validation_error", reason="unknown_assignment_mode")
@@ -376,7 +397,7 @@ async def _apply(
     if kept is not None:
         row.result = ROW_APROBADA
         row.approved_at = now
-        row.detail = {**(row.detail or {}), "outcome": "conservada", "company_id": kept}
+        row.detail = {**_detail_dict(row), "outcome": "conservada", "company_id": kept}
         outcome.conservadas.append(kept)
         outcome.filas.append(
             {"row_id": row.id, "result": row.result, "company_id": kept, "outcome": "conservada"}
@@ -398,9 +419,13 @@ async def _apply(
         website=row.raw.get("website"),
         contact=_row_contact(row.raw),
     )
+    if not _reachable(row.raw):
+        # Sin correo, WhatsApp ni teléfono la empresa queda «sin contacto»,
+        # aunque conserve un contacto con solo nombre (`docs/03` §3.2).
+        company.contact_status = "sin_contacto"
     row.result = ROW_APROBADA
     row.approved_at = now
-    row.detail = {**(row.detail or {}), "outcome": "creada", "company_id": company.id}
+    row.detail = {**_detail_dict(row), "outcome": "creada", "company_id": company.id}
     outcome.creadas.append(company.id)
     outcome.filas.append(
         {"row_id": row.id, "result": row.result, "company_id": company.id, "outcome": "creada"}
@@ -408,7 +433,18 @@ async def _apply(
 
     motivo = await _queue_initial_invitation(db, company=company, outcome=outcome)
     if motivo is not None:
-        row.detail = {**row.detail, "invitacion": motivo}
+        row.detail = {**_detail_dict(row), "invitacion": motivo}
+
+
+def _detail_dict(row: ImportRow) -> dict[str, Any]:
+    """Detalle de la fila como diccionario (acepta el formato legado en lista)."""
+    detail = row.detail
+    return dict(detail) if isinstance(detail, dict) else {}
+
+
+def _reachable(raw: dict[str, Any]) -> bool:
+    """La fila trae algún canal de contacto (correo, WhatsApp o teléfono)."""
+    return bool(raw.get("contact_email") or raw.get("contact_whatsapp") or raw.get("contact_phone"))
 
 
 def _row_contact(raw: dict[str, Any]) -> dict[str, Any] | None:
