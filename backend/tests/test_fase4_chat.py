@@ -321,6 +321,7 @@ async def test_conversaciones_se_listan_se_abren_y_se_convierten_en_lead(
     lead_id = converted.json()["lead_id"]
 
     conversation = await db.get(Conversation, conversation_id)
+    assert conversation is not None
     assert conversation.lead_id == lead_id
     assert conversation.status == "derivada"
     lead = await db.get(Lead, lead_id)
@@ -393,6 +394,7 @@ async def test_solicitud_publica_vincula_la_conversacion(
     assert request.status_code == 201, request.text
 
     conversation = await db.get(Conversation, conversation_id)
+    assert conversation is not None
     assert conversation.status == "derivada"
     assert conversation.lead_id == request.json()["lead_id"]
 

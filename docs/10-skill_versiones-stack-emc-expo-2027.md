@@ -32,7 +32,7 @@ Versión del documento: 2 · 4 de diciembre de 2026 · Fuentes verificadas: `reg
 |---|---|---|---|
 | Node.js | 22.x LTS | — | Builds en Hostinger/GitHub Actions |
 | Astro | 7.4.14 | `astro` | Ya instalado en `frontend/` |
-| TypeScript | 7.0.2 | `typescript` | Falta agregarlo a `frontend/package.json` |
+| TypeScript | 7.0.2 | `typescript` | Ya incluido en `frontend/package.json` (verificado el 19 de diciembre de 2026) |
 | Tailwind CSS | 4.3.5 | `tailwindcss` | Solo en los paneles nuevos (decisión D2). La versión 1 de este documento decía 4.1.18 (desactualizada) |
 | React | 19.3.1 | `react`, `react-dom` | Ya instalado; el `package-lock.json` lo resuelve (decisión D1) |
 | Integración React | 7.1.9 | `@astrojs/react` | Ya instalado. La v1 decía 7.1.0 (desactualizada) |

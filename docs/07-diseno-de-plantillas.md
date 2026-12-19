@@ -8,7 +8,7 @@ Versión 1.5 · 16 de diciembre de 2026 · Pantallas de plantillas y documentos:
 
 ## 1. Decisión
 
-Todas las plantillas PDF (constancia, propuesta, invitación comercial, contrato) usan la identidad visual EXPOINCO ya implementada en `templates/layouts/expoinco/`. El documento de origen menciona `design/EXPOINCO_PLANTILLA.html` (versión 5 «Ondas suaves»), pero ese directorio y su HTML no forman parte del ZIP documental recibido para esta corrección. Si ese archivo existe en el repositorio de código, se conserva como referencia visual inmutable; no se modifica sin aprobación expresa del dueño.
+Todas las plantillas PDF (constancia, propuesta, invitación comercial, contrato) usan la identidad visual EXPOINCO ya implementada en `templates/layouts/expoinco/`. El documento de origen menciona `design/EXPOINCO_PLANTILLA.html` (versión 5 «Ondas suaves»), pero ese directorio y su HTML no forman parte del ZIP documental recibido para esta corrección. **Actualización (19 de diciembre de 2026):** el directorio `design/` sí está en el repositorio de código y su HTML se conserva como referencia visual inmutable; no se modifica sin aprobación expresa del dueño.
 
 Los layouts de WeasyPrint incluidos en este paquete están en **`templates/layouts/expoinco/`**.
 
@@ -16,9 +16,9 @@ Los layouts de WeasyPrint incluidos en este paquete están en **`templates/layou
 
 | Ruta | Contenido |
 |---|---|
-| `design/EXPOINCO_PLANTILLA.html` | Referencia mencionada en la documentación previa; no incluida en el ZIP documental recibido. Verificar su presencia en el repositorio de código antes de ejecutar pruebas visuales |
-| `design/render_test.py` | Prueba mencionada en la documentación previa; no incluida en el ZIP documental recibido |
-| `design/samples/` | Muestras mencionadas en la documentación previa; no incluidas en el ZIP documental recibido |
+| `design/EXPOINCO_PLANTILLA.html` | Referencia visual inmutable; **presente en el repositorio de código** (verificado el 19 de diciembre de 2026). No se modifica sin aprobación expresa del dueño |
+| `design/render_test.py` | Prueba de render: una sola hoja en Carta y A4 y bloqueo de URLs externas; **presente en el repositorio**. Requiere `fitz` (PyMuPDF), que no figura en `requirements.txt` ni en `docs/10`: su instalación requiere decisión del propietario |
+| `design/samples/` | Muestras visuales generadas por la prueba de render (PDF y PNG, Carta y A4); **presentes en el repositorio** |
 | `templates/layouts/expoinco/layout.html.j2` | Base: encabezado y pie con ondas, logo y contactos |
 | `templates/layouts/expoinco/membrete.html.j2` | Membrete corporativo: base de constancia, propuesta y contrato |
 | `templates/layouts/expoinco/invitacion.html.j2` | Invitación comercial de una hoja |
@@ -142,7 +142,9 @@ blanco; las versiones nuevas siempre se devuelven como texto.
 
 ## 10. Verificación registrada en la versión anterior
 
-La versión anterior de esta documentación consignaba pruebas de render en Carta y A4, bloqueo de URLs externas y comparación visual manual. Los archivos de prueba y las muestras no están incluidos en el ZIP documental recibido para esta corrección; por tanto, esta entrega no vuelve a ejecutar ni certifica esas pruebas. Antes de modificar layouts, comprobar los archivos de prueba en el repositorio de código.
+La versión anterior de esta documentación consignaba pruebas de render en Carta y A4, bloqueo de URLs externas y comparación visual manual. Los archivos de prueba y las muestras no estaban incluidos en el ZIP documental recibido para esta corrección; por tanto, esta entrega no vuelve a ejecutar ni certifica esas pruebas. Antes de modificar layouts, comprobar los archivos de prueba en el repositorio de código.
+
+**Actualización (19 de diciembre de 2026):** `design/render_test.py` y `design/samples/` están en el repositorio, de modo que la verificación puede ejecutarse desde ahí. La prueba necesita `fitz` (PyMuPDF), dependencia que no figura en `docs/10`: hasta que el propietario decida incluirla, la certificación visual de esta versión queda pendiente.
 
 
 ## 11. Reglas de envío v1.5

@@ -37,19 +37,6 @@ async def last_heartbeat(db: AsyncSession) -> datetime | None:
     ).scalar_one_or_none()
 
 
-async def last_run_at(db: AsyncSession, workflow: str) -> datetime | None:
-    """Última ejecución registrada de un workflow (`docs/06` §3.1).
-
-    La rutina `daily` lo usa para deduplicar su ejecución después de un reinicio:
-    una tarea programada no debe repetirse el mismo día.
-    """
-    return (
-        await db.execute(
-            select(func.max(AutomationRun.created_at)).where(AutomationRun.workflow == workflow)
-        )
-    ).scalar_one_or_none()
-
-
 async def record_automation_run(
     db: AsyncSession, *, workflow: str, processed: int = 0, detail: Any = None, status: str = "ok"
 ) -> None:

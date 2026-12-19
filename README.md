@@ -34,6 +34,9 @@ docs/
   11-guia-de-implementacion.md            guía práctica: local, Docker, migraciones, configuración
   12-decisiones-y-aceptacion.md            decisiones aprobadas v1.5 y escenarios de aceptación
   13-historial-de-cambios.md                resumen de cambios y alcance de la entrega v1.5
+  14-estado-de-implementacion.md            inventario real del código y desviaciones frente a la documentación
+  15-guia-de-arranque-desde-cero.md         pasos detallados desde cero: Docker, migraciones, semilla, n8n, correo, claves y despliegue por servicio
+  16-funcionalidades-por-rol.md             qué puede hacer cada rol y para qué sirve cada función, en lenguaje sin tecnicismos (versión PDF: `16-funcionalidades-por-rol.pdf`, 18 páginas, lista para presentar)
 templates/
   layouts/expoinco/                         layouts: membrete, invitación comercial, CSS, fuentes, logo, iconos
 ```

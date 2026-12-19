@@ -107,7 +107,7 @@ assignment_history  id PK, lead_id FK, from_executive NULL, to_executive,
 
 duplicate_candidates  id PK, company_a FK, company_b FK, score, signals jsonb,
                       status CHECK (pendiente|vinculado|distinto|fusionado), resolved_by NULL, resolved_at
-imports / import_rows  id PK, user_id, filename, total, ok, duplicates, errors, status CHECK (procesando|pendiente_aprobacion|aprobada|rechazada|parcial), assignment_mode NULL (equitativa|ejecutivo_especifico|sin_asignar), submitted_by_exec_id NULL, reviewed_by NULL, reviewed_at NULL / filas con resultado individual CHECK (pendiente|aprobada|rechazada|duplicada|error), approved_at NULL, rejection_reason NULL
+imports / import_rows  id PK, user_id, filename, total, ok, duplicates, errors, status CHECK (procesando|pendiente_aprobacion|aprobada|rechazada|parcial), assignment_mode NULL (equitativa|ejecutivo_especifico|sin_asignar), submitted_by_exec_id NULL, reviewed_by NULL, reviewed_at NULL, created_at (fecha de la carga, `0017`) / filas con resultado individual CHECK (pendiente|aprobada|rechazada|duplicada|error), approved_at NULL, rejection_reason NULL
 suppression_list  id PK, kind CHECK (email|dominio|telefono), value, reason, source, created_by, UNIQUE (kind, value)
 ```
 
@@ -287,6 +287,7 @@ Prefijo `/v1`. Errores `application/problem+json` con `code` estable. Paginació
 | GET | `/stands` | Código, zona, tipo, área, precio, beneficios básicos y estado público (`disponible`, `reservado`, `vendido`), con ETag |
 | GET | `/packages` | Paquetes activos con descripción, precio y beneficios |
 | GET | `/event` | Datos públicos del evento, incluido `limits.max_stands_per_request` (`hold.max_stands`) y `aviso_datos` (texto legal configurable por el administrador) |
+| GET | `/rubros` | Rubros activos para el campo «Rubro» del formulario (incluye «Otro») |
 | POST | `/requests` | Cuerpo: `empresa`, `correo`, `rubro`, `pais`, `whatsapp`, opcional `origin` (`web`\|`whatsapp`\|`chat`, por defecto `web`), opcional `conversation_id` (vincula la conversación del chat, AF-06) y, opcional, stands con opción de compra. Crea empresa, contacto y lead; asigna si hay candidato elegible; bloquea si hay stands; devuelve código, expiración, ejecutivo o canal general EMC y enlaces (`constancia`, `wa.me`) |
 | GET | `/requests/{code}/constancia` | PDF por URL firmada |
 | POST | `/requests/{code}/constancia-link` | Recupera la constancia por código **y correo de la solicitud** (límite de tasa; 404 idéntico exista o no el código) |
@@ -307,7 +308,7 @@ revoca los refrescos del usuario.
 |---|---|
 | Usuarios y ejecutivos | `GET/POST /users`, `PATCH /users/{id}`, `POST /users/{id}/block`, `/unblock`, `/deactivate`, `/reset-password`; `GET /executives` (carga y métricas), `PATCH /executives/{id}/profile`; `POST /assignment/redistribute` |
 | Ajustes | `GET/PUT /settings/{key}`, `GET/POST /rubros`, `PATCH /rubros/{id}`, `GET/PUT /event`, `GET /sender-accounts`, `PUT /sender-accounts/{id}`, `POST /sender-accounts/{id}/test` |
-| Inventario | CRUD `/stands`, `POST /stands/{id}/transition`, `GET /stands/{id}/events`, `POST /stands/bulk-price`, CRUD `/zones`; `GET/POST /packages`, `PATCH/DELETE /packages/{id}`, `POST /packages/reorder` («Reordenar») |
+| Inventario | `GET/POST /stands`, `PATCH /stands/{id}`, `POST /stands/{id}/transition`, `GET /stands/{id}/events`, `POST /stands/bulk-price`, `GET/POST /zones`, `PATCH /zones/{id}` (sin `DELETE`: la baja del stand es «Inhabilitar» y la zona la referencian stands); `GET/POST /packages`, `PATCH/DELETE /packages/{id}`, `POST /packages/reorder` («Reordenar») |
 | Empresas | `GET /search` (búsqueda global por empresa, contacto, oportunidad y código de stand; respeta cartera por rol), `GET/POST /companies` (filtro `seguimiento`), `PATCH /companies/{id}`, `GET /companies/{id}/contacts`, `GET /companies/{id}/history`, `POST /companies/{id}/do-not-contact`, `POST /companies/bulk-do-not-contact` (AF-09), `POST /companies/bulk-reassign`, `POST /companies/invite` |
 | Importación | `POST /imports`, `POST /imports/parse`, `GET /imports/{id}`, `POST /imports/{id}/confirm` (solo carga administrativa), `GET /imports/template`, `GET /imports/pending`, `POST /imports/{id}/rows/{row_id}/approve`, `/reject`, `POST /imports/{id}/approve-batch`, `/reject-batch` |
 | Duplicados | `GET /duplicates`, `POST /duplicates/{id}/resolve` (`vincular`, `distinto`, `fusionar`, `revision`) |
@@ -317,7 +318,7 @@ revoca los refrescos del usuario.
 | Documentos | `GET /documents`, `POST /documents`, `POST /documents/{id}/send`, `/void`, `GET /documents/{id}/download` |
 | Envíos y respuestas | `GET /outbound` (filtros `status`, `kind`, `company_id`), `POST /outbound/{id}/cancel`, `GET/POST/DELETE /suppression`, `GET /inbound` (bandeja), `GET /inbound/{id}`, `POST /inbound/{id}/resolve` (correlación manual) |
 | Archivos | `POST /files` (multipart: `file` + `purpose` = `comprobante`\|`contrato`\|`avatar`\|`logo`; máx. 10 MB), `GET /files/url?key=` (URL firmada de lectura). El administrador puede leer todos; el ejecutivo solo su avatar y comprobantes/contratos de sus reservas. Sin R2 configurado responde `storage_not_configured` (`docs/08`) |
-| Chat (solo FAQ) | CRUD `/faq` y `POST /faq/{id}/test` («Probar»), `GET /conversations`, `GET /conversations/{id}`, `POST /conversations/{id}/to-lead` |
+| Chat (solo FAQ) | `GET/PUT /chat/config` (mensaje de respaldo y límites), CRUD `/faq` y `POST /faq/{id}/test` («Probar»), `GET /conversations`, `GET /conversations/{id}`, `POST /conversations/{id}/to-lead` |
 | Notificaciones | `GET /notifications` (filtro `unread`), `POST /notifications/{id}/read` — las suyas, para la campana |
 | Otros | `GET /dashboard` (filtros `since`/`until`; incluye `duplicates_pending` e `inactive`), `GET /alerts`, `GET /reports` (filtros `since`, `until`, `executive_id`, `rubro_id`, `country`), `GET /backup` (respaldo manual en XLSX, `03` §3.12), `GET /audit` |
 
@@ -336,11 +337,12 @@ devuelve `new_password`, que también funciona de inmediato.
 `GET /notifications` y `POST /notifications/{id}/read` son las mismas rutas que
 las del administrador: cada usuario solo ve y marca las suyas. Las importaciones presentadas por ejecutivos se consultan por `GET /imports/{id}`; no existe ruta ejecutiva para aprobarlas.
 | Empresas | `GET /search` (búsqueda global por empresa, contacto, oportunidad y código de stand; respeta cartera por rol), `GET/POST /companies` (filtro `seguimiento`), `PATCH /companies/{id}`, `GET /companies/{id}/contacts`, `GET /companies/{id}/history`, `GET /companies/{id}/outbound`, `POST /companies/{id}/do-not-contact`, `POST /companies/bulk-do-not-contact`, `POST /companies/invite` (reenvío explícito), `POST /imports`, `POST /imports/parse`, `GET /imports/{id}`, `POST /imports/{id}/submit` (queda pendiente de aprobación) |
-| Oportunidades | `GET /leads` (incluye `items`: stands y paquetes elegidos), `GET /leads/{id}`, `PATCH /leads/{id}`, `POST /leads/{id}/activities`, `/first-contact`, `/stage`, `/discard`, `POST /leads/{id}/change-stand`, `POST /leads/{id}/add-stand` |
-| Plano y reservas | `GET /stands`, `POST /stands/{id}/reserve` (inicia negociación y plazo configurado), `POST /reservations/{id}/start-negotiation`, `POST /reservations/{id}/confirm`, `POST /reservations/{id}/sell` (con `currency`, `proof_key`, `contract_key`), `/release` |
+| Oportunidades | `GET /leads` (incluye `items`: stands y paquetes elegidos), `GET /leads/{id}`, `PATCH /leads/{id}`, `GET /leads/{id}/activities` (línea de tiempo), `POST /leads/{id}/activities`, `/first-contact`, `/stage`, `/discard`, `POST /leads/{id}/change-stand`, `POST /leads/{id}/add-stand` |
+| Plano y reservas | `GET /stands`, `POST /stands/{id}/reserve` (inicia negociación y plazo configurado), `GET /reservations` (cartera propia), `POST /reservations/{id}/start-negotiation`, `POST /reservations/{id}/confirm`, `POST /reservations/{id}/sell` (con `currency`, `proof_key`, `contract_key`), `/release` |
 | Documentos | `GET /documents`, `GET /templates` (solo publicadas), `POST /templates/{id}/preview`, `POST /documents`, `POST /documents/{id}/send`, `GET /documents/{id}/download` |
-| Perfil, reportes y archivos | `GET/PUT /profile`, `POST /password/change`, `GET /reports` («Mis reportes»: ocupación general, cartera propia y meta), `GET /backup` (respaldo manual de su cartera en XLSX, `03` §4.5), `POST /files` (`comprobante`, `contrato`, `avatar`), `GET /files/url?key=` |
+| Perfil, reportes y archivos | `GET/PUT /profile`, `GET /reports` («Mis reportes»: ocupación general, cartera propia y meta), `GET /backup` (respaldo manual de su cartera en XLSX, `03` §4.5), `POST /files` (`comprobante`, `contrato`, `avatar`), `GET /files/url?key=` |
 
+«Cambiar contraseña» de los dos roles es `POST /v1/auth/password/change` (§6.2); no existe una ruta propia bajo `/v1/exec`.
 
 **Stands de la oportunidad.** `GET /leads` y `GET /leads/{id}` devuelven `items`
 (`lead_items`): los stands elegidos en la solicitud web o añadidos desde el panel,

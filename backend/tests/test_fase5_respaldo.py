@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from io import BytesIO
+from typing import Any
 
 import httpx
 from openpyxl import load_workbook
@@ -47,7 +48,7 @@ async def _seed_sale(
     return reservation
 
 
-def _sheet_rows(content: bytes) -> dict[str, list[list]]:
+def _sheet_rows(content: bytes) -> dict[str, list[list[Any]]]:
     workbook = load_workbook(BytesIO(content))
     return {
         sheet.title: list(sheet.iter_rows(values_only=True))

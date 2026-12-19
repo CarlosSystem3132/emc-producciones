@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { SubmitEvent } from 'react';
 import { apiGet, apiPatch, apiPost, apiPut, apiUpload, ApiError, fetchAllPages, restoreSession, setAccessToken } from '../lib/api';
-import type { AuditEntry, Company, CompanyCreateResult, Contact, DashboardData, ExecutiveHome, ExecutiveOut, FileUploadOut, GlobalSearchResult, InviteResult, Lead, LeadItem, NotificationItem, OutboundMessageOut, Package, Reservation, Rubro, Stand, StandEvent, TokenResponse, UserOut, Zone } from '../lib/types';
-import { countdownTo, downloadBlob, formatDate, formatDateTime, formatMoney, toCsv, SEGUIMIENTO_LABELS, SEGUIMIENTO_ORDER, STAND_STATUS_LABELS, standDisplayStatus, standStatusClass, OUTBOUND_KIND_LABELS, OUTBOUND_STATUS_LABELS } from '../lib/format';
+import type { Activity, AuditEntry, Company, CompanyCreateResult, Contact, DashboardData, ExecutiveHome, ExecutiveOut, FileUploadOut, GlobalSearchResult, InviteResult, Lead, LeadItem, NotificationItem, OutboundMessageOut, Package, Reservation, Rubro, Stand, StandEvent, TokenResponse, UserOut, Zone } from '../lib/types';
+import { countdownTo, downloadBlob, formatDate, formatDateTime, formatMoney, holdRemainingText, reservationStatusLabel, toCsv, ACTIVITY_TYPE_LABELS, ACTIVITY_TYPE_OPTIONS, LEAD_STAGE_OPTIONS, LEAD_STAGE_RELEASE_OPTIONS, SEGUIMIENTO_LABELS, SEGUIMIENTO_ORDER, STAND_STATUS_LABELS, standDisplayStatus, standStatusClass, OUTBOUND_KIND_LABELS, OUTBOUND_STATUS_LABELS } from '../lib/format';
 import DocumentsPanel from './DocumentsPanel';
 import DuplicatesPanel from './DuplicatesPanel';
+import ImportApprovalPanel from './ImportApprovalPanel';
 import ChatFaqPanel from './ChatFaqPanel';
 import ImportCompaniesPanel from './ImportCompaniesPanel';
 import NotificationsBell, { notificationLabel } from './NotificationsBell';
@@ -36,6 +37,7 @@ export default function PanelApp() {
   const [selected, setSelected] = useState<Stand | Lead | Package | Reservation | Company | ExecutiveOut | null>(null);
   const [creatingCompany, setCreatingCompany] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [reviewingImports, setReviewingImports] = useState(false);
   const [creatingExecutive, setCreatingExecutive] = useState(false);
   const [creatingDirectSale, setCreatingDirectSale] = useState(false);
   /** `docs/03` §3.3–3.4: crear stand, ajuste masivo de precio y crear paquete. */
@@ -66,6 +68,18 @@ export default function PanelApp() {
   const [companyContacts, setCompanyContacts] = useState<Contact[]>([]);
   const [companyOutbound, setCompanyOutbound] = useState<OutboundMessageOut[]>([]);
   const [companyHistory, setCompanyHistory] = useState<AuditEntry[]>([]);
+  const [leadActivities, setLeadActivities] = useState<Activity[]>([]);
+
+  /** «Línea de tiempo» de la oportunidad abierta (`docs/03` §3.2). */
+  useEffect(() => {
+    if (!selected || !('stage' in selected) || !('code' in selected)) { setLeadActivities([]); return; }
+    const lead = selected as Lead;
+    if (!user) return;
+    const prefix = user.role === 'admin' ? '/v1/admin' : '/v1/exec';
+    apiGet<{ items: Activity[] }>(`${prefix}/leads/${lead.id}/activities?limit=50`, { auth: true })
+      .then((page) => setLeadActivities(page.items))
+      .catch(() => setLeadActivities([]));
+  }, [selected, user]);
   /** Reportes (`docs/03` §3.11): filtro de ejecutivo («Ver desempeño»). */
   const [reportExecutiveId, setReportExecutiveId] = useState<number | null>(null);
   /** Inicio (`docs/03` §3.1): filtro de fechas de ventas. */
@@ -136,6 +150,14 @@ export default function PanelApp() {
       if (previousFocus?.isConnected) previousFocus.focus();
     };
   }, [activeModalElement]);
+
+  // El cajón del menú móvil se cierra con Escape (accesibilidad, `docs/informes` UI-06).
+  useEffect(() => {
+    if (!menuOpen) return undefined;
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setMenuOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
 
   useEffect(() => {
     if (!selected || !('zone_id' in selected) || selected.status !== 'bloqueado_temporal') return undefined;
@@ -544,6 +566,27 @@ export default function PanelApp() {
     }
   }
 
+  /** «Reasignar» una oportunidad (`docs/03` §3.2, solo administrador). */
+  async function reassignLead(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!user || user.role !== 'admin' || !selected || !('stage' in selected) || !('code' in selected)) return;
+    const lead = selected as Lead;
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setError('');
+    try {
+      const updated = await apiPost<Lead>(`/v1/admin/leads/${lead.id}/reassign`, {
+        executive_id: Number(form.get('executive_id')) || null,
+      }, { auth: true });
+      setLeads((rows) => rows.map((row) => row.id === updated.id ? updated : row));
+      setSelected(updated);
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo reasignar la oportunidad.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function changeLeadStage(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!user || !selected || !('stage' in selected) || !('code' in selected)) return;
@@ -565,16 +608,25 @@ export default function PanelApp() {
     }
   }
 
-    async function updateReservation(event: SubmitEvent<HTMLFormElement>, action: 'sell' | 'release' | 'cancel') {
-    event.preventDefault();
+  async function updateReservation(
+    event: SubmitEvent<HTMLFormElement> | null,
+    action: 'sell' | 'release' | 'cancel' | 'start' | 'confirm' | 'extend',
+  ) {
+    event?.preventDefault();
     if (!user || !selected || !('stand_id' in selected) || !('status' in selected)) return;
     const reservation = selected as Reservation;
-    const form = new FormData(event.currentTarget);
+    const form = event ? new FormData(event.currentTarget) : new FormData();
     const confirmText = action === 'sell'
       ? '¿Confirmar la venta de este stand?'
       : action === 'cancel'
         ? '¿Cancelar esta venta/reserva? El stand volverá a estar disponible.'
-        : '¿Liberar esta reserva?';
+        : action === 'start'
+          ? '¿Iniciar la negociación? El bloqueo inicial se detiene y comienza el plazo configurado.'
+          : action === 'confirm'
+            ? '¿Confirmar la reserva? El cliente aceptó formalmente y el plazo de negociación deja de correr.'
+            : action === 'extend'
+              ? '¿Extender el plazo de negociación? Queda registrado con motivo y auditoría.'
+              : '¿Liberar esta reserva?';
     if (!window.confirm(confirmText)) return;
     setBusy(true);
     setError('');
@@ -604,6 +656,18 @@ export default function PanelApp() {
             String(form.get('notes') ?? '').trim(),
             String(form.get('adjust_reason') ?? '').trim() ? `Monto ajustado: ${String(form.get('adjust_reason')).trim()}` : '',
           ].filter(Boolean).join(' · ') || null,
+        }, { auth: true });
+      } else if (action === 'start') {
+        // `docs/05` §2.3.5 (EMC-007): detiene el bloqueo inicial y abre el plazo configurado.
+        await apiPost(`${prefix}/reservations/${reservation.id}/start-negotiation`, undefined, { auth: true });
+      } else if (action === 'confirm') {
+        // `docs/05` §2.3.6 (EMC-020): el cliente confirmó; el plazo deja de correr.
+        await apiPost(`${prefix}/reservations/${reservation.id}/confirm`, undefined, { auth: true });
+      } else if (action === 'extend') {
+        // `docs/03` §6.1 (EMC-018): solo administrador, con motivo y nuevo vencimiento.
+        await apiPost(`/v1/admin/reservations/${reservation.id}/extend-negotiation`, {
+          reason: String(form.get('reason') ?? '').trim(),
+          new_expires_at: new Date(String(form.get('new_expires_at'))).toISOString(),
         }, { auth: true });
       } else {
         // `docs/05` §3.5–3.6: el motivo es obligatorio y la etapa destino la elige el usuario.
@@ -1221,6 +1285,12 @@ export default function PanelApp() {
   };
   const held = stands.filter((stand) => stand.status === 'bloqueado_temporal').length;
   const sold = stands.filter((stand) => stand.status === 'vendido').length;
+  // `docs/01`: la ocupación se mide sobre los stands (`reservado` + `vendido`); el
+  // estado `reservado` del stand incluye las negociaciones en curso (`docs/04` §7.5).
+  const reserved = stands.filter((stand) => stand.status === 'reservado').length;
+  const occupied = reserved + sold;
+  const activeReservations = reservations.filter((reservation) =>
+    ['bloqueo_temporal', 'en_negociacion', 'reservado'].includes(reservation.status));
   const activeLeads = leads.filter((lead) => !['vendido', 'descartado'].includes(lead.stage));
   const newLeads = leads.filter((lead) => lead.stage === 'nuevo' && !lead.first_contact_at);
   const proposalLeads = leads.filter((lead) => lead.stage === 'propuesta_enviada');
@@ -1336,7 +1406,7 @@ export default function PanelApp() {
           <a href="/" aria-label="EMC Producciones">EMC <span>· Panel comercial</span></a>
         </div>
         <GlobalSearch user={user} onSelect={openSearchResult} />
-        <div className="panel-user-menu"><NotificationsBell user={user} onOpenNotification={openAlert} /><span>{user.full_name}</span><button type="button" onClick={logout}>Salir</button></div>
+        <div className="panel-user-menu"><NotificationsBell user={user} onOpenNotification={openAlert} /><span title={user.full_name}>{user.full_name}</span><button type="button" onClick={logout}>Salir</button></div>
       </header>
       <div className="panel-content">
         <nav id="panel-navigation" className={`panel-nav${menuOpen ? ' is-open' : ''}`} aria-label="Navegación del panel">
@@ -1354,6 +1424,7 @@ export default function PanelApp() {
             <button className="btn btn-primary" onClick={() => { setError(''); setCreatingCompany(true); }}>Agregar empresa</button>
             <button className="btn btn-secondary" onClick={() => setImportOpen(true)}>Importar</button>
             {user.role === 'admin' && <button className="btn btn-secondary" onClick={() => setTab('duplicados')}>Revisar duplicados</button>}
+            {user.role === 'admin' && <button className="btn btn-secondary" onClick={() => setReviewingImports(true)}>Importaciones pendientes</button>}
             <button className="btn btn-secondary" onClick={exportCompanies}>Exportar CSV</button>
             <button
               className="btn btn-secondary"
@@ -1490,9 +1561,9 @@ export default function PanelApp() {
           <h1>Hola, {user.full_name}</h1>
           <div className="panel-kpis">
             {user.role === 'admin' ? <>
-              <article><span>Ocupación</span><strong>{stands.length ? `${sold + reservations.filter((item) => item.status === 'reservado').length}/${stands.length}` : '—'}</strong></article>
+              <article><span>Ocupación</span><strong>{stands.length ? `${occupied}/${stands.length}` : '—'}</strong></article>
               <article><span>Disponibles</span><strong>{available}</strong></article>
-              <article><span>Reservados</span><strong>{reservations.filter((item) => item.status === 'reservado').length}</strong></article>
+              <article><span>Reservados</span><strong>{reserved}</strong></article>
               <article><span>Vendidos</span><strong>{sold}</strong></article>
               <article><span>Ventas</span><strong>{formatReservationTotals('total_amount')}</strong></article>
               <article><span>Anticipos</span><strong>{formatReservationTotals('advance_amount')}</strong></article>
@@ -1502,7 +1573,7 @@ export default function PanelApp() {
               <article><span>Oportunidades activas</span><strong>{activeLeads.length}</strong></article>
               <article><span>Nuevas sin contactar</span><strong>{newLeads.length}</strong></article>
               <article><span>Propuestas enviadas</span><strong>{proposalLeads.length}</strong></article>
-              <article><span>Reservas</span><strong>{reservations.filter((item) => item.status === 'reservado').length}</strong></article>
+              <article><span>Reservas</span><strong>{activeReservations.length}</strong></article>
               <article><span>Ventas</span><strong>{soldReservations.length}</strong></article>
               <article><span>Monto vendido</span><strong>{formatReservationTotals('total_amount')}</strong></article>
               <article><span>Avance de meta</span><strong>{homeSummary?.sales_goal ? `${homeSummary.cards.sales}/${homeSummary.sales_goal} ventas` : 'Sin meta'}</strong></article>
@@ -1682,7 +1753,7 @@ export default function PanelApp() {
             return <button key={reservation.id} onClick={() => { setError(''); setSelected(reservation); }}>
               <strong>{stand?.code ?? `Stand #${reservation.stand_id}`} · {lead?.code ?? `#${reservation.lead_id}`}</strong>
               <span>{companyNameOf(lead?.company_id)} · {executiveLabel(reservation.executive_id)}</span>
-              <small>{reservation.status === 'vendido' ? 'Vendido' : reservation.status === 'cancelado' ? 'Cancelado' : 'Reservado'} · {reservation.currency ?? '$us'} {reservation.total_amount ?? 'Pendiente de venta'}</small>
+              <small>{reservationStatusLabel(reservation.status)} · {reservation.currency ?? '$us'} {reservation.total_amount ?? 'Pendiente de venta'}</small>
             </button>;
           })}{reservations.length === 0 && <p>No hay reservas asignadas.</p>}</div>
         </section>}
@@ -1776,17 +1847,35 @@ export default function PanelApp() {
             {error && <p role="alert">{error}</p>}
             <form className="panel-edit-form" onSubmit={changeLeadStage}>
               <h3>Seguimiento</h3>
-              <label>Etapa<select name="stage" defaultValue={(selected as Lead).stage}><option value="nuevo">Nuevo</option><option value="contactado">Contactado</option><option value="interesado">Interesado</option><option value="propuesta_enviada">Propuesta enviada</option><option value="negociacion">Negociación</option><option value="reservado">Reservado</option><option value="vendido">Vendido</option><option value="descartado">Descartado</option></select></label>
+              <label>Etapa<select name="stage" defaultValue={(selected as Lead).stage}>{LEAD_STAGE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
               <label>Motivo (obligatorio al descartar)<input name="reason" maxLength={200} /></label>
               <button className="btn btn-primary" disabled={busy}>Actualizar etapa</button>
             </form>
             <form className="panel-edit-form" onSubmit={saveActivity}>
               <h3>Registrar actividad</h3>
-              <label>Tipo<select name="type"><option value="llamada">Llamada</option><option value="whatsapp">WhatsApp</option><option value="correo">Correo</option><option value="reunion">Reunión</option><option value="nota">Nota</option></select></label>
+              <label>Tipo<select name="type">{ACTIVITY_TYPE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
               <label>Resumen<textarea name="summary" required minLength={1} /></label>
               <label>Próxima acción<input name="next_action_at" type="datetime-local" /></label>
               <button className="btn btn-secondary" disabled={busy}>Guardar actividad</button>
             </form>
+            <h3>Línea de tiempo</h3>
+            <div className="panel-list">
+              {leadActivities.map((activity) => (
+                <article key={activity.id}>
+                  <strong>{ACTIVITY_TYPE_LABELS[activity.type] ?? activity.type}</strong>
+                  <span>{formatDateTime(activity.occurred_at)}</span>
+                  <small>{activity.summary}{activity.next_action_at ? ` · próxima acción ${formatDateTime(activity.next_action_at)}` : ''}</small>
+                </article>
+              ))}
+              {leadActivities.length === 0 && <p>Sin actividades registradas.</p>}
+            </div>
+            {user.role === 'admin' && (
+              <form className="panel-edit-form" onSubmit={reassignLead}>
+                <h3>Reasignar oportunidad</h3>
+                <label>Ejecutivo<select name="executive_id" required defaultValue=""><option value="">Elegir ejecutivo</option>{executives.filter((row) => row.status === 'activo').map((row) => <option key={row.id} value={row.id}>{row.profile?.display_name ?? row.full_name}</option>)}</select></label>
+                <button className="btn btn-secondary" disabled={busy}>Reasignar</button>
+              </form>
+            )}
             <h3>Stands seleccionados</h3>
             <p className="panel-hint">Stands que esta oportunidad tiene asignados y su estado. Puedes cambiarlos o agregar más mientras esté en negociación.</p>
             {renderLeadStands(selected as Lead, true)}
@@ -1964,8 +2053,41 @@ export default function PanelApp() {
           })() : <>
             <span className="section-tag">Reserva</span>
             <h2>Stand {stands.find((stand) => stand.id === (selected as Reservation).stand_id)?.code ?? `Stand #${(selected as Reservation).stand_id}`}</h2>
-            <dl><dt>Estado</dt><dd>{(selected as Reservation).status === 'vendido' ? 'Vendido' : (selected as Reservation).status === 'cancelado' ? 'Cancelado' : 'Reservado'}</dd><dt>Oportunidad</dt><dd>{leads.find((lead) => lead.id === (selected as Reservation).lead_id)?.code ?? `#${(selected as Reservation).lead_id}`}</dd><dt>Empresa</dt><dd>{companyNameOf(leads.find((lead) => lead.id === (selected as Reservation).lead_id)?.company_id)}</dd><dt>Ejecutivo</dt><dd>{executiveLabel((selected as Reservation).executive_id)}</dd><dt>Monto</dt><dd>{(selected as Reservation).currency ?? '$us'} {(selected as Reservation).total_amount ?? 'Por confirmar'}</dd></dl>
+            <dl><dt>Estado</dt><dd>{reservationStatusLabel((selected as Reservation).status)}</dd><dt>Oportunidad</dt><dd>{leads.find((lead) => lead.id === (selected as Reservation).lead_id)?.code ?? `#${(selected as Reservation).lead_id}`}</dd><dt>Empresa</dt><dd>{companyNameOf(leads.find((lead) => lead.id === (selected as Reservation).lead_id)?.company_id)}</dd><dt>Ejecutivo</dt><dd>{executiveLabel((selected as Reservation).executive_id)}</dd><dt>Monto</dt><dd>{(selected as Reservation).currency ?? '$us'} {(selected as Reservation).total_amount ?? 'Por confirmar'}</dd></dl>
             {error && <p role="alert">{error}</p>}
+            {/* `docs/03` §6.1: estado, inicio de negociación, vencimiento y tiempo restante. */}
+            {((selected as Reservation).status === 'bloqueo_temporal' || (selected as Reservation).status === 'en_negociacion') && (
+              <p className="panel-hint">
+                {(selected as Reservation).status === 'bloqueo_temporal'
+                  ? `Bloqueo inicial hasta ${formatDateTime((selected as Reservation).initial_hold_expires_at)}`
+                  : `Negociación iniciada ${formatDateTime((selected as Reservation).negotiation_started_at)} · vence ${formatDateTime((selected as Reservation).negotiation_expires_at)}`}
+                {' · restante '}
+                {holdRemainingText(
+                  (selected as Reservation).status === 'bloqueo_temporal'
+                    ? (selected as Reservation).initial_hold_expires_at
+                    : (selected as Reservation).negotiation_expires_at,
+                ) || 'vencido'}
+              </p>
+            )}
+            {(selected as Reservation).status === 'bloqueo_temporal' && (
+              <div className="panel-steps-actions">
+                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void updateReservation(null, 'start')}>Iniciar negociación</button>
+              </div>
+            )}
+            {(selected as Reservation).status === 'en_negociacion' && <>
+              <div className="panel-steps-actions">
+                <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void updateReservation(null, 'confirm')}>Confirmar reserva</button>
+              </div>
+              {user.role === 'admin' && (
+                <form className="panel-edit-form" onSubmit={(event) => updateReservation(event, 'extend')}>
+                  <h3>Extender negociación</h3>
+                  <p className="panel-hint">Solo administrador; el motivo, el vencimiento anterior y el nuevo quedan auditados (EMC-018).</p>
+                  <label>Motivo<input name="reason" required maxLength={500} /></label>
+                  <label>Nuevo vencimiento<input name="new_expires_at" type="datetime-local" required /></label>
+                  <button className="btn btn-secondary" disabled={busy}>Extender plazo</button>
+                </form>
+              )}
+            </>}
             {(selected as Reservation).status === 'reservado' && <>
               <form className="panel-edit-form" onSubmit={(event) => updateReservation(event, 'sell')}>
                 <h3>Registrar venta</h3>
@@ -1979,23 +2101,38 @@ export default function PanelApp() {
                 <label>Notas<textarea name="notes" /></label>
                 <button className="btn btn-primary" disabled={busy}>Confirmar venta</button>
               </form>
+            </>}
+            {/* `docs/03` §3.5 y §6.1: «Liberar» aplica al bloqueo, la negociación y la reserva confirmada. */}
+            {['bloqueo_temporal', 'en_negociacion', 'reservado'].includes((selected as Reservation).status) && (
               <form className="panel-edit-form" onSubmit={(event) => updateReservation(event, 'release')}>
                 <h3>Liberar reserva</h3>
                 <label>Motivo<input name="reason" required maxLength={200} /></label>
-                <label>Etapa del lead<select name="stage" defaultValue="descartado"><option value="descartado">Descartado</option><option value="negociacion">Negociación</option><option value="propuesta_enviada">Propuesta enviada</option><option value="interesado">Interesado</option><option value="contactado">Contactado</option><option value="nuevo">Nuevo</option></select></label>
+                <label>Etapa del lead<select name="stage" defaultValue="descartado">{LEAD_STAGE_RELEASE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
                 <button className="btn btn-secondary" disabled={busy}>Liberar stand</button>
               </form>
-            </>}
+            )}
             {/* `docs/03` §3.5 y `docs/05` §3.6: «Cancelar venta» es solo del administrador. */}
             {user.role === 'admin' && <form className="panel-edit-form" onSubmit={(event) => updateReservation(event, 'cancel')}>
               <h3>Cancelar {(selected as Reservation).status === 'vendido' ? 'venta' : 'reserva'}</h3>
               <label>Motivo<input name="reason" required maxLength={200} /></label>
-              <label>Etapa del lead<select name="stage" defaultValue="descartado"><option value="descartado">Descartado</option><option value="negociacion">Negociación</option><option value="propuesta_enviada">Propuesta enviada</option><option value="interesado">Interesado</option><option value="contactado">Contactado</option><option value="nuevo">Nuevo</option></select></label>
+              <label>Etapa del lead<select name="stage" defaultValue="descartado">{LEAD_STAGE_RELEASE_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
               <button className="btn btn-secondary" disabled={busy}>Cancelar {(selected as Reservation).status === 'vendido' ? 'venta' : 'reserva'}</button>
             </form>}
           </>}
         </section>
       </div>}
+      {reviewingImports && user.role === 'admin' && (
+        <div className="panel-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setReviewingImports(false); }}>
+          <section className="panel-modal" role="dialog" aria-modal="true" aria-label="Importaciones pendientes de aprobación">
+            <button className="panel-modal-close" onClick={() => setReviewingImports(false)} aria-label="Cerrar">×</button>
+            <ImportApprovalPanel
+              onDone={() => loadPanel(user)}
+              onClose={() => setReviewingImports(false)}
+              onOpenCompany={(companyId) => { setReviewingImports(false); setTab('empresas'); openCompanyById(companyId); }}
+            />
+          </section>
+        </div>
+      )}
       {creatingCompany && <div className="panel-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) setCreatingCompany(false); }}>
         <section className="panel-modal" role="dialog" aria-modal="true">
           <button className="panel-modal-close" onClick={() => setCreatingCompany(false)} aria-label="Cerrar">×</button>

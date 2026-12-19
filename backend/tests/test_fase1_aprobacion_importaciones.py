@@ -431,3 +431,48 @@ async def test_la_confirmacion_es_solo_para_cargas_del_administrador(
     import_row = await db.get(Import, presentada["id"])
     assert import_row is not None
     assert import_row.status == "pendiente_aprobacion"
+
+
+async def test_bandeja_de_revision_expone_la_fila_original(
+    client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
+) -> None:
+    """`docs/03` §3.2.1: la bandeja lista la carga presentada con el ejecutivo
+    remitente y cada fila se revisa con su contenido original (`raw`) y su
+    posible duplicado; la decisión deja el resultado y el motivo."""
+    admin = await _admin(client)
+    ejecutivo = await auth_headers(client, EXEC_EMAIL, EXEC_PASSWORD)
+    presentada = await _submit(
+        client,
+        ejecutivo,
+        [
+            {
+                "legal_name": "Constructora Norte",
+                "country": "Bolivia",
+                "contact_email": "norte@bo",
+            }
+        ],
+    )
+
+    bandeja = await client.get("/v1/admin/imports/pending", headers=admin)
+    assert bandeja.status_code == 200, bandeja.text
+    items = bandeja.json()["items"]
+    assert [item["id"] for item in items] == [presentada["id"]]
+    assert items[0]["status"] == "pendiente_aprobacion"
+    assert items[0]["created_at"]
+    assert items[0]["submitted_by"]["id"] == seed_users["ejecutivo"]
+
+    ficha = await client.get(f"/v1/admin/imports/{presentada['id']}", headers=admin)
+    assert ficha.status_code == 200, ficha.text
+    filas = ficha.json()["rows"]
+    assert filas[0]["raw"]["legal_name"] == "Constructora Norte"
+    assert filas[0]["raw"]["contact_email"] == "norte@bo"
+    assert filas[0]["result"] == "pendiente"
+
+    aprobada = await client.post(
+        f"/v1/admin/imports/{presentada['id']}/rows/{filas[0]['id']}/approve", headers=admin
+    )
+    assert aprobada.status_code == 200, aprobada.text
+    fila = aprobada.json()["import"]["rows"][0]
+    assert fila["result"] == "aprobada"
+    assert fila["approved_at"]
+    assert fila["rejection_reason"] is None

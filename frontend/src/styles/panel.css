@@ -739,6 +739,16 @@ body:has(.panel-modal-backdrop) {
     gap: 0.6rem 1rem;
 }
 
+/* Acciones de fila (única definición): empujadas a la derecha y con salto de
+   línea en pantallas chicas; los botones conservan el tamaño táctil de `.btn`. */
+.panel-row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem;
+    margin-left: auto;
+}
+
 /* Red de seguridad: ningún botón del panel queda invisible (Tailwind resetea
    los botones a fondo transparente sin borde). */
 .panel-shell button:not([class]) {
@@ -767,13 +777,6 @@ body:has(.panel-modal-backdrop) {
     gap: 0.2rem;
     min-width: 0;
     overflow-wrap: anywhere;
-}
-
-.panel-row-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: 0.5rem;
 }
 
 .panel-row-code {
@@ -992,21 +995,19 @@ body:has(.panel-modal-backdrop) {
     animation: panelModalIn 0.2s ease-out;
 }
 
-.panel-modal > :is(form, dl, .panel-steps-actions, iframe, .panel-steps) {
-    clear: both;
-}
-
-/* El botón de cierre se queda visible aunque el contenido haga scroll */
+/* (Los bloques del modal ya no necesitan `clear`: el botón de cierre ocupa
+   línea propia.) */
+/* El botón de cierre fija en la esquina superior derecha en línea propia:
+   sin `float` no depende del orden de los bloques hermanos. */
 .panel-modal-close {
     position: sticky;
     top: 0;
     z-index: 2;
-    float: right;
     display: grid;
     place-items: center;
     width: 2.25rem;
     height: 2.25rem;
-    margin: -0.4rem -0.4rem 0 0.5rem;
+    margin: -0.4rem -0.4rem 0.5rem auto;
     padding: 0;
     color: inherit;
     background: rgb(36 36 31 / 92%);
@@ -1343,9 +1344,13 @@ body:has(.panel-modal-backdrop) {
 }
 
 @media (max-width: 420px) {
-    .panel-topbar a span,
-    .panel-user-menu > span {
+    .panel-topbar a span {
         display: none;
+    }
+
+    /* El nombre del usuario se trunca pero sigue visible (con `title` en el DOM). */
+    .panel-user-menu > span {
+        max-width: 5.5rem;
     }
 
     .panel-tabs button {
@@ -1376,21 +1381,22 @@ body:has(.panel-modal-backdrop) {
     align-items: end;
     margin: 0.8rem 0 1rem;
     padding: 0.75rem;
-    border: 1px solid #e6e0d2;
+    border: 1px solid var(--p-line);
     border-radius: 10px;
-    background: #fdfbf6;
+    background: var(--p-surface);
+    color: var(--p-text);
 }
 
 .panel-filters {
     margin: 0.8rem 0 1rem;
-    border: 1px solid #d8d0bf;
+    border: 1px solid var(--p-line);
     border-radius: 0.55rem;
-    background: #fdfbf6;
+    background: var(--p-surface);
 }
 
 .panel-filters > summary {
     padding: 0.65rem 0.8rem;
-    color: #25251f;
+    color: var(--p-text);
     cursor: pointer;
     font-weight: 650;
 }
@@ -1398,7 +1404,7 @@ body:has(.panel-modal-backdrop) {
 .panel-filters .panel-chips {
     margin: 0;
     border: 0;
-    border-top: 1px solid #e6e0d2;
+    border-top: 1px solid var(--p-line);
     border-radius: 0;
 }
 
@@ -1419,14 +1425,16 @@ body:has(.panel-modal-backdrop) {
     flex-direction: column;
     gap: 0.25rem;
     font-size: 0.85rem;
+    color: var(--p-soft);
 }
 
 .panel-chips select {
     min-width: 9rem;
     padding: 0.35rem 0.5rem;
-    border: 1px solid #d8d0bf;
+    border: 1px solid var(--p-line-strong);
     border-radius: 8px;
-    background: #fff;
+    background: var(--p-field);
+    color: var(--p-text);
 }
 
 .panel-board {
@@ -1437,9 +1445,9 @@ body:has(.panel-modal-backdrop) {
 }
 
 .panel-board-col {
-    border: 1px solid #e6e0d2;
+    border: 1px solid var(--p-line);
     border-radius: 10px;
-    background: #fdfbf6;
+    background: var(--p-surface);
     padding: 0.6rem;
     min-height: 6rem;
 }
@@ -1448,10 +1456,11 @@ body:has(.panel-modal-backdrop) {
     font-size: 0.85rem;
     margin: 0 0 0.5rem;
     text-transform: capitalize;
+    color: var(--p-text);
 }
 
 .panel-board-col h2 span {
-    color: #8a8375;
+    color: var(--p-muted);
     font-weight: 500;
 }
 
@@ -1461,15 +1470,24 @@ body:has(.panel-modal-backdrop) {
     text-align: left;
     margin-bottom: 0.45rem;
     padding: 0.5rem 0.6rem;
-    border: 1px solid #e6e0d2;
+    border: 1px solid var(--p-line);
     border-radius: 8px;
-    background: #fff;
+    background: var(--p-field);
+    color: var(--p-text);
     cursor: pointer;
+}
+
+.panel-board-col > button:hover {
+    border-color: var(--yellow);
+}
+
+.panel-board-col > button strong {
+    overflow-wrap: anywhere;
 }
 
 .panel-board-col > button small {
     display: block;
-    color: #8a8375;
+    color: var(--p-muted);
 }
 
 /* ------------------------- Paquetes: «Reordenar» con arrastre (§3.4) ------------------------- */
@@ -1481,16 +1499,6 @@ body:has(.panel-modal-backdrop) {
 
 .panel-drag-row.is-dragging {
     opacity: 0.5;
-}
-
-.panel-row-actions {
-    display: flex;
-    gap: 0.35rem;
-    margin-left: auto;
-}
-
-.panel-row-actions .btn {
-    padding: 0.3rem 0.6rem;
 }
 
 /* -------------------------------------------------------------- Agentes IA demo */
@@ -1709,3 +1717,18 @@ body:has(.panel-modal-backdrop) {
 .pill-amber { background: #fdeecb; color: #8a5a00; }
 .pill-blue { background: #d8e6fb; color: #1c4e9c; }
 .pill-gray { background: #e7e9ee; color: #4a4f5a; }
+
+/* ------------------------------------------------- Preferencia de movimiento reducido */
+/* Respeta la configuración del sistema (accesibilidad): las animaciones de
+   secciones, ventanas y menús se desactivan. */
+@media (prefers-reduced-motion: reduce) {
+    .panel-content > section,
+    .panel-modal,
+    .panel-modal-backdrop,
+    .panel-nav.is-open,
+    .panel-bell-menu,
+    .panel-list > button {
+        animation: none;
+        transition: none;
+    }
+}

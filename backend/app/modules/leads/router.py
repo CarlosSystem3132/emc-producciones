@@ -281,6 +281,10 @@ async def exec_list_leads(
     return await _list_leads(db, user, stage=stage, cursor=cursor, limit=limit)
 
 
+@admin_router.get(
+    "/leads/{lead_id}/activities",
+    dependencies=[Depends(require_roles("admin"))],
+)
 @exec_router.get(
     "/leads/{lead_id}/activities",
     dependencies=[Depends(require_roles("ejecutivo", "admin"))],

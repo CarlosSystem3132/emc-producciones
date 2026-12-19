@@ -2,7 +2,7 @@
  * Chat flotante del sitio público (`docs/03` §1.4).
  *
  * Burbuja que abre y minimiza, bienvenida, caja de texto de 500 caracteres,
- * sugerencias rápidas, «Dejar mis datos» (abre el formulario flotante único),
+ * sugerencias rápidas, «Déjanos tus datos» (abre el formulario flotante único),
  * «Nueva conversación» y el aviso de preguntas frecuentes. **Responde solo desde
  * las preguntas frecuentes, sin IA** (`docs/01` §3, `docs/04` §7). La sesión es
  * anónima: el identificador vive en `sessionStorage` y «Nueva conversación»
@@ -21,7 +21,7 @@ const text = {
   placeholder: 'Escriba su consulta…',
   send: 'Enviar',
   newChat: 'Nueva conversación',
-  leaveData: 'Dejar mis datos',
+  leaveData: 'Déjanos tus datos',
   notice: 'Respuestas de preguntas frecuentes; la información final la confirma un ejecutivo',
   maxChars: 500,
 };

@@ -36,11 +36,11 @@ emc-producciones/
 ├── docs/                 01 … 13 · 14 (este documento)
 ├── backend/
 │   ├── Dockerfile · requirements.txt · pyproject.toml · alembic.ini
-│   ├── alembic/versions/ 0001 … 0011 (cadena lineal, sin bifurcaciones)
+│   ├── alembic/versions/ 0001 … 0017 (cadena lineal, sin bifurcaciones)
 │   ├── app/
 │   │   ├── main.py
 │   │   ├── core/         business_hours · clock · config · db · deps · errors
-│   │   │                 health · pagination · public_guard · scope · security
+│   │   │                 health · observability · pagination · public_guard · scope · security
 │   │   └── modules/      24 módulos verticales (§3)
 │   ├── scripts/seed_local.py
 │   └── tests/            151 pruebas (§4)
@@ -58,6 +58,9 @@ Diferencias frente a `docs/02` §1.4:
   regla de `docs/02` §1.4; se documentan aquí porque el árbol de ese documento no
   los listaba.
 - `modules/pricing/` solo tiene `service.py`, como prevé `docs/02` §1.4.
+- `modules/assignment/` ya no lleva `schemas.py`: su único contenido
+  (`assignment_out`) no tenía consumidor y se retiró en la Fase 5 (`docs/13`
+  §12); la fila de `docs/02` §1.4 quedó actualizada.
 
 ## 3. Inventario de módulos
 
@@ -101,8 +104,8 @@ siguen siendo delgados: delegan en `tasks` y en los servicios del dominio.
 
 ## 4. Pruebas
 
-184 funciones de prueba en `backend/tests` que producen **194 casos** (hay
-parametrizaciones). Todas en verde al cerrar la Fase 2.
+188 funciones de prueba en `backend/tests` que producen **198 casos** (hay
+parametrizaciones). Todas en verde al cerrar la Fase 5.
 
 | Archivo | Funciones | Área |
 |---|---|---|
@@ -117,10 +120,11 @@ parametrizaciones). Todas en verde al cerrar la Fase 2.
 | `test_fase1_oportunidades.py` | 9 | Fase 1 · etapas, actividades, reasignación y venta directa |
 | `test_fase1_permisos.py` | 5 | Fase 1 · permisos entre ejecutivos |
 | `test_fase1_precio.py` | 6 | Fase 1 · regla de precio, topes y snapshot |
-| `test_fase1_aprobacion_importaciones.py` | 11 | Fase 1 · aprobación de importaciones de ejecutivos |
+| `test_fase1_aprobacion_importaciones.py` | 12 | Fase 1 · aprobación de importaciones de ejecutivos |
 | `test_fase2_*.py` (3 archivos) | 26 | Fase 2 · solicitud pública, automatización |
 | `test_fase3_*.py` (4 archivos) | 50 | Fase 3 · plantillas, documentos, invitaciones, correo entrante |
 | `test_fase4_chat.py` | 12 | Fase 4 · chat solo FAQ |
+| `test_fase5_observabilidad.py` | 3 | Fase 5 · logs JSON y Sentry |
 | `test_fase5_respaldo.py` | 4 | Fase 5 · respaldo manual |
 | `test_files.py` | 2 | Archivos |
 
@@ -147,8 +151,8 @@ documental o de comentarios.
 | DEV-10 | Versión de la aplicación `0.2.0` en `main.py` y `0.1.0` en `pyproject.toml` | — | C | **Corregido en Fase 0** |
 | DEV-11 | `docs/02` §1.4 describe `internal` como `models · router`, afirma que `reports` no tiene código y no lista `files` ni `backup` | `docs/02` §1.4 | C | **Corregido en Fase 0** |
 | DEV-12 | `docs/11` §7.2 listaba la variable inexistente `AUTOMATION_INTERNAL_ENABLED` y afirmaba que las variables S3 no estaban conectadas, cuando el módulo `files` las usa | `docs/11` §7.2 · `docs/08` §5 | C | **Corregido en Fase 0** |
-| DEV-13 | `structlog` y `sentry-sdk` figuran en `requirements.txt` (`docs/10` §5) pero no hay integración en el código y `SENTRY_DSN` no se lee en `core/config.py` | `docs/09` (observabilidad) | B | **Pendiente · Fase 5** |
-| DEV-14 | `mypy` en modo estricto (`backend/pyproject.toml`) reporta errores de tipado en módulos de fases 1–5 | `docs/09` (calidad) | B | **Pendiente por fase** |
+| DEV-13 | `structlog` y `sentry-sdk` figuran en `requirements.txt` (`docs/10` §5) pero no hay integración en el código y `SENTRY_DSN` no se lee en `core/config.py` | `docs/09` (observabilidad) | B | **Corregido en Fase 5** (`docs/13` §12) |
+| DEV-14 | `mypy` en modo estricto (`backend/pyproject.toml`) reporta errores de tipado en módulos de fases 1–5 | `docs/09` (calidad) | B | **Corregido en Fase 5** (`docs/13` §12); `mypy` sin errores |
 | DEV-15 | Faltaban las claves `hold.warning_minutes`, `negotiation.minutes` y `negotiation.warning_minutes` en el registro de ajustes: toda consulta a ellas fallaba con `unknown_key` | `docs/04` §1.1 · `docs/12` §7 | A | **Corregido en Fase 1** |
 | DEV-16 | La liberación de una reserva descartaba el lead por defecto; AF-07 exige que permanezca en su etapa salvo descarte explícito con motivo | `docs/06` AF-07 · `docs/05` §2.5 | B | **Corregido en Fase 1** |
 | DEV-17 | `invitations.mode` y `invitations.wait_hours` siguen como claves de ajuste y como regla en `outbound/invitations.py`, aunque `docs/12` las eliminó en v1.5 | `docs/12` DEC-10 · `docs/04` §7.5 | B | **Corregido en Fase 3** (residuos retirados de `seed_local.py` y del panel «Envíos»; `docs/13` §10) |
@@ -158,6 +162,15 @@ documental o de comentarios.
 | DEV-21 | `imports` e `import_rows` no modelan `submitted_by_exec_id`, `reviewed_by`, `reviewed_at`, `approved_at` ni `rejection_reason`, y sus estados no son los de `docs/04` §1.3 | `docs/04` §1.3 · `docs/12` §4 | A | **Corregido en Fase 1** |
 | DEV-22 | `POST /imports/{id}/confirm` aceptaba importaciones de ejecutivo y podía crear sus empresas fuera de la cartera del remitente | `docs/04` §6.3 («solo carga administrativa») · `docs/12` DEC-05 | B | **Corregido en Fase 1** |
 | DEV-23 | Una fila de importación sin correo, WhatsApp ni teléfono quedaba `con_contacto` aunque solo traiga el nombre del contacto | `docs/03` §3.2 | C | **Corregido en Fase 1** |
+| DEV-24 | Comentarios de `faq/service.py` que afirman que una consulta sin coincidencia «pasa al agente de IA» | `docs/01` §3 · `docs/12` DEC-03 · `docs/06` AF-06 | C | **Corregido en Fase 4** (`docs/13` §11) |
+| DEV-25 | El panel no exponía «Iniciar negociación», «Confirmar reserva» ni «Extender negociación», y la venta exigía una reserva confirmada que nada creaba: el flujo de `docs/05` §2.3 no podía cerrarse | `docs/03` §3.5 y §6.1 · `docs/05` §2.3-§2.5 · AF-07 · EMC-007/017/018/020 | A | **Corregido** (`docs/13` §13) |
+| DEV-26 | Estados de reserva mal presentados: se comparaba `cancelado` frente al valor `cancelada` y `expirada`/`en_negociacion`/`bloqueo_temporal` se mostraban como «Reservado» | `docs/04` §1.3 y §7.5 · `docs/03` §0 | B | **Corregido** (`docs/13` §13) |
+| DEV-27 | El CSV del ejecutivo llamaba `POST /imports/{id}/confirm` (inexistente en `/v1/exec`) en vez de `/submit` | `docs/04` §6.4 · `docs/12` DEC-05 · EMC-002 | A | **Corregido** (`docs/13` §13) |
+| DEV-28 | La confirmación administrativa de importaciones enviaba un cuerpo sin `assignment_mode` (422) y el selector no ofrecía «Dejar sin asignar» | `docs/04` §4.1 · `docs/12` DEC-11 · `docs/03` §3.2 | B | **Corregido** (`docs/13` §13) |
+| DEV-29 | No existe la bandeja de aprobación de las importaciones del ejecutivo (revisión por fila y en lote) | `docs/03` §3.2.1 · `docs/12` DEC-05 · EMC-003/004 | A | **Corregido** (`docs/13` §14) |
+| DEV-30 | La tarjeta «Ocupación» sumaba ventas y reservas confirmadas en vez de stands `reservado`/`vendido`, y excluía las negociaciones en curso | `docs/01` (meta de ocupación) · `docs/04` §7.5 · `docs/03` §3.1 | B | **Corregido** (`docs/13` §15) |
+| DEV-31 | La ventana de la oportunidad no ofrecía «Reasignar» ni la «línea de tiempo» de actividades | `docs/03` §3.2 · `docs/04` §6.3 | B | **Corregido** (`docs/13` §15) |
+| DEV-32 | `docs/04` §6 sin documentar rutas existentes (`chat/config`, `public/rubros`, `exec/reservations`, `leads/{id}/activities`), con «CRUD» impreciso en inventario y con una ruta de contraseña inexistente bajo `/v1/exec` | `docs/04` §6.1, §6.3 y §6.4 | C | **Corregido** (`docs/13` §15) |
 
 ### 5.1 Defectos de ejecución detectados y corregidos
 
@@ -176,8 +189,8 @@ se corrigen al detectarlos, con independencia de la fase en la que trabajen:
 | Herramienta | Estado | Detalle |
 |---|---|---|
 | `ruff check` | En verde | — |
-| `mypy` (estricto) | 12 errores pendientes | Cero errores en el código y las pruebas de las fases 0 a 2 (incluidos `notifications`, `dashboard` y `outbound`; los 3 errores de `dashboard/service.py` se corrigieron en Fase 2). Restantes, todos en módulos y pruebas de fases posteriores: `files` 1, `faq` 2, `chat` 2, `reports` 2 y las pruebas `test_fase4_chat` (4) y `test_fase5_respaldo` (1), que se cierran con su fase |
-| `pytest` | **184 en verde** | 0 fallos (base PostgreSQL 16.16 local) |
+| `mypy` (estricto) | 0 errores | Cero errores en el código y las pruebas de las fases 0 a 5. Los de `dashboard` (3), `chat`/`faq`/`test_fase4_chat` (8) y `files`/`reports`/`test_fase5_respaldo` (4) se corrigieron en las fases 2, 4 y 5 respectivamente (`docs/13` §9, §11 y §12) |
+| `pytest` | **198 en verde** | 0 fallos (base PostgreSQL 16.16 local) |
 
 La corrección de `mypy` avanza con cada fase: se cierran los errores de los módulos
 que toca la fase. Los paquetes de tipos de `boto3` y `openpyxl` **no** se agregan
@@ -208,8 +221,8 @@ de pasar a la siguiente:
 2. **Fase 1** — núcleo comercial: DEV-05, DEV-06, DEV-07, DEV-15, DEV-16, DEV-18, DEV-20, DEV-19, DEV-21, DEV-22 y DEV-23 **cerrados**. Validación de estados, precio, asignación, importación y permisos frente a `docs/04` §1.8, §2, §3, §5. **Fase cerrada.**
 3. **Fase 2** — sitio y panel del ejecutivo: AF-02. **Cerrada a nivel de código** (`docs/13` §9): AF-02/AF-03 y brechas verificadas por pruebas, INC-04 corregido, `mypy` limpio en los módulos de la fase. Pendiente operativo: correo real en Mailpit y Cron Jobs de Northflank (`docs/08` §9).
 4. **Fase 3** — documentos e invitaciones: DEV-04 (correo entrante) y DEV-17 (claves `invitations.mode` y `invitations.wait_hours`). **Cerrada a nivel de código** (`docs/13` §10): workflow `ingest_inbound`, pestaña «Respuestas entrantes» y claves obsoletas retiradas. Pendiente operativo: prueba real de IMAP y build de Astro.
-5. **Fase 4** — chat solo FAQ.
-6. **Fase 5** — reportes y endurecimiento: DEV-13.
+5. **Fase 4** — chat solo FAQ: DEV-24 **cerrado** (`docs/13` §11); AF-06, panel «Chat y FAQ» y limpieza de sesiones verificados frente a `docs/03` §1.4 y §3.10 y `docs/04` §7, con `mypy` limpio en `chat`, `faq` y sus pruebas. **Fase cerrada** (19 de diciembre de 2026). Pendiente operativo: build de Astro y revisión visual del widget (`docs/08` §9).
+6. **Fase 5** — reportes y endurecimiento: DEV-13 y DEV-14 **cerrados** (`docs/13` §12); observabilidad conectada (logs JSON y Sentry condicionado a `SENTRY_DSN`) y `mypy` estricto en cero. **Fase cerrada** (19 de diciembre de 2026). Pendiente operativo: `SENTRY_DSN`, prueba de carga y lista de `docs/08` §9.
 7. **Fase 6** — aceptación.
 
 ### 7.1 Contradicción documental resuelta en Fase 1

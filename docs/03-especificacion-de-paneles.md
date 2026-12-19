@@ -344,6 +344,17 @@ La sección «Agentes IA» de ambos paneles está descrita en §3.14: el formula
 las tres estrategias de referencia funcionan solo con plantillas locales; no
 generan contenido con IA ni envían o guardan prompts.
 
+**Negociación, venta e importaciones (19 de diciembre de 2026).** La ventana de
+la reserva (§3.5 y §6.1) incluye «Iniciar negociación», «Confirmar reserva» y
+«Extender negociación» (solo administrador, con motivo y nuevo vencimiento),
+con inicio, vencimiento y tiempo restante; «Registrar venta» opera sobre la
+reserva confirmada y «Liberar» sobre el bloqueo, la negociación y la reserva
+confirmada. El asistente de importación presenta el CSV del ejecutivo a
+aprobación (`submit`) y el administrador confirma con los tres modos de
+asignación («Repartir por menor cartera activa», «Asignar a un ejecutivo» y
+«Dejar sin asignar»). La bandeja de aprobación de §3.2.1 está disponible desde
+«Empresas» → «Importaciones pendientes».
+
 ---
 
 

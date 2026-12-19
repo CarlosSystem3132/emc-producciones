@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.companies.models import Company, Rubro
@@ -31,7 +31,7 @@ def _lead_stmt(
     executive_id: int | None,
     rubro_id: int | None,
     country: str | None,
-):
+) -> Select[Lead, int | None, str]:
     stmt = select(Lead, Company.rubro_id, Company.country).join(
         Company, Company.id == Lead.company_id
     )
@@ -55,7 +55,7 @@ def _sales_stmt(
     executive_id: int | None,
     rubro_id: int | None,
     country: str | None,
-):
+) -> Select[Reservation, int | None, int | None, str, str]:
     stmt = (
         select(Reservation, Lead.executive_id, Company.rubro_id, Company.country, Package.name)
         .join(Lead, Lead.id == Reservation.lead_id)

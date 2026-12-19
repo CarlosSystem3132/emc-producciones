@@ -117,6 +117,12 @@
   const drawerLinks = document.querySelectorAll('.mobile-link, .mobile-drawer-cta');
   const openRequest = () => window.dispatchEvent(new CustomEvent('emc:open-request-form', { detail: { source: 'header' } }));
 
+  // Trampa de foco: mientras el cajón está abierto, Tab recorre solo sus controles
+  // (`docs/informes` UI-05), como ya hacen las ventanas flotantes del panel.
+  const drawerFocusables = () => Array.from(
+    drawer?.querySelectorAll('a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])') ?? [],
+  ).filter((el) => el.getClientRects().length > 0);
+
   function openDrawer() {
     drawer?.classList.add('open');
     drawer?.setAttribute('aria-hidden', 'false');
@@ -141,6 +147,22 @@
   drawerBackdrop?.addEventListener('click', closeDrawer);
   drawerLinks.forEach((el) => el.addEventListener('click', closeDrawer));
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') closeDrawer();
+    if (!drawer?.classList.contains('open')) return;
+    if (e.key === 'Escape') {
+      closeDrawer();
+      return;
+    }
+    if (e.key !== 'Tab') return;
+    const items = drawerFocusables();
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
   });
 </script>

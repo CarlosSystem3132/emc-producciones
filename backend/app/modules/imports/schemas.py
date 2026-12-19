@@ -46,13 +46,18 @@ def import_out(import_row: Import) -> dict[str, Any]:
         "assignment_mode": import_row.assignment_mode,
         "reviewed_by": import_row.reviewed_by,
         "reviewed_at": import_row.reviewed_at,
+        "created_at": import_row.created_at,
     }
 
 
 def row_out(row: ImportRow) -> dict[str, Any]:
+    """Fila revisable (`docs/03` §3.2.1): conserva el contenido original de la fila
+    para que el administrador pueda decidir y el posible duplicado que la afecta.
+    """
     return {
         "id": row.id,
         "row_number": row.row_number,
+        "raw": row.raw,
         "result": row.result,
         "detail": row.detail,
         "approved_at": row.approved_at,

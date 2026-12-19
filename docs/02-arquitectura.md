@@ -132,7 +132,7 @@ El estado de implementación y las desviaciones se llevan en `docs/14` §3 y §5
 | `companies` | models · schemas · repository · service · router | 1 |
 | `leads` | models · schemas · service · router | 1 |
 | `reservations` | models · schemas · service · router | 1 |
-| `assignment` | models · schemas · service · router | 1 |
+| `assignment` | models · service · router | 1 |
 | `duplicates` | models · schemas · service · router | 1 |
 | `imports` | models · schemas · service · router | 1 |
 | `pricing` | service | 1 |

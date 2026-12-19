@@ -33,6 +33,7 @@ function parseCsv(text: string): { headers: string[]; rows: string[][] } {
  */
 export default function ImportCompaniesPanel({ user, executives, onDone }: { user: UserOut; executives: ExecutiveOut[]; onDone: () => Promise<void> }) {
   const [preview, setPreview] = useState<ImportOut | null>(null);
+  const [submitted, setSubmitted] = useState<ImportOut | null>(null);
   const [owner, setOwner] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -76,9 +77,20 @@ export default function ImportCompaniesPanel({ user, executives, onDone }: { use
     if (!preview) return;
     setBusy(true); setError('');
     try {
-      const ownerId = user.role === 'admin' && owner ? Number(owner) : null;
-      await apiPost(`${prefix}/imports/${preview.id}/confirm`, { owner_executive_id: ownerId }, { auth: true });
-      setPreview(null); await onDone();
+      if (user.role === 'admin') {
+        // `docs/03` §3.2 paso 2 y DEC-11: equitativo, ejecutivo específico o sin asignar.
+        const specific = owner && owner !== 'sin_asignar';
+        await apiPost(`/v1/admin/imports/${preview.id}/confirm`, {
+          assignment_mode: owner === 'sin_asignar' ? 'sin_asignar' : specific ? 'ejecutivo_especifico' : 'equitativa',
+          owner_executive_id: specific ? Number(owner) : null,
+        }, { auth: true });
+        setPreview(null); await onDone();
+      } else {
+        // `docs/05` §2.2 y DEC-05: la carga del ejecutivo queda `pendiente_aprobacion`;
+        // no se crean empresas definitivas ni se envía correo hasta la aprobación.
+        setSubmitted(await apiPost<ImportOut>(`/v1/exec/imports/${preview.id}/submit`, undefined, { auth: true }));
+        setPreview(null); await onDone();
+      }
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'No se pudo confirmar la importación.'); }
     finally { setBusy(false); }
   }
@@ -86,12 +98,15 @@ export default function ImportCompaniesPanel({ user, executives, onDone }: { use
   const rows = preview?.rows ?? [];
   return <section>
     <h2>Importar empresas</h2>
-    <p>Descarga la plantilla fija, completa sus columnas y sube un archivo <strong>CSV</strong> de hasta 5 MB. Después elige a quién asignar, revisa la vista previa y confirma.</p>
+    <p>Descarga la plantilla fija, completa sus columnas y sube un archivo <strong>CSV</strong> de hasta 5 MB. Después {user.role === 'admin' ? 'elige a quién asignar,' : ''} revisa la vista previa y {user.role === 'admin' ? 'confirma' : 'envíala a la aprobación del administrador'}.</p>
     {error && <p role="alert">{error}</p>}
+    {submitted && (
+      <p role="status">Importación enviada a la aprobación del administrador. Estado: <strong>{submitted.status}</strong>. No se crean empresas en tu cartera ni se envían invitaciones hasta que el administrador apruebe cada fila.</p>
+    )}
     <div className="panel-toolbar">
       <button className="btn btn-secondary" type="button" onClick={downloadTemplate}>Descargar plantilla CSV</button>
       <label className="btn btn-primary">Elegir archivo CSV<input type="file" accept=".csv,text/csv" hidden disabled={busy} onChange={(event) => void loadFile(event.currentTarget.files?.[0])} /></label>
-      {user.role === 'admin' && <label>Asignar a<select value={owner} onChange={(event) => setOwner(event.target.value)}><option value="">Equitativamente</option>{executives.filter((item) => item.status === 'activo').map((item) => <option key={item.id} value={item.id}>{item.profile?.display_name ?? item.full_name}</option>)}</select></label>}
+      {user.role === 'admin' && <label>Asignar a<select value={owner} onChange={(event) => setOwner(event.target.value)}><option value="">Equitativamente</option><option value="sin_asignar">Dejar sin asignar</option>{executives.filter((item) => item.status === 'activo').map((item) => <option key={item.id} value={item.id}>{item.profile?.display_name ?? item.full_name}</option>)}</select></label>}
     </div>
     {busy && <p role="status">Procesando…</p>}
     {preview && <>
@@ -101,7 +116,7 @@ export default function ImportCompaniesPanel({ user, executives, onDone }: { use
         ['fila', 'resultado', 'detalle'],
         ...rows.filter((item) => item.result === 'error').map((item) => [item.row_number, item.result, JSON.stringify(item.detail ?? {})]),
       ]), 'text/csv')}>Descargar errores</button>}
-      <button className="btn btn-primary" type="button" disabled={busy || preview.ok + preview.duplicates === 0} onClick={() => void confirmImport()}>Confirmar {preview.ok + preview.duplicates} empresas</button>
+      <button className="btn btn-primary" type="button" disabled={busy || preview.ok + preview.duplicates === 0} onClick={() => void confirmImport()}>{user.role === 'admin' ? `Confirmar ${preview.ok + preview.duplicates} empresas` : 'Enviar a aprobación del administrador'}</button>
     </>}
   </section>;
 }

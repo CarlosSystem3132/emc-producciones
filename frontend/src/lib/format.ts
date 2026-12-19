@@ -130,6 +130,55 @@ export function standStatusClass(status: string | null | undefined): string {
   return 'pill pill-gray';
 }
 
+/** Estados de la reserva (`docs/04` §1.3 y §7.5): los seis estados del modelo. */
+export const RESERVATION_STATUS_LABELS: Record<string, string> = {
+  bloqueo_temporal: 'Bloqueo temporal',
+  en_negociacion: 'En negociación',
+  reservado: 'Reservado (confirmado)',
+  vendido: 'Vendido',
+  expirada: 'Expirada',
+  cancelada: 'Cancelada',
+};
+
+/** Estado de la reserva en texto claro (`docs/03` §0: los paneles muestran todos). */
+export function reservationStatusLabel(status: string | null | undefined): string {
+  return (status && RESERVATION_STATUS_LABELS[status]) || status || '—';
+}
+
+/** Etapas de la oportunidad (`docs/04` §1.3): catálogo único de formularios. */
+export const LEAD_STAGE_OPTIONS: { value: string; label: string }[] = [
+  { value: 'nuevo', label: 'Nuevo' },
+  { value: 'contactado', label: 'Contactado' },
+  { value: 'interesado', label: 'Interesado' },
+  { value: 'propuesta_enviada', label: 'Propuesta enviada' },
+  { value: 'negociacion', label: 'Negociación' },
+  { value: 'reservado', label: 'Reservado' },
+  { value: 'vendido', label: 'Vendido' },
+  { value: 'descartado', label: 'Descartado' },
+];
+
+/** Etapas admitidas al liberar o cancelar: sin `reservado` ni `vendido`. */
+export const LEAD_STAGE_RELEASE_OPTIONS: { value: string; label: string }[] = LEAD_STAGE_OPTIONS.filter(
+  ({ value }) => value !== 'reservado' && value !== 'vendido',
+);
+
+/** Tipos de actividad (`docs/04` §1.3); `sistema` lo registra la API, no el usuario. */
+export const ACTIVITY_TYPE_LABELS: Record<string, string> = {
+  llamada: 'Llamada',
+  whatsapp: 'WhatsApp',
+  correo: 'Correo',
+  reunion: 'Reunión',
+  nota: 'Nota',
+  sistema: 'Sistema',
+};
+
+/** Tipos de actividad que el usuario puede registrar en un formulario. */
+export const ACTIVITY_TYPE_OPTIONS: { value: string; label: string }[] = Object.entries(
+  ACTIVITY_TYPE_LABELS,
+)
+  .filter(([value]) => value !== 'sistema')
+  .map(([value, label]) => ({ value, label }));
+
 /** Etiquetas de los tipos de envío (correos) para el panel. */
 export const OUTBOUND_KIND_LABELS: Record<string, string> = {
   invitacion: 'Invitación por correo (texto plano)',

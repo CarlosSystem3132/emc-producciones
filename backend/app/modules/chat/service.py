@@ -168,20 +168,20 @@ async def _message_counts(db: AsyncSession, ids: list[int]) -> dict[int, dict[st
             .group_by(ChatMessage.conversation_id)
         )
     ).all()
-    last_ids = {conversation_id: last_id for conversation_id, _count, last_id in rows}
+    last_ids = [last_id for _conversation_id, _count, last_id in rows if last_id is not None]
     last_contents = {
         row.id: row.content
         for row in (
-            await db.execute(select(ChatMessage).where(ChatMessage.id.in_(list(last_ids.values()))))
+            await db.execute(select(ChatMessage).where(ChatMessage.id.in_(last_ids)))
         ).scalars()
     }
-    return {
-        conversation_id: {
+    counts: dict[int, dict[str, Any]] = {}
+    for conversation_id, count, last_id in rows:
+        counts[conversation_id] = {
             "mensajes": count,
-            "ultimo": last_contents.get(last_ids.get(conversation_id), ""),
+            "ultimo": last_contents.get(last_id, "") if last_id is not None else "",
         }
-        for conversation_id, count, _last_id in rows
-    }
+    return counts
 
 
 async def _lead_codes(db: AsyncSession, lead_ids: list[int]) -> dict[int, str]:
@@ -258,6 +258,12 @@ async def purge_old_sessions(db: AsyncSession, *, days: int = CHAT_RETENTION_DAY
     Devuelve la cantidad de conversaciones eliminadas.
     """
     cutoff = utc_now() - timedelta(days=days)
-    result = await db.execute(delete(Conversation).where(Conversation.updated_at < cutoff))
+    purged = (
+        await db.execute(
+            delete(Conversation)
+            .where(Conversation.updated_at < cutoff)
+            .returning(Conversation.id)
+        )
+    ).scalars().all()
     await db.commit()
-    return int(result.rowcount or 0)
+    return len(purged)

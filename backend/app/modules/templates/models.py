@@ -21,6 +21,13 @@ TEMPLATE_KINDS = (
 
 
 class Layout(Base):
+    """Registro de temas (`docs/04` §1.4, tabla `layouts`).
+
+    Se mantiene en el metadata aunque la API no lo consulte todavía: `themes`
+    se administra desde `settings` (`docs/03` §3.6) y sin este mapeo la revisión
+    automática de Alembic propondría eliminar la tabla documentada.
+    """
+
     __tablename__ = "layouts"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)

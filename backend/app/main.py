@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 
+import structlog
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,6 +22,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.core import health
 from app.core.config import get_settings
 from app.core.errors import ProblemError, http_exception_handler
+from app.core.observability import configure_logging, init_sentry
 from app.modules.assignment.router import admin_router as assignment_admin
 from app.modules.audit.router import admin_router as audit_admin
 from app.modules.auth.router import router as auth_routes
@@ -117,7 +119,11 @@ EXEC_ROUTERS = (
 
 
 def create_app() -> FastAPI:
+    # Observabilidad (`docs/09`): logs JSON y Sentry solo con `SENTRY_DSN`
+    # configurado (`docs/08` §5); sin ella la API no envía telemetría externa.
+    configure_logging()
     settings = get_settings()
+    init_sentry(settings.sentry_dsn)
 
     application = FastAPI(
         title="API Plataforma Comercial EMC — Expo El Alto 2027",
@@ -125,6 +131,7 @@ def create_app() -> FastAPI:
         docs_url="/docs",
         redoc_url=None,
     )
+    structlog.get_logger(__name__).info("api_iniciada", version=application.version)
 
     # El proceso web no programa tareas: `tick` y `daily` los dispara Northflank
     # Cron sobre `/v1/internal/automation/*` (`docs/12` DEC-12, `docs/08` §11.1).

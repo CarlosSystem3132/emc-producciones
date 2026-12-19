@@ -220,7 +220,7 @@ docker compose exec api alembic revision --autogenerate -m "descripcion"
   (`AGENTS.md`, estructura del código).
 - Tras `--autogenerate`, **revisar el archivo generado** antes de aplicarlo
   (autogenerate no captura índices parciales ni CHECK con exactitud).
-- El orden de revisiones está fijado (`0001`…`0009`); respetar `down_revision`.
+- El orden de revisiones está fijado (`0001`…`0017`); respetar `down_revision`.
 - La base de pruebas aplica las migraciones al arrancar la suite, así que una
   migración rota se detecta en las pruebas.
 
@@ -303,7 +303,7 @@ prompts (`AGENTS.md` regla 10).
 | `N8N_WEBHOOK_BASE_URL` | (vacía) | Base de los webhooks a n8n (sin barra final) |
 | `N8N_WEBHOOK_SECRET` | (vacía) | Cabecera `X-Webhook-Secret` hacia n8n |
 | `S3_ENDPOINT`, `S3_BUCKET`, `S3_KEY`, `S3_SECRET` | (vacías) | Cloudflare R2; las usa el módulo `files`. Sin las cuatro, los archivos no se guardan |
-| `SENTRY_DSN` | (vacía) | Declarada para Sentry; la integración aún no está conectada al código (Fase 5) |
+| `SENTRY_DSN` | (vacía) | Sentry (`core/observability.py`, Fase 5): sin ella la captura queda deshabilitada y la API no envía telemetría a servicios externos |
 | `LOCAL_SEED_PASSWORD`, `LOCAL_ADMIN_PASSWORD`, `LOCAL_EXECUTIVE_1_PASSWORD`, `LOCAL_EXECUTIVE_2_PASSWORD` | (vacías) | Solo semilla local (§3.2) |
 
 ### 7.3 n8n

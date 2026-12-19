@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import re
 import uuid
-from typing import Any
+from typing import Any, cast
 
 from app.core.config import get_settings
 from app.core.errors import ProblemError
@@ -115,10 +115,13 @@ def presigned_url(key: str) -> str:
     """URL firmada de lectura (1 hora) para vista previa y descarga."""
     _require_configured()
     validate_key(key)
-    return _client().generate_presigned_url(
-        "get_object",
-        Params={"Bucket": get_settings().s3_bucket, "Key": key},
-        ExpiresIn=PRESIGNED_EXPIRES,
+    return cast(
+        str,
+        _client().generate_presigned_url(
+            "get_object",
+            Params={"Bucket": get_settings().s3_bucket, "Key": key},
+            ExpiresIn=PRESIGNED_EXPIRES,
+        ),
     )
 
 

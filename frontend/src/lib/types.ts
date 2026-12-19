@@ -390,7 +390,12 @@ export interface Reservation {
   executive_id: number | null;
   status: string;
   reserved_at: string | null;
+  initial_hold_expires_at: string | null;
+  negotiation_started_at: string | null;
+  negotiation_expires_at: string | null;
   sold_at: string | null;
+  expired_at: string | null;
+  cancelled_at: string | null;
   total_amount: string | null;
   advance_amount: string | null;
   currency: string | null;
@@ -410,9 +415,13 @@ export interface DirectSaleItemIn {
 // ---------------------------------------------------------------- Importación y duplicados
 
 export interface ImportRowResult {
+  id: number;
   row_number: number;
   result: string;
+  raw?: Record<string, string> | null;
   detail?: Record<string, unknown> | unknown[] | null;
+  approved_at?: string | null;
+  rejection_reason?: string | null;
 }
 
 export interface ImportOut {
@@ -424,6 +433,10 @@ export interface ImportOut {
   duplicates: number;
   errors: number;
   status: string;
+  assignment_mode?: string | null;
+  created_at?: string | null;
+  reviewed_at?: string | null;
+  submitted_by?: { id: number | null; email: string | null; full_name: string | null } | null;
   rows?: ImportRowResult[];
 }
 

@@ -76,6 +76,9 @@ class Settings:
     s3_key: str
     s3_secret: str
 
+    # Observabilidad (`docs/09`): vacío = Sentry deshabilitado, sin envío externo.
+    sentry_dsn: str
+
     @classmethod
     def from_env(cls) -> Settings:
         missing = [name for name in _REQUIRED if not os.environ.get(name)]
@@ -116,6 +119,7 @@ class Settings:
             s3_bucket=os.environ.get("S3_BUCKET", ""),
             s3_key=os.environ.get("S3_KEY", ""),
             s3_secret=os.environ.get("S3_SECRET", ""),
+            sentry_dsn=os.environ.get("SENTRY_DSN", ""),
         )
 
 

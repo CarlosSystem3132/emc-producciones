@@ -1,3 +1,12 @@
+/* =============================================================================
+   Escala de capas (z-index) del sitio público — mantenerla al añadir componentes:
+     100  cabecera fija · 900  botón flotante de WhatsApp · 1000 chat flotante
+     1200 fondos de ventanas flotantes (stand, formulario de solicitud)
+     1300 modal del brochure · 2000 pantalla de bienvenida
+     2100 visor de la bienvenida · 3000 cajón del menú móvil
+   El chat y WhatsApp quedan SIEMPRE por debajo de las ventanas flotantes.
+   ============================================================================= */
+
 .book-wrapper {
     transition:
         transform 0.32s cubic-bezier(0.16, 1, 0.3, 1),
@@ -46,7 +55,7 @@
 }
 
 .splash-lightbox {
-    z-index: 100000;
+    z-index: 2100;
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
@@ -1983,7 +1992,7 @@ nav a:hover:after {
 }
 
 .mobile-drawer {
-    z-index: 999999;
+    z-index: 3000;
     pointer-events: none;
     visibility: hidden;
     transition: visibility 0.3s;
@@ -2115,7 +2124,7 @@ nav a:hover:after {
 }
 
 .splash-screen {
-    z-index: 9999;
+    z-index: 2000;
     background: #0a0a0a;
     justify-content: center;
     align-items: center;
@@ -3694,7 +3703,7 @@ nav a:hover:after {
 .stand-detail-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 1000;
+    z-index: 1200;
     display: grid;
     place-items: center;
     padding: 1rem;
@@ -4466,7 +4475,7 @@ nav a:hover:after {
 }
 
 .whatsapp-float-container {
-    z-index: 999;
+    z-index: 900;
     flex-direction: row-reverse;
     align-items: center;
     gap: 12px;
@@ -4602,7 +4611,7 @@ nav a:hover:after {
 }
 
 .brochure-modal {
-    z-index: 100000;
+    z-index: 1300;
     opacity: 0;
     pointer-events: none;
     justify-content: center;
@@ -5473,11 +5482,18 @@ section[id] {
 .public-request-backdrop {
     position: fixed;
     inset: 0;
-    z-index: 1000;
+    z-index: 1200;
     display: grid;
     place-items: center;
     padding: 1rem;
     background: rgb(0 0 0 / 72%);
+}
+
+/* Mientras hay un formulario abierto, los botones flotantes no deben asomar por
+   encima del fondo semitransparente ni taponar controles (`docs/informes` UI-02). */
+body:has(.public-request-backdrop) .chat-fab,
+body:has(.public-request-backdrop) .whatsapp-float-container {
+    display: none;
 }
 
 .public-request-modal {

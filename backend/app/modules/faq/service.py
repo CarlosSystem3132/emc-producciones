@@ -18,7 +18,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-from sqlalchemy import func, literal_column, select
+from sqlalchemy import ColumnElement, func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ProblemError
@@ -27,16 +27,16 @@ from app.modules.faq.models import FaqItem
 from app.modules.faq.schemas import FaqCreate, FaqMatch, FaqPatch, faq_out
 
 #: Configuración de diccionario español de PostgreSQL.
-SPANISH = literal_column("'spanish'")
+SPANISH: ColumnElement[str] = literal_column("'spanish'")
 
 #: `ts_rank_cd` con normalización 32 = rank/(rank+1), acotado a 0..1.
-RANK_NORMALIZED = literal_column("32")
+RANK_NORMALIZED: ColumnElement[str] = literal_column("32")
 
 #: Consulta máxima de términos que se envía a `to_tsquery` (evita consultas gigantes).
 MAX_QUERY_TERMS = 12
 
-#: Por debajo de este rango la coincidencia es demasiado débil y el chat pasa al
-#: agente de IA (AF-06, `docs/06`).
+#: Por debajo de este rango la coincidencia es demasiado débil y el chat responde
+#: con el mensaje de respaldo configurado (AF-06, `docs/06`); no existe agente de IA.
 FAQ_RANK_THRESHOLD = 0.02
 
 _WORD_RE = re.compile(r"[a-z0-9áéíóúüñ]+", re.IGNORECASE)
@@ -144,7 +144,8 @@ async def search(
 
 
 async def best_answer(db: AsyncSession, text: str) -> FaqMatch | None:
-    """Respuesta que supera el umbral; `None` cuando la consulta va al agente."""
+    """Respuesta que supera el umbral; `None` cuando no hay coincidencia y el chat
+    responde con el mensaje de respaldo (AF-06). El chat no usa IA."""
     for match in await search(db, text, limit=1):
         if match.rank >= FAQ_RANK_THRESHOLD:
             return match
