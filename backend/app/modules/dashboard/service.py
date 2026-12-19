@@ -47,6 +47,10 @@ def _as_int(value: Any) -> int:
     return int(value or 0)
 
 
+def _as_float(value: Any) -> float:
+    return float(value or 0)
+
+
 async def occupancy(db: AsyncSession) -> dict[str, Any]:
     """Ocupación del inventario por estado, zona y tipo (`docs/03` §3.1)."""
     rows = (
@@ -123,7 +127,7 @@ async def sales_summary(
     if until is not None:
         stmt = stmt.where(Reservation.sold_at <= until)
     count, total, advance = (await db.execute(stmt)).one()
-    return {"sales": _as_int(count), "amount": float(total), "advance": float(advance)}
+    return {"sales": _as_int(count), "amount": _as_float(total), "advance": _as_float(advance)}
 
 
 async def funnel(db: AsyncSession) -> dict[str, int]:
@@ -275,7 +279,7 @@ async def alert_items(db: AsyncSession, user: User, *, limit: int = 20) -> dict[
 async def executive_home(db: AsyncSession, user: User) -> dict[str, Any]:
     """Inicio del ejecutivo (`docs/03` §4.1): tarjetas, meta, «Hoy» y alertas."""
     executive_id = user.id
-    cards = {
+    cards: dict[str, Any] = {
         "active": _as_int(
             (
                 await db.execute(
@@ -324,7 +328,7 @@ async def executive_home(db: AsyncSession, user: User) -> dict[str, Any]:
     ).one()
     cards["reservations"] = _as_int(reservations)
     cards["sales"] = _as_int(sales_count)
-    cards["amount"] = float(sales_amount)
+    cards["amount"] = _as_float(sales_amount)
 
     profile = await db.get(ExecutiveProfile, executive_id)
     goal = profile.sales_goal if profile is not None else None

@@ -1,7 +1,8 @@
 /**
  * Envíos (solo administrador, `docs/03` §3.8): cola, lista de exclusión, cuentas
- * de envío e invitaciones. El correo sale solo por n8n desde el correo de EMC
- * (`AGENTS.md` regla 4): aquí se observa y se administra la cola.
+ * de envío, invitaciones y respuestas entrantes. El correo sale solo por n8n
+ * desde el correo de EMC (`AGENTS.md` regla 4): aquí se observa y se administra
+ * la cola, y las respuestas del buzón se correlacionan o pasan a revisión.
  */
 
 import { useEffect, useState } from 'react';
@@ -10,7 +11,25 @@ import { apiDelete, apiGet, apiPost, apiPut, ApiError, fetchAllPages } from '../
 import { formatDateTime } from '../lib/format';
 import type { OutboundMessageOut, SenderAccountOut, SuppressionItem } from '../lib/types';
 
-type OutboundTab = 'cola' | 'exclusion' | 'cuentas' | 'invitaciones';
+type OutboundTab = 'cola' | 'exclusion' | 'cuentas' | 'invitaciones' | 'entrantes';
+
+interface InboundMessageOut {
+  id: number;
+  message_id: string;
+  from_address: string;
+  to_address: string;
+  subject: string;
+  body_text: string;
+  received_at: string | null;
+  status: string;
+  company_id: number | null;
+  company_name: string | null;
+  contact_id: number | null;
+  lead_id: number | null;
+  assigned_executive_id: number | null;
+  executive_name: string | null;
+  processed_at: string | null;
+}
 
 const STATUS_LABELS: Record<string, string> = {
   en_cola: 'En cola',
@@ -21,18 +40,24 @@ const STATUS_LABELS: Record<string, string> = {
   omitido: 'Omitido',
 };
 
+const INBOUND_STATUS_LABELS: Record<string, string> = {
+  correlacionado: 'Correlacionado',
+  revision: 'Revisión administrativa',
+  procesado: 'Procesado',
+  duplicado: 'Duplicado',
+};
+
 interface SettingsValue {
   key: string;
   value: unknown;
 }
 
-export default function OutboundPanel() {
+export default function OutboundPanel({ onOpenCompany }: { onOpenCompany?: (companyId: number) => void }) {
   const [tab, setTab] = useState<OutboundTab>('cola');
   const [messages, setMessages] = useState<OutboundMessageOut[]>([]);
+  const [inbound, setInbound] = useState<InboundMessageOut[]>([]);
   const [suppression, setSuppression] = useState<SuppressionItem[]>([]);
   const [accounts, setAccounts] = useState<SenderAccountOut[]>([]);
-  const [mode, setMode] = useState<string>('manual');
-  const [waitHours, setWaitHours] = useState<number>(24);
   const [sending, setSending] = useState<{ batch: number[]; interval_minutes: number[]; window: string }>({
     batch: [8, 12],
     interval_minutes: [20, 40],
@@ -43,20 +68,18 @@ export default function OutboundPanel() {
   const [notice, setNotice] = useState('');
 
   async function load() {
-    const [messageRows, suppressionRows, accountRows, modeSetting, waitSetting, sendingSetting] =
+    const [messageRows, suppressionRows, accountRows, sendingSetting, inboundRows] =
       await Promise.all([
         fetchAllPages<OutboundMessageOut>('/v1/admin/outbound', { auth: true }),
         fetchAllPages<SuppressionItem>('/v1/admin/suppression', { auth: true }),
         fetchAllPages<SenderAccountOut>('/v1/admin/sender-accounts', { auth: true }),
-        apiGet<SettingsValue>('/v1/admin/settings/invitations.mode', { auth: true }),
-        apiGet<SettingsValue>('/v1/admin/settings/invitations.wait_hours', { auth: true }),
         apiGet<SettingsValue>('/v1/admin/settings/invitations.sending', { auth: true }),
+        fetchAllPages<InboundMessageOut>('/v1/admin/inbound', { auth: true }),
       ]);
     setMessages(messageRows);
+    setInbound(inboundRows);
     setSuppression(suppressionRows);
     setAccounts(accountRows);
-    setMode(String(modeSetting.value ?? 'manual'));
-    setWaitHours(Number(waitSetting.value ?? 24));
     if (sendingSetting.value && typeof sendingSetting.value === 'object') {
       setSending((current) => ({ ...current, ...(sendingSetting.value as object) }));
     }
@@ -140,11 +163,25 @@ export default function OutboundPanel() {
     }, 'No se pudo encolar el correo de prueba.');
   }
 
+  async function resolveInbound(item: InboundMessageOut, event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const companyId = Number(form.get('company_id') ?? '') || null;
+    const leadId = Number(form.get('lead_id') ?? '') || null;
+    await run(async () => {
+      await apiPost(
+        `/v1/admin/inbound/${item.id}/resolve`,
+        { company_id: companyId, lead_id: leadId },
+        { auth: true },
+      );
+      await load();
+      setNotice('Correo correlacionado manualmente.');
+    }, 'No se pudo resolver el correo.');
+  }
+
   async function saveInvitations(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     await run(async () => {
-      await apiPut('/v1/admin/settings/invitations.mode', { value: mode }, { auth: true });
-      await apiPut('/v1/admin/settings/invitations.wait_hours', { value: waitHours }, { auth: true });
       await apiPut('/v1/admin/settings/invitations.sending', { value: sending }, { auth: true });
       setNotice('Configuración de invitaciones guardada.');
     }, 'No se pudo guardar la configuración de invitaciones.');
@@ -156,9 +193,17 @@ export default function OutboundPanel() {
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       <nav className="panel-tabs" aria-label="Secciones de envíos">
-        {(['cola', 'exclusion', 'cuentas', 'invitaciones'] as OutboundTab[]).map((item) => (
+        {(['cola', 'exclusion', 'cuentas', 'invitaciones', 'entrantes'] as OutboundTab[]).map((item) => (
           <button key={item} className={tab === item ? 'active' : ''} onClick={() => setTab(item)}>
-            {item === 'cola' ? 'Cola' : item === 'exclusion' ? 'Exclusión' : item === 'cuentas' ? 'Cuentas de envío' : 'Invitaciones'}
+            {item === 'cola'
+              ? 'Cola'
+              : item === 'exclusion'
+                ? 'Exclusión'
+                : item === 'cuentas'
+                  ? 'Cuentas de envío'
+                  : item === 'invitaciones'
+                    ? 'Invitaciones'
+                    : 'Respuestas entrantes'}
           </button>
         ))}
       </nav>
@@ -306,25 +351,11 @@ export default function OutboundPanel() {
       {tab === 'invitaciones' && (
         <form className="panel-edit-form" onSubmit={saveInvitations}>
           <p className="panel-hint">
-            Las invitaciones usan la plantilla publicada «Invitación» y respetan lote, intervalo,
-            ventana, tope diario y lista de exclusión. El envío sale por n8n.
+            La invitación inicial se encola al confirmar una importación del administrador o aprobar
+            las filas de un ejecutivo (DEC-10): texto plano, sin adjuntos. El reenvío posterior es
+            solo una acción explícita autorizada. Los envíos respetan lote, intervalo, ventana,
+            tope diario y lista de exclusión, y salen por n8n.
           </p>
-          <label>
-            Modo
-            <select value={mode} onChange={(event) => setMode(event.target.value)}>
-              <option value="manual">Manual</option>
-              <option value="automatico">Automático</option>
-            </select>
-          </label>
-          <label>
-            Horas de espera (modo automático)
-            <input
-              type="number"
-              min={0}
-              value={waitHours}
-              onChange={(event) => setWaitHours(Number(event.target.value))}
-            />
-          </label>
           <label>
             Lote (mínimo–máximo)
             <input
@@ -363,6 +394,72 @@ export default function OutboundPanel() {
           </label>
           <button className="btn btn-primary" disabled={busy}>Guardar configuración</button>
         </form>
+      )}
+
+      {tab === 'entrantes' && (
+        <div className="panel-list panel-outbound-list">
+          {inbound.map((item) => {
+            const statusLabel = INBOUND_STATUS_LABELS[item.status] ?? item.status;
+            const when = item.received_at ? formatDateTime(item.received_at) : 'Sin fecha';
+            return (
+              <article key={item.id} className={`panel-outbound-card status-${item.status}`}>
+                <header className="panel-outbound-card-head">
+                  <strong className="panel-outbound-subject">{item.subject || '(sin asunto)'}</strong>
+                  <span className={`panel-outbound-badge status-${item.status}`}>{statusLabel}</span>
+                </header>
+                <div className="panel-outbound-card-body">
+                  <p className="panel-outbound-meta">
+                    <span className="panel-outbound-label">Remitente</span>
+                    <span className="panel-outbound-value">{item.from_address}</span>
+                  </p>
+                  <p className="panel-outbound-meta">
+                    <span className="panel-outbound-label">Empresa</span>
+                    <span className="panel-outbound-value">
+                      {item.company_name ?? '—'}
+                      {item.executive_name ? ` · ${item.executive_name}` : ''}
+                    </span>
+                  </p>
+                  <p className="panel-outbound-meta">
+                    <span className="panel-outbound-label">Fecha</span>
+                    <span className="panel-outbound-value">{when}</span>
+                  </p>
+                  {item.body_text && (
+                    <p className="panel-outbound-meta">
+                      <span className="panel-outbound-label">Transcripción</span>
+                      <span className="panel-outbound-value">{item.body_text.slice(0, 280)}</span>
+                    </p>
+                  )}
+                </div>
+                <footer className="panel-outbound-card-actions">
+                  {item.status === 'revision' && (
+                    <form className="panel-inline-form" onSubmit={(event) => resolveInbound(item, event)}>
+                      <label>
+                        Empresa (id)
+                        <input name="company_id" type="number" min={1} required />
+                      </label>
+                      <label>
+                        Oportunidad (id, opcional)
+                        <input name="lead_id" type="number" min={1} />
+                      </label>
+                      <button type="submit" className="btn btn-primary" disabled={busy}>Resolver</button>
+                    </form>
+                  )}
+                  {item.company_id !== null && onOpenCompany && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={busy}
+                      onClick={() => onOpenCompany(item.company_id as number)}
+                    >
+                      Abrir empresa
+                    </button>
+                  )}
+                </footer>
+              </article>
+            );
+          })}
+          {inbound.length === 0 && <p>No hay respuestas entrantes.</p>}
+        </div>
       )}
     </section>
   );

@@ -231,6 +231,8 @@ async def test_no_contactar_entra_a_lista_de_exclusion_y_cancela_envios(
         OutboundMessage(
             company_id=company_id, kind="invitacion", to_address="ana@nocontactar.com",
             subject="Invitación", body="...", status="en_cola",
+            from_address="ventas@expoinmobiliariayconstruccion.com",
+            reply_to="ventas@expoinmobiliariayconstruccion.com",
             idempotency_key="test-no-contactar-1",
         )
     )

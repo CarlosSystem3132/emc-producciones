@@ -1,0 +1,107 @@
+{
+    "name": "EMC · recibir respuestas de correo",
+    "nodes": [
+        {
+            "parameters": {
+                "mailbox": "INBOX",
+                "postAction": "read",
+                "options": {
+                    "downloadAttachments": false
+                }
+            },
+            "id": "a1f3c2d4-6b5e-4a7c-9d18-2e4f6a8b0c11",
+            "name": "Leer buzón EMC (IMAP)",
+            "type": "n8n-nodes-base.emailReadImap",
+            "typeVersion": 2.1,
+            "position": [
+                220,
+                240
+            ],
+            "credentials": {
+                "imap": {
+                    "id": "emc-imap",
+                    "name": "EMC IMAP"
+                }
+            }
+        },
+        {
+            "parameters": {
+                "mode": "runOnceForEachItem",
+                "jsCode": "// Aplana el correo IMAP al contrato de `POST /v1/internal/inbound/ingest`\n// (`docs/04` §6.5, AF-03B). n8n solo transporta el mensaje: la correlación\n// con empresa, lead y ejecutivo la decide la API.\nconst item = $input.item.json;\n\nconst address = (field) => {\n  if (!field) return \"\";\n  if (typeof field === \"string\") return field.trim();\n  const values = Array.isArray(field.value) ? field.value : [];\n  const first = values[0];\n  if (!first) return \"\";\n  return String(first.address || first).trim();\n};\n\nconst joinHeader = (value) => {\n  if (!value) return null;\n  const text = Array.isArray(value) ? value.join(\" \") : String(value);\n  return text.trim() || null;\n};\n\nconst body = Array.isArray(item.textPlain)\n  ? item.textPlain.join(\"\\n\\n\")\n  : String(item.textPlain || item.text || \"\");\n\nreturn {\n  json: {\n    message_id: String(item.messageId || \"\").trim(),\n    in_reply_to: joinHeader(item.inReplyTo),\n    references: joinHeader(item.references),\n    from: address(item.from),\n    to: address(item.to),\n    subject: String(item.subject || \"\").trim(),\n    body_text: body,\n  },\n};"
+            },
+            "id": "b2e4d3f5-7c6f-4b8d-8e29-3f5a7b9c1d22",
+            "name": "Normalizar correo entrante",
+            "type": "n8n-nodes-base.code",
+            "typeVersion": 2,
+            "position": [
+                500,
+                240
+            ]
+        },
+        {
+            "parameters": {
+                "method": "POST",
+                "url": "={{ $env.API_BASE_URL }}/v1/internal/inbound/ingest",
+                "authentication": "genericCredentialType",
+                "genericAuthType": "httpHeaderAuth",
+                "sendBody": true,
+                "specifyBody": "json",
+                "jsonBody": "={{ JSON.stringify($json) }}",
+                "options": {
+                    "timeout": 90000
+                }
+            },
+            "id": "c3f5e4a6-8d7a-4c9e-9f30-4a6b8c0d2e33",
+            "name": "Entregar correo a la API",
+            "type": "n8n-nodes-base.httpRequest",
+            "typeVersion": 4.2,
+            "position": [
+                780,
+                240
+            ],
+            "credentials": {
+                "httpHeaderAuth": {
+                    "id": "emc-internal-api",
+                    "name": "EMC Internal API"
+                }
+            },
+            "retryOnFail": true,
+            "maxTries": 3,
+            "waitBetweenTries": 30000
+        }
+    ],
+    "connections": {
+        "Leer buzón EMC (IMAP)": {
+            "main": [
+                [
+                    {
+                        "node": "Normalizar correo entrante",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        },
+        "Normalizar correo entrante": {
+            "main": [
+                [
+                    {
+                        "node": "Entregar correo a la API",
+                        "type": "main",
+                        "index": 0
+                    }
+                ]
+            ]
+        }
+    },
+    "active": false,
+    "settings": {
+        "executionOrder": "v1",
+        "timezone": "America/La_Paz"
+    },
+    "versionId": "d4a6f5b7-9e8b-4d0f-a041-5b7c9d1e3f44",
+    "meta": {
+        "templateCredsSetupCompleted": false
+    },
+    "tags": []
+}

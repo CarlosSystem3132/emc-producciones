@@ -101,8 +101,8 @@ siguen siendo delgados: delegan en `tasks` y en los servicios del dominio.
 
 ## 4. Pruebas
 
-174 funciones de prueba en `backend/tests` que producen **184 casos** (hay
-parametrizaciones). Todas en verde al cerrar la Fase 1.
+184 funciones de prueba en `backend/tests` que producen **194 casos** (hay
+parametrizaciones). Todas en verde al cerrar la Fase 2.
 
 | Archivo | Funciones | Área |
 |---|---|---|
@@ -119,7 +119,7 @@ parametrizaciones). Todas en verde al cerrar la Fase 1.
 | `test_fase1_precio.py` | 6 | Fase 1 · regla de precio, topes y snapshot |
 | `test_fase1_aprobacion_importaciones.py` | 11 | Fase 1 · aprobación de importaciones de ejecutivos |
 | `test_fase2_*.py` (3 archivos) | 26 | Fase 2 · solicitud pública, automatización |
-| `test_fase3_*.py` (3 archivos) | 40 | Fase 3 · plantillas, documentos, invitaciones |
+| `test_fase3_*.py` (4 archivos) | 50 | Fase 3 · plantillas, documentos, invitaciones, correo entrante |
 | `test_fase4_chat.py` | 12 | Fase 4 · chat solo FAQ |
 | `test_fase5_respaldo.py` | 4 | Fase 5 · respaldo manual |
 | `test_files.py` | 2 | Archivos |
@@ -138,7 +138,7 @@ documental o de comentarios.
 | DEV-01 | Existe un scheduler residente en el proceso web (`internal/scheduler.py`, iniciado en el `lifespan` de `main.py`), con `tick` cada 5 minutos | `AGENTS.md` regla 4 · `docs/12` DEC-12 · `docs/02` §1.2 · `docs/06` §0.4 · `docs/10` §9 | A | **Corregido en Fase 0** |
 | DEV-02 | `SCHEDULER_ENABLED` no figura en las variables de `docs/08` §5 y estaba activo en `render.yaml` y `.env.example` | `docs/08` §5 | B | **Corregido en Fase 0** |
 | DEV-03 | Rutas internas `/v1/internal/tick` y `/v1/internal/daily` en vez de `/v1/internal/automation/tick` y `/automation/daily` | `docs/04` §6.5 · `docs/08` §11.1 · `docs/11` §8 | A | **Corregido en Fase 0** |
-| DEV-04 | No existe `POST /v1/internal/inbound/ingest` (correo entrante y correlación) | `docs/04` §6.5 · `docs/06` AF-03B · EMC-012, EMC-013 | A | **Pendiente · Fase 3** |
+| DEV-04 | No existe `POST /v1/internal/inbound/ingest` (correo entrante y correlación) | `docs/04` §6.5 · `docs/06` AF-03B · EMC-012, EMC-013 | A | **Corregido en Fase 3** (API ya existía; se agrega `n8n/workflows/ingest_inbound.json`, `docs/13` §10) |
 | DEV-05 | `tick` no procesa el vencimiento de negociación y su respuesta no cumple el contrato (`negotiations_expired`) | `docs/04` §6.5 · `docs/06` AF-02 · `docs/12` DEC-07 | A | **Corregido en Fase 1** |
 | DEV-06 | `Reservation` no modelaba `negotiation_expires_at` ni los estados `bloqueo_temporal`, `en_negociacion`, `expirada`, `cancelada` de `docs/04` §7.5 | `docs/04` §1.3 · §7.5 · `docs/12` §3 | A | **Corregido en Fase 1** |
 | DEV-07 | Aviso de bloqueo con minuto absoluto (`EXPIRING_ALERT_MINUTES = 20`) en vez de `hold.minutes − hold.warning_minutes` | `docs/06` AF-02 · `docs/12` §7 | B | **Corregido en Fase 1** |
@@ -151,7 +151,7 @@ documental o de comentarios.
 | DEV-14 | `mypy` en modo estricto (`backend/pyproject.toml`) reporta errores de tipado en módulos de fases 1–5 | `docs/09` (calidad) | B | **Pendiente por fase** |
 | DEV-15 | Faltaban las claves `hold.warning_minutes`, `negotiation.minutes` y `negotiation.warning_minutes` en el registro de ajustes: toda consulta a ellas fallaba con `unknown_key` | `docs/04` §1.1 · `docs/12` §7 | A | **Corregido en Fase 1** |
 | DEV-16 | La liberación de una reserva descartaba el lead por defecto; AF-07 exige que permanezca en su etapa salvo descarte explícito con motivo | `docs/06` AF-07 · `docs/05` §2.5 | B | **Corregido en Fase 1** |
-| DEV-17 | `invitations.mode` y `invitations.wait_hours` siguen como claves de ajuste y como regla en `outbound/invitations.py`, aunque `docs/12` las eliminó en v1.5 | `docs/12` DEC-10 · `docs/04` §7.5 | B | **Pendiente · Fase 3** |
+| DEV-17 | `invitations.mode` y `invitations.wait_hours` siguen como claves de ajuste y como regla en `outbound/invitations.py`, aunque `docs/12` las eliminó en v1.5 | `docs/12` DEC-10 · `docs/04` §7.5 | B | **Corregido en Fase 3** (residuos retirados de `seed_local.py` y del panel «Envíos»; `docs/13` §10) |
 | DEV-18 | Faltaban `POST /leads/{id}/change-stand` y `POST /leads/{id}/add-stand` (admin y ejecutivo) | `docs/04` §6.3 y §6.4 | A | **Corregido en Fase 1** |
 | DEV-19 | La importación ejecutiva expone `POST /imports/{id}/confirm` en vez de `/submit`, y faltan `/imports/pending`, aprobación/rechazo por fila y por lote | `docs/04` §6.3 y §6.4 · `docs/12` DEC-05 | A | **Corregido en Fase 1** |
 | DEV-20 | `GET /leads` y `GET /leads/{id}` no devolvían `items` (stands y paquetes de la oportunidad) | `docs/04` §6.4 | A | **Corregido en Fase 1** |
@@ -169,13 +169,14 @@ se corrigen al detectarlos, con independencia de la fase en la que trabajen:
 | INC-01 | `leads/service.py` llamaba `register_company_candidates(db, company_a=…, matches=…)` cuando la firma es `(db, company)` | `TypeError` (500) al crear una empresa desde la solicitud pública con coincidencias de duplicado | **Corregido** |
 | INC-02 | `outbound/invitations.py` anotaba su retorno como `outbound_service.OutboundMessage`, nombre inexistente en ese módulo | Anotación inválida (sin efecto en ejecución, rompe `mypy`) | **Corregido** |
 | INC-03 | `auth/service.py` usaba `Result.rowcount` y `core/config.py` tipaba `refresh_cookie_samesite` como `str` | Errores de `mypy` en módulos de Fase 0 | **Corregido en Fase 0** |
+| INC-04 | `stands/service.py` encolaba el correo N1 construyendo `OutboundMessage` sin `from_address` ni `reply_to` (columna `NOT NULL`, DEC-07) | `NotNullViolation` al encolar N1 tras una liberación con plantilla publicada | **Corregido en Fase 2** (`docs/13` §9) |
 
 ### 5.2 Estado de las herramientas de calidad
 
 | Herramienta | Estado | Detalle |
 |---|---|---|
 | `ruff check` | En verde | — |
-| `mypy` (estricto) | 27 errores pendientes | Cero errores en el código y las pruebas de las fases 0 y 1 (`core`, `auth`, `users`, `internal`, `stands`, `reservations`, `settings`, `leads`, `companies`, `imports`, `assignment`, `duplicates`, `pricing`, `packages`, `audit`, `scripts/seed_local.py` y `tests/` de esas fases). Restantes, todos en módulos y pruebas de fases posteriores: `documents` 11, `dashboard` 3, `templates` 3, `outbound` 3, `reports` 2, `faq` 2, `chat` 2, `files` 1 (los 27 ya registrados) y 32 avisos de tipado en las pruebas de las fases 2 a 5 (`test_fase2_*`, `test_fase3_*`, `test_fase4_chat`, `test_fase5_respaldo`), que se cierran con su fase |
+| `mypy` (estricto) | 12 errores pendientes | Cero errores en el código y las pruebas de las fases 0 a 2 (incluidos `notifications`, `dashboard` y `outbound`; los 3 errores de `dashboard/service.py` se corrigieron en Fase 2). Restantes, todos en módulos y pruebas de fases posteriores: `files` 1, `faq` 2, `chat` 2, `reports` 2 y las pruebas `test_fase4_chat` (4) y `test_fase5_respaldo` (1), que se cierran con su fase |
 | `pytest` | **184 en verde** | 0 fallos (base PostgreSQL 16.16 local) |
 
 La corrección de `mypy` avanza con cada fase: se cierran los errores de los módulos
@@ -205,8 +206,8 @@ de pasar a la siguiente:
 
 1. **Fase 0** — fundamentos: DEV-01, DEV-02, DEV-03, DEV-08, DEV-09, DEV-10, DEV-11, DEV-12. **Cerrada.**
 2. **Fase 1** — núcleo comercial: DEV-05, DEV-06, DEV-07, DEV-15, DEV-16, DEV-18, DEV-20, DEV-19, DEV-21, DEV-22 y DEV-23 **cerrados**. Validación de estados, precio, asignación, importación y permisos frente a `docs/04` §1.8, §2, §3, §5. **Fase cerrada.**
-3. **Fase 2** — sitio y panel del ejecutivo: AF-02.
-4. **Fase 3** — documentos e invitaciones: DEV-04 (correo entrante) y DEV-17 (claves `invitations.mode` y `invitations.wait_hours`).
+3. **Fase 2** — sitio y panel del ejecutivo: AF-02. **Cerrada a nivel de código** (`docs/13` §9): AF-02/AF-03 y brechas verificadas por pruebas, INC-04 corregido, `mypy` limpio en los módulos de la fase. Pendiente operativo: correo real en Mailpit y Cron Jobs de Northflank (`docs/08` §9).
+4. **Fase 3** — documentos e invitaciones: DEV-04 (correo entrante) y DEV-17 (claves `invitations.mode` y `invitations.wait_hours`). **Cerrada a nivel de código** (`docs/13` §10): workflow `ingest_inbound`, pestaña «Respuestas entrantes» y claves obsoletas retiradas. Pendiente operativo: prueba real de IMAP y build de Astro.
 5. **Fase 4** — chat solo FAQ.
 6. **Fase 5** — reportes y endurecimiento: DEV-13.
 7. **Fase 6** — aceptación.

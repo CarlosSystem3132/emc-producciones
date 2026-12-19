@@ -158,3 +158,73 @@ dos reglas de la importación. Detalle de desviaciones en `docs/14` §5.
 - **Calidad:** `ruff` en verde y `mypy` sin errores en el código y las pruebas
   de las fases 0 y 1; los errores restantes pertenecen a los módulos y pruebas
   de las fases 2 a 5 (`docs/14` §5.2).
+
+## 9. Validación del código — Fase 2, sitio, panel y automatización (17 de diciembre de 2026)
+
+Cierre de la Fase 2 (`docs/09` §1) a nivel de código: solicitud pública, panel del ejecutivo, tareas programadas y transporte de correo verificados por la suite funcional. Se corrige un defecto de ejecución que impedía encolar el correo N1.
+
+- **Defecto INC-04 (corregido):** `stands/service.py` encolaba el correo N1
+  construyendo `OutboundMessage` directamente, sin `from_address` ni `reply_to`.
+  La columna es `NOT NULL` (`docs/04` §1.4) y todo envío fija el buzón central EMC
+  como `From` y `Reply-To` (`AGENTS.md` regla 4, `docs/12` DEC-07): en ejecución,
+  cada liberación de bloqueo con plantilla publicada fallaba al insertar el
+  mensaje. El encargo delega ahora en `outbound_service.enqueue`, única vía de
+  creación de mensajes (fija el buzón central y deduplica por `idempotency_key`).
+- **Semilla de prueba:** la fila de mensaje directa de
+  `test_fase1_empresas_importacion.py` completa `from_address`/`reply_to`, como
+  todo mensaje real (patrón de `test_fase3_correo_entrante.py`).
+- **AF-02 y AF-03 verificados por pruebas:** `test_fase2_automatizacion.py` (10
+  funciones) cubre el contrato de `tick`, el reclamo idempotente de la cola y la
+  recuperación; `test_fase2_cierre_brechas.py` (14 funciones) cubre exclusión por
+  teléfono, freno de la cuenta de envío, avisos al ejecutivo y al administrador,
+  salud del `tick`, notificaciones, tablero, inicio del ejecutivo,
+  `health/automation`, recuperación de contraseña y rubros;
+  `test_fase2_solicitud_publica.py` (2 funciones) cubre la solicitud con stand y
+  ejecutivo asignado y la idempotencia.
+- **Calidad:** `ruff` en verde. `mypy` sin errores en los módulos de la Fase 2
+  (`notifications`, `dashboard`, `outbound`): se corrigieron los tres errores de
+  `dashboard/service.py` (conversión segura de `Decimal` y anotación del
+  diccionario de tarjetas). Los 12 errores restantes pertenecen a `files`,
+  `faq`, `chat`, `reports` y sus pruebas (fases posteriores) y se cierran con su
+  fase.
+- **Suite completa:** 184 funciones que producen **194 casos, todos en verde**
+  (PostgreSQL 16.16).
+- **Pendiente operativo (propietario):** la comprobación de correo real en
+  Mailpit y de los Cron Jobs de Northflank corresponde a la verificación de
+  entorno (`docs/08` §9) y no se ejecuta desde el código.
+
+## 10. Validación del código — Fase 3, documentos, invitaciones y correo entrante (17 de diciembre de 2026)
+
+Cierre de la Fase 3 (`docs/09` §1) a nivel de código: se completa el transporte
+de correo entrante (DEV-04) y se retiran los residuos de las claves eliminadas
+en v1.5 (DEV-17).
+
+- **DEV-04 (corregido):** la superficie de `docs/04` §6.5 ya existía
+  (`POST /v1/internal/inbound/ingest` con correlación, bandeja administrativa
+  `GET /inbound`, `GET /inbound/{id}` y `POST /inbound/{id}/resolve`); faltaba el
+  workflow de n8n que transporta el buzón. Se crea `n8n/workflows/ingest_inbound.json`
+  (IMAP Trigger → normalización del mensaje → `POST /v1/internal/inbound/ingest`
+  con `X-Internal-Key`, reintentos y timeout 90 s) y `n8n/README.md` documenta los
+  tres workflows (`dispatch_outbound`, `ingest_inbound`, `error_notify`). Sin
+  reglas de negocio en n8n ni credenciales en el repositorio (`docs/08` §4,
+  §11.2).
+- **DEV-17 (corregido):** `scripts/seed_local.py` ya no siembra las claves
+  eliminadas `invitations.mode` ni `invitations.wait_hours` (DEC-10). En el
+  panel, la pestaña «Invitaciones» deja de leer y guardar esas claves (la API las
+  rechaza con `unknown_key`, lo que impedía cargar la sección «Envíos») y su
+  texto refleja la regla v1.5: la invitación inicial se encola al confirmar una
+  importación administrativa o aprobar filas ejecutivas; el reenvío es solo una
+  acción explícita autorizada.
+- **Pestaña «Respuestas entrantes» (`docs/03` §3.8):** el panel «Envíos» añade la
+  bandeja de respuestas del buzón central: remitente, asunto, empresa, ejecutivo
+  asignado, fecha, estado de correlación y transcripción; «Resolver» realiza la
+  correlación manual (`EMC-013`) indicando empresa y oportunidad, y «Abrir
+  empresa» abre la ventana flotante de la empresa.
+- **Pruebas:** `test_fase3_correo_entrante.py` (10 funciones: AF-03B,
+  correlación, duplicados y revisión) y `test_fase3_invitaciones.py` (8 funciones,
+  incluida la eliminación de las claves DEC-10) en verde; la suite completa se
+  ejecuta en la misma entrega.
+- **Pendiente operativo (propietario):** probar la respuesta real a un correo
+  EMC con el IMAP de Hostinger (`docs/08` §11.2–§11.3) y verificar el build de
+  Astro en su entorno (`npm install`/`npm run build` no se ejecutan desde aquí
+  por decisión del propietario).

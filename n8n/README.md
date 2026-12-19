@@ -6,11 +6,12 @@ n8n **solo envía el correo**. Toda la regla de negocio vive en la API; n8n toma
 los mensajes ya preparados y los envía por SMTP desde el buzón de EMC. **n8n no
 accede a la base de datos**: solo llama a `/v1/internal/*`.
 
-## Los 2 workflows
+## Los 3 workflows
 
 | Workflow | Disparador | Llamada a la API | Fase |
 |---|---|---|---|
 | `dispatch_outbound` | Cada minuto en la ventana operativa + webhook `outbound-ready` | `POST /v1/internal/outbound/claim` → envía → `POST /v1/internal/outbound/{id}/result` | 2 |
+| `ingest_inbound` | IMAP Trigger del buzón EMC | Normaliza el mensaje → `POST /v1/internal/inbound/ingest` (AF-03B) | 3 |
 | `error_notify` | Error Trigger | `POST /v1/internal/alerts/system` | 2 |
 
 > **`tick` y `daily` no están en n8n.** Los dispara Northflank Cron llamando a
@@ -36,5 +37,6 @@ repositorio.
 ```
 workflows/
   dispatch_outbound.json
+  ingest_inbound.json
   error_notify.json
 ```

@@ -21,7 +21,8 @@ from app.modules.audit import service as audit_service
 from app.modules.companies.models import Contact
 from app.modules.leads.models import LEAD_OPEN_STAGES, Activity, Lead, LeadItem
 from app.modules.notifications.service import notify_admins, notify_user
-from app.modules.outbound.models import OutboundMessage, SuppressionList
+from app.modules.outbound import service as outbound_service
+from app.modules.outbound.models import SuppressionList
 from app.modules.packages.models import Package
 from app.modules.pricing.service import resolve_prices
 from app.modules.reservations.models import (
@@ -177,15 +178,11 @@ async def enqueue_n1(db: AsyncSession, lead: Lead, stand: Stand) -> None:
     """Encola el correo N1 de expiración con clave `N1:{lead}:{stand}` (`docs/02` §3).
 
     Requiere una plantilla `nutricion` publicada (Fase 3); sin plantilla no hay
-    contenido que enviar y no se encola nada.
+    contenido que enviar y no se encola nada. El mensaje sale por el servicio
+    central de envío, que fija `From`/`Reply-To` en el buzón EMC (DEC-07) y
+    deduplica por la clave de idempotencia.
     """
     idempotency_key = f"N1:{lead.id}:{stand.id}"
-    existing = await db.execute(
-        select(OutboundMessage).where(OutboundMessage.idempotency_key == idempotency_key)
-    )
-    if existing.scalar_one_or_none() is not None:
-        return
-
     contact = None
     if lead.contact_id is not None:
         contact = await db.get(Contact, lead.contact_id)
@@ -215,19 +212,16 @@ async def enqueue_n1(db: AsyncSession, lead: Lead, stand: Stand) -> None:
         return
 
     subject, body = await _render_n1(db, lead=lead, stand=stand, contact=contact, version=version)
-    db.add(
-        OutboundMessage(
-            company_id=lead.company_id,
-            contact_id=lead.contact_id,
-            lead_id=lead.id,
-            kind="nutricion",
-            to_address=address,
-            subject=subject,
-            body=body,
-            status="en_cola",
-            scheduled_at=utc_now(),
-            idempotency_key=idempotency_key,
-        )
+    await outbound_service.enqueue(
+        db,
+        kind=outbound_service.KIND_NUTRICION,
+        to_address=address,
+        subject=subject,
+        body=body,
+        idempotency_key=idempotency_key,
+        company_id=lead.company_id,
+        contact_id=lead.contact_id,
+        lead_id=lead.id,
     )
 
 

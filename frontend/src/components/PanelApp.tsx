@@ -753,6 +753,11 @@ export default function PanelApp() {
   }
 
   /** Abre la ventana de la empresa con sus pestañas (`docs/03` §3.2, §4.2). */
+  function openCompanyById(companyId: number) {
+    const found = companies.find((item) => item.id === companyId);
+    if (found) openCompany(found);
+  }
+
   function openCompany(company: Company) {
     setError('');
     setCompanyTab('resumen');
@@ -1468,7 +1473,7 @@ export default function PanelApp() {
         )}
         {tab === 'agentes-ia' && <SalesAgentsPanel companies={companies} rubros={rubros} role={user.role} />}
         {tab === 'plantillas' && user.role === 'admin' && <TemplatesPanel />}
-        {tab === 'envios' && user.role === 'admin' && <OutboundPanel />}
+        {tab === 'envios' && user.role === 'admin' && <OutboundPanel onOpenCompany={openCompanyById} />}
         {tab === 'reportes' && (user.role === 'admin'
           ? (
             <ReportsPanel
