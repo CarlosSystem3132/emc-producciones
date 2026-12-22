@@ -268,7 +268,8 @@ async def test_envio_exitoso_deja_a_la_empresa_invitada(
 
     seguimientos = await client.get("/v1/admin/companies", headers=headers)
     row = next(item for item in seguimientos.json()["items"] if item["id"] == company_id)
-    assert row["seguimiento"] == "invitada"
+    # Dimensión Informativo: el badge «Invitación» queda encendido tras el envío.
+    assert "invitacion" in row["informative"]
 
 
 # ----------------------------------- N1 (Fase 3) -----------------------------------

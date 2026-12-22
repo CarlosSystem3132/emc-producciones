@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import type { SubmitEvent } from 'react';
 import type { Company, Rubro } from '../lib/types';
-import { SEGUIMIENTO_LABELS } from '../lib/format';
 
 interface Props {
   companies: Company[];
@@ -40,9 +39,9 @@ const STRATEGIES: Strategy[] = [
   },
 ];
 
-function companyPlan(stage: string | null, strategyIndex: number): string {
-  const isNew = stage === 'nuevo' || stage === 'invitada' || stage === 'sin_seguimiento';
-  const isNegotiating = stage === 'negociacion' || stage === 'reservado';
+function companyPlan(saleState: string | null, strategyIndex: number): string {
+  const isNew = saleState === 'en_prospeccion';
+  const isNegotiating = saleState === 'en_negociacion' || saleState === 'reservado';
   if (strategyIndex === 0) {
     return isNew
       ? 'Validar contacto, necesidad e interés; acordar una próxima acción.'
@@ -135,7 +134,7 @@ export default function SalesAgentsPanel({ companies, rubros, role }: Props) {
               <article className="sales-agents-company" key={company.id}>
                 <div className="sales-agents-company-title">
                   <div><h3>{company.legal_name}</h3><p>{company.city ? `${company.city}, ` : ''}{company.country}</p></div>
-                  <span className="sales-agents-stage">{SEGUIMIENTO_LABELS[company.seguimiento ?? 'sin_seguimiento'] ?? 'Sin seguimiento'}</span>
+                  <span className="sales-agents-stage">{company.sale_state_label}</span>
                 </div>
                 <dl>
                   <div><dt>Rubro</dt><dd>{company.rubro_id ? rubroById.get(company.rubro_id) ?? '—' : '—'}</dd></div>
@@ -143,7 +142,7 @@ export default function SalesAgentsPanel({ companies, rubros, role }: Props) {
                 <div className="sales-agents-company-plans">
                   <h4>Plan de negociación por enfoque</h4>
                   {generation === 0 ? <p className="sales-agents-pending">Genera una estrategia para ver los planes sugeridos.</p> : STRATEGIES.map((strategy, index) => (
-                    <p key={strategy.title}><strong>{strategy.title}:</strong> {companyPlan(company.seguimiento, index)}</p>
+                    <p key={strategy.title}><strong>{strategy.title}:</strong> {companyPlan(company.sale_state, index)}</p>
                   ))}
                 </div>
               </article>

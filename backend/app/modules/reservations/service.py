@@ -20,7 +20,7 @@ from app.modules.audit import service as audit_service
 from app.modules.companies.models import Company
 from app.modules.companies.repository import create_company
 from app.modules.duplicates.service import register_company_candidates
-from app.modules.leads.models import Lead
+from app.modules.leads.models import Activity, Lead
 from app.modules.leads.service import get_lead_or_404
 from app.modules.packages.models import Package
 from app.modules.pricing.service import exec_max_discount, resolve_prices
@@ -159,6 +159,18 @@ async def direct_sale(
         first_reservation.total_amount = total_amount
 
     company.status = "cliente"
+    # Dimensión Seguimiento: la venta queda en la línea de tiempo de la empresa
+    # (E4). Sin commit propio: forma parte de la transacción atómica de la venta.
+    db.add(
+        Activity(
+            lead_id=lead.id,
+            company_id=company.id,
+            user_id=actor.id,
+            type="sistema",
+            summary=f"Venta directa registrada ({len(stand_ids)} stand(s)).",
+            occurred_at=utc_now(),
+        )
+    )
     audit_service.record(
         db, action="venta_directa_registrada", entity="lead", entity_id=lead.id,
         actor_user_id=actor.id,

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { SubmitEvent } from 'react';
 import { apiGet, apiPatch, apiPost, apiPut, apiUpload, ApiError, fetchAllPages, restoreSession, setAccessToken } from '../lib/api';
 import type { Activity, AuditEntry, Company, CompanyCreateResult, Contact, DashboardData, ExecutiveHome, ExecutiveOut, FileUploadOut, GlobalSearchResult, InviteResult, Lead, LeadItem, NotificationItem, OutboundMessageOut, Package, Reservation, Rubro, Stand, StandEvent, TokenResponse, UserOut, Zone } from '../lib/types';
-import { countdownTo, downloadBlob, formatDate, formatDateTime, formatMoney, holdRemainingText, reservationStatusLabel, toCsv, ACTIVITY_TYPE_LABELS, ACTIVITY_TYPE_OPTIONS, LEAD_STAGE_OPTIONS, LEAD_STAGE_RELEASE_OPTIONS, SEGUIMIENTO_LABELS, SEGUIMIENTO_ORDER, STAND_STATUS_LABELS, standDisplayStatus, standStatusClass, OUTBOUND_KIND_LABELS, OUTBOUND_STATUS_LABELS } from '../lib/format';
+import { countdownTo, downloadBlob, formatDate, formatDateTime, formatMoney, holdRemainingText, reservationStatusLabel, toCsv, ACTIVITY_TYPE_LABELS, ACTIVITY_TYPE_OPTIONS, LEAD_STAGE_OPTIONS, LEAD_STAGE_RELEASE_OPTIONS, SEGUIMIENTO_LABELS, SEGUIMIENTO_ORDER, STAND_STATUS_LABELS, standDisplayStatus, standStatusClass, OUTBOUND_KIND_LABELS, OUTBOUND_STATUS_LABELS, INFORMATIVE_LABELS, INFORMATIVE_ORDER, SALE_STATE_LABELS, saleStateClass } from '../lib/format';
 import DocumentsPanel from './DocumentsPanel';
 import DuplicatesPanel from './DuplicatesPanel';
 import ImportApprovalPanel from './ImportApprovalPanel';
@@ -1335,9 +1335,20 @@ export default function PanelApp() {
   };
   /** Nombre del ejecutivo propietario (`docs/03` §3.2: columna «Ejecutivo»). */
   const executiveNameOf = (company: Company) => executiveLabel(company.owner_executive_id);
+  /** E3: el ejecutivo efectivo de una oportunidad/reserva cae al propietario de la
+   *  empresa para que Empresas, Oportunidades, Reservas y Ventas coincidan. */
+  const ownerExecutiveOf = (companyId: number | null | undefined) =>
+    companies.find((c) => c.id === companyId)?.owner_executive_id ?? null;
+  const effectiveExecutiveOfLead = (lead: Lead) =>
+    lead.executive_id ?? ownerExecutiveOf(lead.company_id);
+  const effectiveExecutiveOfReservation = (reservation: Reservation) => {
+    if (reservation.executive_id) return reservation.executive_id;
+    const lead = leads.find((l) => l.id === reservation.lead_id);
+    return lead ? effectiveExecutiveOfLead(lead) : null;
+  };
   /** Empresas visibles con los filtros en chips (`docs/03` §3.2). */
   const visibleCompanies = companies.filter((company) =>
-    (!stageFilter || company.seguimiento === stageFilter)
+    (!stageFilter || company.sale_state === stageFilter)
     && (!execFilter || (execFilter === 'sin' ? !company.owner_executive_id : String(company.owner_executive_id) === execFilter))
     && (!rubroFilter || String(company.rubro_id ?? '') === rubroFilter)
     && (!countryFilter || company.country === countryFilter)
@@ -1387,7 +1398,7 @@ export default function PanelApp() {
     downloadBlob('resumen-inicio-emc.csv', `\uFEFF${csv}`);
   };
   const exportCompanies = () => {
-    const rows = [['empresa', 'pais', 'ciudad', 'seguimiento', 'origen', 'no_contactar'], ...companies.map((company) => [company.legal_name, company.country, company.city ?? '', company.seguimiento ?? 'sin_seguimiento', company.origin ?? '', company.do_not_contact ? 'sí' : 'no'])];
+    const rows = [['empresa', 'pais', 'ciudad', 'estado_venta', 'informativo', 'actividades', 'origen', 'no_contactar'], ...companies.map((company) => [company.legal_name, company.country, company.city ?? '', company.sale_state_label, company.informative.join(' | '), String(company.seguimiento?.activities_count ?? 0), company.origin ?? '', company.do_not_contact ? 'sí' : 'no'])];
     downloadBlob('empresas-emc.csv', toCsv(rows), 'text/csv');
   };
 
@@ -1450,7 +1461,7 @@ export default function PanelApp() {
           <details className="panel-filters">
           <summary>{PANEL_TEXT.filterSummary} ({activeCompanyFilterCount})</summary>
           <div className="panel-chips">
-            <label>Seguimiento<select value={stageFilter} onChange={(event) => setStageFilter(event.target.value)}><option value="">Todas las etapas</option>{SEGUIMIENTO_ORDER.map((stage) => <option key={stage} value={stage}>{SEGUIMIENTO_LABELS[stage] ?? stage}</option>)}</select></label>
+            <label>Estado de venta<select value={stageFilter} onChange={(event) => setStageFilter(event.target.value)}><option value="">Todos los estados</option>{Object.entries(SALE_STATE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
             <label>Ejecutivo<select value={execFilter} onChange={(event) => setExecFilter(event.target.value)}><option value="">Todos</option><option value="sin">Sin ejecutivo</option>{executives.map((row) => <option key={row.id} value={row.id}>{row.profile?.display_name ?? row.full_name}</option>)}</select></label>
             <label>Rubro<select value={rubroFilter} onChange={(event) => setRubroFilter(event.target.value)}><option value="">Todos</option>{rubros.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
             <label>País<select value={countryFilter} onChange={(event) => setCountryFilter(event.target.value)}><option value="">Todos</option>{companyCountries.map((name) => <option key={name} value={name}>{name}</option>)}</select></label>
@@ -1462,10 +1473,10 @@ export default function PanelApp() {
           </details>
           {companyView === 'tablero' ? (
             <div className="panel-board">
-              {SEGUIMIENTO_ORDER.map((stage) => {
-                const items = visibleCompanies.filter((company) => (company.seguimiento ?? 'sin_seguimiento') === stage);
-                return <section key={stage} className="panel-board-col">
-                  <h2>{SEGUIMIENTO_LABELS[stage] ?? stage} <span>({items.length})</span></h2>
+              {Object.entries(SALE_STATE_LABELS).map(([saleState, label]) => {
+                const items = visibleCompanies.filter((company) => company.sale_state === saleState);
+                return <section key={saleState} className="panel-board-col">
+                  <h2>{label} <span>({items.length})</span></h2>
                   {items.map((company) => (
                     <button key={company.id} onClick={() => openCompany(company)}>
                       <strong>{company.legal_name}</strong>
@@ -1499,7 +1510,11 @@ export default function PanelApp() {
                     {company.country}{company.city ? ` · ${company.city}` : ''}
                   </span>
                   <small>
-                    {company.seguimiento ? (SEGUIMIENTO_LABELS[company.seguimiento] ?? company.seguimiento) : 'Sin seguimiento'} · Última actividad: {lastActivityOf(company.id)} ·{' '}
+                    <span className={saleStateClass(company.sale_state)}>{company.sale_state_label}</span>
+                    {INFORMATIVE_ORDER.filter((k) => company.informative.includes(k)).map((k) => (
+                      <span key={k} className="pill pill-green" style={{ marginLeft: 4 }}>{INFORMATIVE_LABELS[k] ?? k}</span>
+                    ))}
+                    {' '}· {company.seguimiento?.activities_count ?? 0} actividad(es) · Última: {lastActivityOf(company.id)} ·{' '}
                     {company.contact_status === 'con_contacto' ? 'Contacto ✓' : 'Sin contacto —'}{company.do_not_contact ? ' · No contactar' : ''}
                   </small>
                 </button>
@@ -1718,7 +1733,7 @@ export default function PanelApp() {
           <div className="panel-list">{leads.map((lead) => (
             <button key={lead.id} onClick={() => setSelected(lead)}>
               <strong>{lead.code} · {companyNameOf(lead.company_id)}</strong>
-              <span>{SEGUIMIENTO_LABELS[lead.stage] ?? lead.stage} · {executiveLabel(lead.executive_id)}</span>
+              <span>{SEGUIMIENTO_LABELS[lead.stage] ?? lead.stage} · {executiveLabel(effectiveExecutiveOfLead(lead))}</span>
               <small>{lead.message ?? 'Solicitud comercial'}</small>
             </button>
           ))}{leads.length === 0 && <p>No hay oportunidades asignadas.</p>}</div>
@@ -1741,7 +1756,7 @@ export default function PanelApp() {
                   row.total_amount ?? '',
                   row.advance_amount ?? '',
                   row.currency ?? '$us',
-                  executiveLabel(row.executive_id),
+                  executiveLabel(effectiveExecutiveOfReservation(row)),
                 ];
               }),
             ];
@@ -1752,7 +1767,7 @@ export default function PanelApp() {
             const lead = leads.find((row) => row.id === reservation.lead_id);
             return <button key={reservation.id} onClick={() => { setError(''); setSelected(reservation); }}>
               <strong>{stand?.code ?? `Stand #${reservation.stand_id}`} · {lead?.code ?? `#${reservation.lead_id}`}</strong>
-              <span>{companyNameOf(lead?.company_id)} · {executiveLabel(reservation.executive_id)}</span>
+              <span>{companyNameOf(lead?.company_id)} · {executiveLabel(effectiveExecutiveOfReservation(reservation))}</span>
               <small>{reservationStatusLabel(reservation.status)} · {reservation.currency ?? '$us'} {reservation.total_amount ?? 'Pendiente de venta'}</small>
             </button>;
           })}{reservations.length === 0 && <p>No hay reservas asignadas.</p>}</div>
@@ -1783,7 +1798,7 @@ export default function PanelApp() {
                 const lead = reservation ? leads.find((row) => row.id === reservation.lead_id) : null;
                 return <>
                   <dt>Empresa</dt><dd>{lead ? companyNameOf(lead.company_id) : '—'}</dd>
-                  <dt>Ejecutivo</dt><dd>{reservation ? executiveLabel(reservation.executive_id) : '—'}</dd>
+                  <dt>Ejecutivo</dt><dd>{reservation ? executiveLabel(effectiveExecutiveOfReservation(reservation)) : '—'}</dd>
                 </>;
               })()}
             </dl>
@@ -1926,7 +1941,13 @@ export default function PanelApp() {
             const tabLabel = { resumen: 'Resumen', seguimiento: 'Seguimiento', stands: 'Stands', documentos: 'Documentos', envios: 'Envíos', historial: 'Historial' } as const;
             return <>
               <span className="section-tag">Empresa</span><h2>{company.legal_name}</h2>
-              <dl><dt>Seguimiento</dt><dd>{company.seguimiento?.replaceAll('_', ' ') ?? 'Sin seguimiento'}</dd><dt>Origen</dt><dd>{company.origin ?? '—'}</dd><dt>Ejecutivo</dt><dd>{executiveNameOf(company)}</dd></dl>
+              <dl>
+                <dt>Estado de venta</dt><dd><span className={saleStateClass(company.sale_state)}>{company.sale_state_label}</span></dd>
+                <dt>Informativo</dt><dd>{company.informative.length > 0 ? INFORMATIVE_ORDER.filter((k) => company.informative.includes(k)).map((k) => <span key={k} className="pill pill-green" style={{ marginRight: 4 }}>{INFORMATIVE_LABELS[k] ?? k}</span>) : 'Sin documentos aún'}</dd>
+                <dt>Seguimiento</dt><dd>{company.seguimiento?.activities_count ?? 0} actividad(es){company.seguimiento?.last_activity_type ? ` · última: ${company.seguimiento.last_activity_type}` : ''}</dd>
+                <dt>Origen</dt><dd>{company.origin ?? '—'}</dd>
+                <dt>Ejecutivo</dt><dd>{executiveNameOf(company)}</dd>
+              </dl>
               {error && <p role="alert">{error}</p>}
               <div className="panel-toolbar">
                 {(Object.keys(tabLabel) as (keyof typeof tabLabel)[]).map((item) => (

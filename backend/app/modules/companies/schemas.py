@@ -82,7 +82,19 @@ def contact_out(contact: Contact) -> dict[str, Any]:
     }
 
 
-def company_out(company: Company, seguimiento: str | None = None) -> dict[str, Any]:
+def company_out(
+    company: Company, states: dict[str, Any] | None = None
+) -> dict[str, Any]:
+    """Respuesta de empresa con las tres dimensiones de estado separadas.
+
+    `states` es el dict de `companies.states.compute_company_states`; si no se
+    provee, se devuelven las dimensiones vacías (la empresa existe pero aún no
+    se derivaron). La dimensión **Informativo** es una lista de tipos de
+    documento alcanzados, la de **Venta** el estado del proceso comercial y la
+    de **Seguimiento** el resumen de la línea de tiempo de actividades.
+    """
+    states = states or {}
+    seguimiento = states.get("seguimiento") or {}
     return {
         "id": company.id,
         "legal_name": company.legal_name,
@@ -102,7 +114,15 @@ def company_out(company: Company, seguimiento: str | None = None) -> dict[str, A
         "invited_at": company.invited_at,
         "created_at": company.created_at,
         "created_by": company.created_by,
-        "seguimiento": seguimiento,
+        # Tres dimensiones independientes (no unificadas).
+        "sale_state": states.get("sale_state", "en_prospeccion"),
+        "sale_state_label": states.get("sale_state_label", "En prospección"),
+        "informative": states.get("informative", []),
+        "seguimiento": {
+            "activities_count": seguimiento.get("activities_count", 0),
+            "last_activity_type": seguimiento.get("last_activity_type"),
+            "last_activity_at": seguimiento.get("last_activity_at"),
+        },
     }
 
 

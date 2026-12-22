@@ -258,13 +258,14 @@ async def test_no_contactar_entra_a_lista_de_exclusion_y_cancela_envios(
     assert envio.status == "cancelado"
 
 
-async def test_seguimiento_derivado(
+async def test_dimensiones_estado_separadas(
     client: httpx.AsyncClient, db: AsyncSession, seed_users: dict[str, int]
 ) -> None:
-    """`docs/04` §1.3: sin_seguimiento | invitada | etapa de la oportunidad."""
+    """Las tres dimensiones se derivan por separado (`docs/03` §0):
+    Venta (proceso), Informativo (documentos alcanzados) y Seguimiento (actividades)."""
     headers = await auth_headers(client, ADMIN_EMAIL, ADMIN_PASSWORD)
 
-    await seed_company(db, "Sin Seguimiento Uno")
+    await seed_company(db, "Sin Actividad Uno")
     invitada_id = await seed_company(db, "Invitada Uno")
     invitada = await db.get(Company, invitada_id)
     assert invitada is not None
@@ -272,14 +273,21 @@ async def test_seguimiento_derivado(
     await db.commit()
 
     lista = await client.get("/v1/admin/companies", headers=headers)
-    items = {i["legal_name"]: i["seguimiento"] for i in lista.json()["items"]}
-    assert items["Sin Seguimiento Uno"] == "sin_seguimiento"
-    assert items["Invitada Uno"] == "invitada"
+    items = {i["legal_name"]: i for i in lista.json()["items"]}
+    # Sin documentos ni actividades: venta en prospección, informativo vacío.
+    sin_actividad = items["Sin Actividad Uno"]
+    assert sin_actividad["sale_state"] == "en_prospeccion"
+    assert sin_actividad["informative"] == []
+    assert sin_actividad["seguimiento"]["activities_count"] == 0
+    # `invited_at` enciende el badge informativo «Invitación».
+    invitada_row = items["Invitada Uno"]
+    assert "invitacion" in invitada_row["informative"]
 
     filtrada = await client.get(
-        "/v1/admin/companies", params={"seguimiento": "invitada"}, headers=headers
+        "/v1/admin/companies", params={"sale_state": "en_prospeccion"}, headers=headers
     )
-    assert [i["legal_name"] for i in filtrada.json()["items"]] == ["Invitada Uno"]
+    nombres = {i["legal_name"] for i in filtrada.json()["items"]}
+    assert {"Sin Actividad Uno", "Invitada Uno"} <= nombres
 
 
 async def test_importacion_sin_canales_de_contacto_queda_sin_contacto(

@@ -92,7 +92,9 @@ async def create_lead(
         code="EMC-00000",
         company_id=company.id,
         contact_id=contact.id if contact is not None else None,
-        executive_id=executive_id,
+        # E3: la oportunidad hereda el ejecutivo propietario de la empresa para que
+        # Empresas, Oportunidades, Reservas y Ventas muestren el mismo ejecutivo.
+        executive_id=executive_id if executive_id is not None else company.owner_executive_id,
         stage="nuevo",
         origin=origin,
         message=message,

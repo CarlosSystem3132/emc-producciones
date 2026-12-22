@@ -844,6 +844,17 @@ async def sell_reservation(
         db, stand, STAND_RESERVADO, STAND_VENDIDO,
         actor_kind="usuario", actor_id=actor_id, lead_id=lead.id, reason=REASON_VENTA,
     )
+    # Dimensión Seguimiento: la venta queda en la línea de tiempo de la empresa (E4).
+    db.add(
+        Activity(
+            lead_id=lead.id,
+            company_id=lead.company_id,
+            user_id=actor_id,
+            type="sistema",
+            summary=f"Venta registrada del stand {stand.code or stand.id}.",
+            occurred_at=now,
+        )
+    )
     await db.commit()
     return reservation
 

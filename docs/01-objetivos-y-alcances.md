@@ -175,3 +175,19 @@ Estas reglas sustituyen cualquier texto anterior incompatible en el paquete. Son
 ### 5.6 Chat
 
 El chat público solo consulta FAQ publicadas, ofrece el formulario «Déjanos tus datos» y deriva al WhatsApp correspondiente. No genera respuestas con modelos de IA ni simula atención humana.
+
+### 5.7 Dimensiones de estado (corrección de estados unificados)
+
+Los estados **no están unificados**: una empresa tiene **tres dimensiones independientes** que se muestran por separado en los paneles y no se influyen entre sí. Se derivan de sus fuentes únicas (sin duplicar estado persistido):
+
+| Dimensión | Qué registra | Valores / forma | Se actualiza |
+|---|---|---|---|
+| **Informativo** | Qué documentos se generaron o enviaron para la empresa | Lista de badges: `invitacion`, `constancia`, `nutricion`, `invitacion_comercial`, `propuesta`, `contrato` (`docs/07`) | Automático: se enciende con ≥1 documento o envío de ese tipo (o `invited_at` para «Invitación») |
+| **Venta** | El proceso comercial | `en_prospeccion`, `reservado`, `en_negociacion`, `vendido`, `descartado` | Automático, derivado del ciclo de vida de la reserva/stand |
+| **Seguimiento** | Las interacciones dentro de la negociación | Línea de tiempo de `activities` (cantidad, tipo y fecha de la última) | Automático al ocurrir cada acción (incluida la venta) |
+
+- **Estados informativos** = tipos de documento (`docs/07`). Si una empresa tiene invitación, constancia, contrato, etc., se muestra el badge correspondiente. Son automáticos; nadie los cambia a mano.
+- **Estados de venta** = proceso de venta. **Reservado**: la empresa reservó el stand y se activó el bloqueo de 30 min. **En negociación**: se inició la negociación. **Vendido**: venta concretada. **Descartado**: se descartó la negociación. No alteran los informativos.
+- **Estados de seguimiento** = actividades registradas (llamada, correo, reunión, WhatsApp, nota, sistema). Toda venta o documento deja su actividad.
+
+Implementación: `backend/app/modules/companies/states.py` deriva las tres dimensiones (`compute_company_states`). La dimensión Venta se deriva de reservas + etapa del lead; el Informativo de documentos y envíos; el Seguimiento de `activities`. El ejecutivo de la oportunidad/reserva hereda el propietario de la empresa (E3) para que todas las vistas coincidan. Ver `docs/14` §5 para el detalle de la corrección.

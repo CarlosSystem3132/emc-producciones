@@ -34,6 +34,7 @@ from app.modules.companies.schemas import (
     contact_out,
 )
 from app.modules.companies.service import create_company, do_not_contact, patch_company
+from app.modules.companies.states import SALE_STATES, compute_company_states
 from app.modules.leads.models import Lead
 from app.modules.reservations.models import Reservation
 from app.modules.stands.models import Stand
@@ -43,10 +44,7 @@ admin_router = APIRouter(prefix="/v1/admin", tags=["admin-empresas"])
 
 exec_router = APIRouter(prefix="/v1/exec", tags=["exec-empresas"])
 
-_SEGUIMIENTO_STAGES = (
-    "sin_seguimiento", "invitada", "nuevo", "contactado", "interesado",
-    "propuesta_enviada", "negociacion", "reservado", "vendido", "descartado",
-)
+_SEGUMIENTO_STAGES_DEPRECATED = ()  # sustituido por SALE_STATES (dimensión Venta)
 
 
 async def _list_contacts(db: DbSession, user: User, company_id: int) -> dict[str, Any]:
@@ -76,9 +74,9 @@ async def _create_company_response(
 ) -> dict[str, Any]:
     """Crea la empresa (admin o ejecutivo) y responde con su ficha y sus duplicados."""
     company, matches = await create_company(db, user, payload.model_dump(), origin=origin)
-    seguimientos = await repository.compute_seguimientos(db, [company])
+    states = await compute_company_states(db, [company])
     return {
-        **company_out(company, seguimientos.get(company.id)),
+        **company_out(company, states.get(company.id)),
         "duplicate_candidates": [
             {"company_id": m[0], "score": str(m[1]), **m[2]} for m in matches
         ],
@@ -126,19 +124,19 @@ async def bulk_do_not_contact_route(
 async def list_companies(
     db: DbSession,
     user: User = Depends(get_current_user),
-    seguimiento: str | None = Query(None),
+    sale_state: str | None = Query(None),
     cursor: int | None = Query(None),
     limit: int | None = Query(None),
 ) -> dict[str, Any]:
     rows, next_cursor = await paginate(
         db, scope.companies(user, select(Company)), Company, cursor, limit
     )
-    seguimientos = await repository.compute_seguimientos(db, rows)
-    items = [company_out(c, seguimientos.get(c.id)) for c in rows]
-    if seguimiento is not None:
-        if seguimiento not in _SEGUIMIENTO_STAGES:
-            raise ProblemError(422, "validation_error", reason="unknown_seguimiento")
-        items = [i for i in items if i["seguimiento"] == seguimiento]
+    states = await compute_company_states(db, rows)
+    items = [company_out(c, states.get(c.id)) for c in rows]
+    if sale_state is not None:
+        if sale_state not in SALE_STATES:
+            raise ProblemError(422, "validation_error", reason="unknown_sale_state")
+        items = [i for i in items if i["sale_state"] == sale_state]
     return page_dict(items, next_cursor)
 
 
@@ -230,8 +228,8 @@ async def patch_company_route(
     user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
     company = await patch_company(db, user, company_id, payload.model_dump(exclude_none=True))
-    seguimientos = await repository.compute_seguimientos(db, [company])
-    return company_out(company, seguimientos.get(company.id))
+    states = await compute_company_states(db, [company])
+    return company_out(company, states.get(company.id))
 
 
 @exec_router.post(

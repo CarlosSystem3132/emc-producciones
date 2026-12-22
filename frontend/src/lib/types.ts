@@ -272,6 +272,22 @@ export interface Package {
 
 // ---------------------------------------------------------------- CRM
 
+/** Dimensión **Venta**: proceso comercial de la empresa (no se mezcla con las
+ *  otras dimensiones). */
+export type SaleState =
+  | 'en_prospeccion'
+  | 'reservado'
+  | 'en_negociacion'
+  | 'vendido'
+  | 'descartado';
+
+/** Dimensión **Seguimiento**: resumen de la línea de tiempo de actividades. */
+export interface CompanySeguimiento {
+  activities_count: number;
+  last_activity_type: string | null;
+  last_activity_at: string | null;
+}
+
 export type Seguimiento =
   | 'sin_seguimiento'
   | 'invitada'
@@ -302,7 +318,13 @@ export interface Company {
   status: string;
   invited_at: string | null;
   created_by: number | null;
-  seguimiento: Seguimiento | null;
+  // Tres dimensiones separadas (no unificadas).
+  sale_state: SaleState;
+  sale_state_label: string;
+  /** Informativo: tipos de documento alcanzados (badges). */
+  informative: string[];
+  /** Seguimiento: resumen de actividades. */
+  seguimiento: CompanySeguimiento;
 }
 
 export interface CompanyCreateResult extends Company {

@@ -13,7 +13,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.audit import service as audit_service
 from app.modules.companies.models import Company, Contact
-from app.modules.leads.models import Activity, Lead
 from app.modules.outbound.models import OutboundMessage, SuppressionList
 
 # Sufijos societarios que se ignoran al normalizar (`docs/04` §4).
@@ -45,46 +44,6 @@ def normalize_phone(value: str | None) -> str | None:
         return None
     digits = re.sub(r"\D", "", value)
     return digits or None
-
-
-async def compute_seguimientos(db: AsyncSession, companies: list[Company]) -> dict[int, str]:
-    """Deriva el seguimiento de cada empresa por lotes (una consulta por tipo)."""
-    if not companies:
-        return {}
-    ids = [c.id for c in companies]
-
-    leads_rows = await db.execute(
-        select(Lead).where(Lead.company_id.in_(ids)).order_by(Lead.id.asc())
-    )
-    leads_by_company: dict[int, list[Lead]] = {}
-    for lead in leads_rows.scalars():
-        leads_by_company.setdefault(lead.company_id, []).append(lead)
-
-    activities_rows = await db.execute(
-        select(Activity.company_id).where(Activity.company_id.in_(ids)).distinct()
-    )
-    with_activity = {row[0] for row in activities_rows}
-
-    result: dict[int, str] = {}
-    stage_rank = {
-        "nuevo": 1, "contactado": 2, "interesado": 3, "propuesta_enviada": 4,
-        "negociacion": 5, "reservado": 6, "vendido": 7, "descartado": 0,
-    }
-    for company in companies:
-        company_leads = leads_by_company.get(company.id, [])
-        open_leads = [ld for ld in company_leads if ld.stage != "descartado"]
-        if open_leads:
-            best = max(open_leads, key=lambda ld: stage_rank.get(ld.stage, 0))
-            result[company.id] = best.stage
-        elif company_leads:
-            result[company.id] = company_leads[-1].stage
-        elif company.invited_at is not None:
-            result[company.id] = "invitada"
-        elif company.id in with_activity:
-            result[company.id] = "nuevo"
-        else:
-            result[company.id] = "sin_seguimiento"
-    return result
 
 
 async def create_company(

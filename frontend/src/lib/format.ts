@@ -85,6 +85,44 @@ export const SEGUIMIENTO_ORDER: string[] = [
   'descartado',
 ];
 
+/** Etiquetas de la dimensión **Venta** (estado del proceso comercial). */
+export const SALE_STATE_LABELS: Record<string, string> = {
+  en_prospeccion: 'En prospección',
+  reservado: 'Reservado',
+  en_negociacion: 'En negociación',
+  vendido: 'Vendido',
+  descartado: 'Descartado',
+};
+
+/** Etiquetas de la dimensión **Informativo** (tipos de documento alcanzados). */
+export const INFORMATIVE_LABELS: Record<string, string> = {
+  invitacion: 'Invitación',
+  constancia: 'Constancia',
+  nutricion: 'Nutrición',
+  invitacion_comercial: 'Invitación comercial',
+  propuesta: 'Propuesta',
+  contrato: 'Contrato',
+};
+
+/** Orden de los badges informativos. */
+export const INFORMATIVE_ORDER: string[] = [
+  'invitacion',
+  'constancia',
+  'nutricion',
+  'invitacion_comercial',
+  'propuesta',
+  'contrato',
+];
+
+/** Clase CSS para colorear el estado de venta. */
+export function saleStateClass(state: string | null | undefined): string {
+  if (state === 'vendido') return 'pill pill-green';
+  if (state === 'en_negociacion') return 'pill pill-blue';
+  if (state === 'reservado') return 'pill pill-amber';
+  if (state === 'descartado') return 'pill pill-gray';
+  return 'pill pill-gray';
+}
+
 /** Etiquetas de los estados del stand (`docs/03` §0). */
 export const STAND_STATUS_LABELS: Record<string, string> = {
   disponible: 'Disponible',

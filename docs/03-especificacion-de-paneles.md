@@ -28,6 +28,18 @@ Versión 1.5 · 16 de diciembre de 2026 · Flujos: `05`. Datos y API: `04`. Plan
 | Vendido | Vendido (rojo) | Vendido (rojo) |
 | Inhabilitado | No se muestra | Gris, solo administrador |
 
+**Estados de la empresa — tres dimensiones separadas** (`docs/01` §5.7)
+
+Los estados de la empresa **no están unificados**: la ficha y las listas muestran tres dimensiones independientes.
+
+| Dimensión | Forma | Ejemplo |
+|---|---|---|
+| **Informativo** | Badges de tipos de documento alcanzados (automático) | ✓ Invitación, ✓ Constancia, ✓ Propuesta, ✓ Contrato |
+| **Venta** | Estado del proceso comercial | En prospección · Reservado · En negociación · Vendido · Descartado |
+| **Seguimiento** | Actividades (cantidad y última) | «3 actividad(es) · última: correo» |
+
+La ventana flotante de la empresa los muestra en su cabecera; el filtro de la lista de Empresas es por **Estado de venta**. El ejecutivo mostrado en Empresas, Oportunidades, Reservas y Ventas es el mismo (propietario de la empresa).
+
 ---
 
 ## 1. Sitio público
