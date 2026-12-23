@@ -1,3 +1,4 @@
+import { askConfirm } from '../lib/dialog';
 /**
  * «Chat y FAQ» (solo administrador, `docs/03` §3.10): preguntas frecuentes y
  * conversaciones del chat público.
@@ -11,6 +12,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import PanelModal from './PanelModal';
 import type { SubmitEvent } from 'react';
 import {
   apiDelete,
@@ -127,7 +129,7 @@ export default function ChatFaqPanel() {
   }
 
   async function removeFaq(item: FaqItemOut) {
-    if (!window.confirm(`¿Eliminar «${item.question}»?`)) return;
+    if (!await askConfirm(`¿Eliminar «${item.question}»?`)) return;
     await run(async () => {
       await apiDelete(`/v1/admin/faq/${item.id}`, { auth: true });
       setNotice('Pregunta frecuente eliminada.');
@@ -225,12 +227,12 @@ export default function ChatFaqPanel() {
         <>
           <div className="panel-toolbar">
             <button className="btn btn-primary" onClick={() => setEditing({ ...EMPTY_FAQ })}>
-              Nueva
+              Nueva pregunta
             </button>
           </div>
           <div className="panel-chat-rows">
             {faq.map((item) => (
-              <div key={item.id} className="panel-faq-row">
+              <div key={item.id} className="panel-list-row">
                 <button
                   type="button"
                   className="panel-list-row-main"
@@ -243,7 +245,7 @@ export default function ChatFaqPanel() {
                 <button type="button" onClick={() => { setTesting(item); setTestResult(null); setTestQuestion(''); }}>
                   Probar
                 </button>
-                <button type="button" onClick={() => void removeFaq(item)}>
+                <button className="btn is-danger" type="button" onClick={() => void removeFaq(item)}>
                   Eliminar
                 </button>
               </div>
@@ -335,7 +337,8 @@ export default function ChatFaqPanel() {
       )}
 
       {editing && (
-        <section className="panel-modal" role="dialog" aria-modal="true">
+        <PanelModal onClose={() => setEditing(null)} label="Pregunta frecuente" backdropClose={!busy}>
+          {error && <p role="alert">{error}</p>}
           <form className="panel-edit-form" onSubmit={saveFaq}>
             <span className="section-tag">Chat y FAQ</span>
             <h2>{editing.id === 0 ? 'Nueva pregunta frecuente' : 'Editar pregunta frecuente'}</h2>
@@ -364,11 +367,12 @@ export default function ChatFaqPanel() {
               </button>
             </div>
           </form>
-        </section>
+        </PanelModal>
       )}
 
       {testing && (
-        <section className="panel-modal" role="dialog" aria-modal="true">
+        <PanelModal onClose={() => setTesting(null)} label="Probar pregunta" backdropClose={!busy}>
+          {error && <p role="alert">{error}</p>}
           <form className="panel-edit-form" onSubmit={runFaqTest}>
             <span className="section-tag">Probar</span>
             <h2>{testing.question}</h2>
@@ -386,9 +390,6 @@ export default function ChatFaqPanel() {
               <button className="btn btn-primary" disabled={busy}>
                 {busy ? 'Probando…' : 'Probar'}
               </button>
-              <button type="button" className="btn btn-secondary" onClick={() => setTesting(null)}>
-                Cerrar
-              </button>
             </div>
             {testResult && (
               <p role="status">
@@ -398,11 +399,12 @@ export default function ChatFaqPanel() {
               </p>
             )}
           </form>
-        </section>
+        </PanelModal>
       )}
 
       {openConversation && (
-        <section className="panel-modal" role="dialog" aria-modal="true">
+        <PanelModal onClose={() => setOpenConversation(null)} label="Conversación" backdropClose={!busy}>
+          {error && <p role="alert">{error}</p>}
           <div className="panel-edit-form">
             <span className="section-tag">Conversación</span>
             <h2>
@@ -457,29 +459,15 @@ export default function ChatFaqPanel() {
                   <button className="btn btn-primary" disabled={busy || converting}>
                     {converting ? 'Convirtiendo…' : 'Convertir en lead'}
                   </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setOpenConversation(null)}
-                  >
-                    Cerrar
-                  </button>
                 </div>
               </form>
             ) : (
               <div className="panel-toolbar">
                 <p>Ya vinculada a la oportunidad {openConversation.lead_code ?? openConversation.lead_id}.</p>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setOpenConversation(null)}
-                >
-                  Cerrar
-                </button>
               </div>
             )}
           </div>
-        </section>
+        </PanelModal>
       )}
     </section>
   );

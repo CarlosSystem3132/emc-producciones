@@ -42,12 +42,19 @@ async def _list_documents(
     status_filter: str | None,
     cursor: int | None,
     limit: int | None,
+    company_id: int | None = None,
+    created_by: int | None = None,
 ) -> dict[str, Any]:
     stmt = scope.documents(user, select(Document))
     if kind is not None:
         stmt = stmt.where(Document.kind == kind)
     if status_filter is not None:
         stmt = stmt.where(Document.status == status_filter)
+    # Pestaña «Documentos» de la empresa y filtro por ejecutivo (`docs/03` §3.2 y §3.7).
+    if company_id is not None:
+        stmt = stmt.where(Document.company_id == company_id)
+    if created_by is not None:
+        stmt = stmt.where(Document.created_by == created_by)
     rows, next_cursor = await paginate(db, stmt, Document, cursor, limit)
     return page_dict([documents_service.document_out(row) for row in rows], next_cursor)
 
@@ -96,8 +103,12 @@ async def list_documents(
     status: str | None = Query(None),
     cursor: int | None = Query(None),
     limit: int | None = Query(None),
+    company_id: int | None = Query(None),
+    created_by: int | None = Query(None),
 ) -> dict[str, Any]:
-    return await _list_documents(db, user, kind, status, cursor, limit)
+    return await _list_documents(
+        db, user, kind, status, cursor, limit, company_id=company_id, created_by=created_by
+    )
 
 
 @exec_router.post("/documents", status_code=201, dependencies=[Depends(require_roles("admin", "ejecutivo"))])

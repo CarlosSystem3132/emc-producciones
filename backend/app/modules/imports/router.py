@@ -222,6 +222,17 @@ async def exec_create_import(
     return await _create_import(db, user, payload)
 
 
+@exec_router.get("/imports")
+async def exec_list_imports(db: DbSession, user: User = ExecUser) -> dict[str, Any]:
+    """«Mis importaciones» (`docs/03` §4.2): estado y filas del ejecutivo."""
+    rows = (
+        await db.execute(
+            select(Import).where(Import.user_id == user.id).order_by(Import.id.desc()).limit(50)
+        )
+    ).scalars().all()
+    return {"items": [import_out(row) for row in rows]}
+
+
 @exec_router.get("/imports/{import_id}")
 async def exec_get_import(
     import_id: int, db: DbSession, user: User = ExecUser

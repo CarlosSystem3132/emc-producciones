@@ -258,3 +258,10 @@ export function downloadBlob(filename: string, content: Blob | string, mime = 't
   link.remove();
   URL.revokeObjectURL(url);
 }
+
+export function downloadCsv(filename: string, rows: Parameters<typeof toCsv>[0]): void {
+  downloadBlob(filename, toCsv(rows), 'text/csv');
+}
+export function standPrice(stand: { area_m2: number | string; price_per_m2: number | string }): number {
+  return Number(stand.area_m2) * Number(stand.price_per_m2);
+}

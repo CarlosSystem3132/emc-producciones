@@ -1,3 +1,4 @@
+import { askConfirm } from '../lib/dialog';
 /**
  * Envíos (solo administrador, `docs/03` §3.8): cola, lista de exclusión, cuentas
  * de envío, invitaciones y respuestas entrantes. El correo sale solo por n8n
@@ -104,7 +105,7 @@ export default function OutboundPanel({ onOpenCompany }: { onOpenCompany?: (comp
   }
 
   async function cancelMessage(id: number) {
-    if (!window.confirm('¿Cancelar este envío?')) return;
+    if (!await askConfirm('¿Cancelar este envío?')) return;
     await run(async () => {
       await apiPost(`/v1/admin/outbound/${id}/cancel`, undefined, { auth: true });
       await load();
@@ -132,7 +133,7 @@ export default function OutboundPanel({ onOpenCompany }: { onOpenCompany?: (comp
   }
 
   async function removeSuppression(item: SuppressionItem) {
-    if (!window.confirm(`¿Quitar ${item.value} de la lista de exclusión?`)) return;
+    if (!await askConfirm(`¿Quitar ${item.value} de la lista de exclusión?`)) return;
     await run(async () => {
       await apiDelete(`/v1/admin/suppression/${item.id}`, { auth: true });
       await load();
@@ -301,7 +302,7 @@ export default function OutboundPanel({ onOpenCompany }: { onOpenCompany?: (comp
                 <footer className="panel-outbound-card-actions">
                   <button
                     type="button"
-                    className="btn btn-secondary"
+                    className="is-danger btn btn-secondary"
                     disabled={busy}
                     onClick={() => removeSuppression(item)}
                   >

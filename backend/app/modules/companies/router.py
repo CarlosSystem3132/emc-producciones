@@ -29,11 +29,19 @@ from app.modules.companies.schemas import (
     CompanyCreate,
     CompanyInvite,
     CompanyPatch,
+    ContactIn,
+    ContactPatch,
     DoNotContact,
     company_out,
     contact_out,
 )
-from app.modules.companies.service import create_company, do_not_contact, patch_company
+from app.modules.companies.service import (
+    create_company,
+    create_contact,
+    do_not_contact,
+    patch_company,
+    patch_contact,
+)
 from app.modules.companies.states import SALE_STATES, compute_company_states
 from app.modules.leads.models import Lead
 from app.modules.reservations.models import Reservation
@@ -262,6 +270,46 @@ async def list_contacts(
     return await _list_contacts(db, user, company_id)
 
 
+@exec_router.post(
+    "/companies/{company_id}/contacts",
+    dependencies=[Depends(require_roles("ejecutivo", "admin"))],
+)
+@admin_router.post(
+    "/companies/{company_id}/contacts", dependencies=[Depends(require_roles("admin"))]
+)
+async def create_contact_route(
+    company_id: int,
+    payload: ContactIn,
+    db: DbSession,
+    user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """«Agregar contacto» (`docs/03` §3.2 Resumen)."""
+    contact = await create_contact(db, user, company_id, payload.model_dump())
+    return contact_out(contact)
+
+
+@exec_router.patch(
+    "/companies/{company_id}/contacts/{contact_id}",
+    dependencies=[Depends(require_roles("ejecutivo", "admin"))],
+)
+@admin_router.patch(
+    "/companies/{company_id}/contacts/{contact_id}",
+    dependencies=[Depends(require_roles("admin"))],
+)
+async def patch_contact_route(
+    company_id: int,
+    contact_id: int,
+    payload: ContactPatch,
+    db: DbSession,
+    user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """«Editar contacto» y marcar «principal» (`docs/03` §3.2 Resumen)."""
+    contact = await patch_contact(
+        db, user, company_id, contact_id, payload.model_dump(exclude_none=True)
+    )
+    return contact_out(contact)
+
+
 @exec_router.get(
     "/companies/{company_id}/history",
     dependencies=[Depends(require_roles("ejecutivo", "admin"))],
@@ -333,19 +381,31 @@ async def admin_bulk_reassign(
     db: DbSession,
     user: User = Depends(get_current_user),
 ) -> dict[str, Any]:
+    if payload.assignment_mode == "ejecutivo_especifico" and payload.executive_id is None:
+        raise ProblemError(422, "validation_error", field="executive_id")
+    from app.modules.assignment.service import choose_executive
+
     reassigned = 0
     for company_id in payload.company_ids:
         company = await db.get(Company, company_id)
         if company is None:
             continue
-        company.owner_executive_id = payload.executive_id
+        if payload.assignment_mode == "equitativa":
+            # Reparto por menor cartera activa (`docs/03` §3.2.2).
+            company.owner_executive_id = await choose_executive(db)
+        else:
+            company.owner_executive_id = payload.executive_id
         reassigned += 1
     from app.modules.audit import service as audit_service
 
     audit_service.record(
         db, action="empresa_reasignada", entity="company", entity_id="bulk",
         actor_user_id=user.id,
-        diff={"executive_id": payload.executive_id, "count": reassigned},
+        diff={
+            "executive_id": payload.executive_id,
+            "assignment_mode": payload.assignment_mode,
+            "count": reassigned,
+        },
     )
     await db.commit()
     return {"reassigned": reassigned}

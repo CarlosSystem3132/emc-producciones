@@ -1,10 +1,11 @@
+import { askConfirm, askText } from '../lib/dialog';
 import { useEffect, useState } from 'react';
 import { apiGet, apiPost } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import type { ImportOut, ImportRowResult } from '../lib/types';
 
 /** Resultado de fila de una importación (`docs/04` §1.3). */
-const RESULT_LABELS: Record<string, string> = {
+export const RESULT_LABELS: Record<string, string> = {
   pendiente: 'Pendiente',
   aprobada: 'Aprobada',
   rechazada: 'Rechazada',
@@ -12,7 +13,7 @@ const RESULT_LABELS: Record<string, string> = {
   error: 'Con error',
 };
 
-const STATUS_LABELS: Record<string, string> = {
+export const STATUS_LABELS: Record<string, string> = {
   procesando: 'Procesando',
   pendiente_aprobacion: 'Pendiente de aprobación',
   aprobada: 'Aprobada',
@@ -93,9 +94,9 @@ export default function ImportApprovalPanel({
     if (!current || rows.length === 0) return;
     let reason: string | undefined;
     if (action === 'rechazar') {
-      reason = window.prompt('Motivo del rechazo (queda en el historial de la importación):') ?? undefined;
+      reason = await askText('Motivo del rechazo (queda en el historial de la importación):') ?? undefined;
       if (reason === undefined) return;
-    } else if (!window.confirm(
+    } else if (!await askConfirm(
       `¿Aprobar ${rows.length} fila(s)? Se crearán en la cartera del ejecutivo remitente y se encolará la invitación inicial cuando sea elegible.`,
     )) return;
     setBusy(true); setError('');
@@ -155,7 +156,7 @@ export default function ImportApprovalPanel({
       </p>
       <div className="panel-steps-actions">
         <button type="button" className="btn btn-primary" disabled={busy || selectedRows.length === 0} onClick={() => void decide(selectedRows, 'aprobar')}>Aprobar seleccionadas</button>
-        <button type="button" className="btn btn-secondary" disabled={busy || selectedRows.length === 0} onClick={() => void decide(selectedRows, 'rechazar')}>Rechazar seleccionadas</button>
+        <button type="button" className="btn is-danger" disabled={busy || selectedRows.length === 0} onClick={() => void decide(selectedRows, 'rechazar')}>Rechazar seleccionadas</button>
         <span>{selectedRows.length} seleccionadas</span>
       </div>
       <div className="panel-list">
@@ -176,7 +177,7 @@ export default function ImportApprovalPanel({
             <div className="panel-steps-actions">
               {pending && <>
                 <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void decide([row.id], 'aprobar')}>Aprobar</button>
-                <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void decide([row.id], 'rechazar')}>Rechazar</button>
+                <button type="button" className="btn is-danger" disabled={busy} onClick={() => void decide([row.id], 'rechazar')}>Rechazar</button>
               </>}
               {companyId !== null && onOpenCompany && (
                 <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => onOpenCompany(companyId)}>Abrir empresa</button>

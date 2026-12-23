@@ -1,3 +1,4 @@
+import { askConfirm } from '../lib/dialog';
 /**
  * Documentos: lista y asistente «Nuevo documento» (`docs/03` §3.7 y §3.7.1).
  *
@@ -8,8 +9,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { SubmitEvent } from 'react';
-import { apiDownload, apiPost, ApiError, fetchAllPages } from '../lib/api';
+import { apiDownload, apiPost, apiPrefix, ApiError, fetchAllPages } from '../lib/api';
 import { formatDate, formatDateTime } from '../lib/format';
+import PanelModal from './PanelModal';
 import type {
   BlockEditIn,
   Company,
@@ -18,6 +20,7 @@ import type {
   DocumentKind,
   DocumentLineIn,
   DocumentOut,
+  ExecutiveOut,
   Package,
   SendDocumentResult,
   Stand,
@@ -58,9 +61,13 @@ const EMPTY_WIZARD: WizardState = {
 interface Props {
   user: UserOut;
   companies: Company[];
+  /** Ejecutivos para el filtro y el rótulo «creado por» (`docs/03` §3.7). */
+  executives?: ExecutiveOut[];
   /** Empresa preseleccionada al abrir el asistente desde la ventana de la empresa. */
   wizardCompany?: number | null;
   onWizardCompanyHandled?: () => void;
+  /** Abre la edición del contacto de la empresa (`docs/03` §3.7.1). */
+  onEditContact?: (companyId: number, contactId: number | null) => void;
 }
 
 function blocksOf(template: TemplateOut | null): TemplateBlock[] {
@@ -68,14 +75,16 @@ function blocksOf(template: TemplateOut | null): TemplateBlock[] {
   return Array.isArray(body) ? (body as TemplateBlock[]) : [];
 }
 
-export default function DocumentsPanel({ user, companies, wizardCompany, onWizardCompanyHandled }: Props) {
-  const prefix = user.role === 'admin' ? '/v1/admin' : '/v1/exec';
+export default function DocumentsPanel({ user, companies, executives = [], wizardCompany, onWizardCompanyHandled, onEditContact }: Props) {
+  const prefix = apiPrefix(user);
   const [documents, setDocuments] = useState<DocumentOut[]>([]);
   const [templates, setTemplates] = useState<TemplateOut[]>([]);
   const [stands, setStands] = useState<Stand[]>([]);
   const [packages, setPackages] = useState<Package[]>([]);
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [selected, setSelected] = useState<DocumentOut | null>(null);
+  /** Contacto destinatario del documento abierto (`docs/03` §3.7.1). */
+  const [documentContact, setDocumentContact] = useState<Contact | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizard, setWizard] = useState<WizardState>(EMPTY_WIZARD);
   const [created, setCreated] = useState<DocumentOut | null>(null);
@@ -83,6 +92,7 @@ export default function DocumentsPanel({ user, companies, wizardCompany, onWizar
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [filterKind, setFilterKind] = useState<string>('');
   const [filterStatus, setFilterStatus] = useState<string>('');
+  const [filterExecutive, setFilterExecutive] = useState<string>('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -125,6 +135,22 @@ export default function DocumentsPanel({ user, companies, wizardCompany, onWizar
   }, [wizardCompany]);
 
   useEffect(() => {
+    if (!selected) {
+      setDocumentContact(null);
+      return;
+    }
+    fetchAllPages<Contact>(`${prefix}/companies/${selected.company_id}/contacts`, { auth: true })
+      .then((rows) => setDocumentContact(
+        rows.find((item) => item.id === selected.contact_id)
+        ?? rows.find((item) => item.is_primary)
+        ?? rows[0]
+        ?? null,
+      ))
+      .catch(() => setDocumentContact(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected]);
+
+  useEffect(() => {
     if (!wizard.companyId) {
       setContacts([]);
       return;
@@ -144,8 +170,17 @@ export default function DocumentsPanel({ user, companies, wizardCompany, onWizar
 
   const filtered = documents.filter(
     (item) =>
-      (!filterKind || item.kind === filterKind) && (!filterStatus || item.status === filterStatus),
+      (!filterKind || item.kind === filterKind) && (!filterStatus || item.status === filterStatus)
+      && (!filterExecutive || String(item.created_by ?? '') === filterExecutive),
   );
+
+  /** «Creado por» (`docs/03` §3.7): nombre visible, nunca el número. */
+  const creatorLabel = (document: DocumentOut): string => {
+    if (document.created_by_kind === 'sistema') return 'Sistema';
+    if (document.created_by === user.id) return user.full_name;
+    const found = executives.find((row) => row.id === document.created_by);
+    return found ? (found.profile?.display_name ?? found.full_name) : document.created_by ? `Usuario ${document.created_by}` : '—';
+  };
 
   function updateWizard(patch: Partial<WizardState>) {
     setWizard((current) => ({ ...current, ...patch }));
@@ -240,7 +275,7 @@ export default function DocumentsPanel({ user, companies, wizardCompany, onWizar
   }
 
   async function voidDocument(documentId: number) {
-    if (!window.confirm('¿Anular este documento? Los envíos pendientes se cancelarán.')) return;
+    if (!await askConfirm('¿Anular este documento? Los envíos pendientes se cancelarán.')) return;
     setBusy(true);
     setError('');
     try {
@@ -295,6 +330,17 @@ export default function DocumentsPanel({ user, companies, wizardCompany, onWizar
             <option value="anulado">Anulado</option>
           </select>
         </label>
+        {user.role === 'admin' && (
+          <label>
+            Ejecutivo
+            <select value={filterExecutive} onChange={(event) => setFilterExecutive(event.target.value)}>
+              <option value="">Todos</option>
+              {executives.map((row) => (
+                <option key={row.id} value={row.id}>{row.profile?.display_name ?? row.full_name}</option>
+              ))}
+            </select>
+          </label>
+        )}
       </div>
       <div className="panel-list">
         {filtered.map((document) => (
@@ -310,7 +356,7 @@ export default function DocumentsPanel({ user, companies, wizardCompany, onWizar
             <span>{KIND_LABELS[document.kind] ?? document.kind}</span>
             <small>
               {selectedCompany(document.company_id)?.legal_name ?? `Empresa #${document.company_id}`} ·{' '}
-              {document.status} · {document.created_at ? formatDate(document.created_at) : '—'}
+              {document.status} · {document.created_at ? formatDate(document.created_at) : '—'} · creado por {creatorLabel(document)}
             </small>
           </button>
         ))}
@@ -318,18 +364,7 @@ export default function DocumentsPanel({ user, companies, wizardCompany, onWizar
       </div>
 
       {wizardOpen && (
-        <div className="panel-modal-backdrop">
-          <section className="panel-modal" role="dialog" aria-modal="true">
-            <button
-              className="panel-modal-close"
-              onClick={() => {
-                setWizardOpen(false);
-                setWizard(EMPTY_WIZARD);
-              }}
-              aria-label="Cerrar"
-            >
-              ×
-            </button>
+        <PanelModal onClose={() => { setWizardOpen(false); setWizard(EMPTY_WIZARD); }} label="Asistente Nuevo documento" backdropClose={!busy}>
             <span className="section-tag">Asistente</span>
             <h2>Nuevo documento</h2>
             <ol className="panel-steps">
@@ -474,6 +509,22 @@ export default function DocumentsPanel({ user, companies, wizardCompany, onWizar
                               }
                             />
                           </label>
+                          {/* Precio (`docs/03` §3.7.1): editable; el backend valida el rango. */}
+                          <label>
+                            Precio final
+                            <input
+                              type="number"
+                              min={0}
+                              step={0.01}
+                              value={line.final_price ?? ''}
+                              placeholder="Calculado"
+                              onChange={(event) =>
+                                updateLine(index, {
+                                  final_price: event.target.value === '' ? null : Number(event.target.value),
+                                })
+                              }
+                            />
+                          </label>
                           <button
                             type="button"
                             className="btn btn-secondary"
@@ -533,7 +584,16 @@ export default function DocumentsPanel({ user, companies, wizardCompany, onWizar
                     Documento <strong>{created.code}</strong> en estado «{created.status}».
                   </p>
                   {created.status === 'generado' && !activeContact?.email && (
-                    <p className="panel-hint">Agrega un correo al contacto para poder enviarlo.</p>
+                    <p className="panel-hint">
+                      Agrega un correo al contacto para poder enviarlo.{' '}
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => onEditContact?.(created.company_id, activeContact?.id ?? null)}
+                      >
+                        Agregar un correo al contacto
+                      </button>
+                    </p>
                   )}
                   {sendResult && (
                     <p>
@@ -552,7 +612,15 @@ export default function DocumentsPanel({ user, companies, wizardCompany, onWizar
                       type="button"
                       className="btn btn-primary"
                       disabled={busy || created.status !== 'generado' || !activeContact?.email}
-                      onClick={() => send(created.id)}
+                      onClick={async () => {
+                        // `docs/03` §3.7.1: se muestran destinatario y asunto para confirmar.
+                        const asunto = created.data_snapshot?.asunto
+                          ? ` con asunto «${String(created.data_snapshot.asunto)}»`
+                          : '';
+                        if (await askConfirm(
+                          `¿Enviar el documento ${created.code} a ${activeContact?.email}${asunto}? Sale automáticamente desde el buzón central EMC.`,
+                        )) void send(created.id);
+                      }}
                     >
                       Enviar por correo
                     </button>
@@ -579,21 +647,11 @@ export default function DocumentsPanel({ user, companies, wizardCompany, onWizar
                 </>
               )}
             </form>
-          </section>
-        </div>
+        </PanelModal>
       )}
 
       {selected && (
-        <div
-          className="panel-modal-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setSelected(null);
-          }}
-        >
-          <section className="panel-modal" role="dialog" aria-modal="true">
-            <button className="panel-modal-close" onClick={() => setSelected(null)} aria-label="Cerrar">
-              ×
-            </button>
+        <PanelModal onClose={() => setSelected(null)} label="Documento">
             <span className="section-tag">Documento</span>
             <h2>{selected.code}</h2>
             <dl>
@@ -604,10 +662,23 @@ export default function DocumentsPanel({ user, companies, wizardCompany, onWizar
               <dt>Estado</dt>
               <dd>{selected.status}</dd>
               <dt>Creado</dt>
-              <dd>{selected.created_at ? formatDateTime(selected.created_at) : '—'}</dd>
+              <dd>{selected.created_at ? formatDateTime(selected.created_at) : '—'} · {creatorLabel(selected)}</dd>
               <dt>Enviado</dt>
               <dd>{selected.sent_at ? formatDateTime(selected.sent_at) : '—'}</dd>
             </dl>
+            {/* «Datos usados» (`docs/03` §3.7): valores con los que se generó. */}
+            <details className="panel-history">
+              <summary>Datos usados</summary>
+              <ul>
+                {selected.data_snapshot?.asunto && <li>Asunto: {String(selected.data_snapshot.asunto)}</li>}
+                {Object.entries(selected.data_snapshot?.contexto ?? {}).map(([key, value]) => (
+                  <li key={key}>{key}: {String(value)}</li>
+                ))}
+                {(selected.data_snapshot?.lineas ?? []).map((line) => (
+                  <li key={line.stand_id}>Stand {line.stand_code}{line.package_id ? ' · con paquete' : ' · Beneficios básicos'}</li>
+                ))}
+              </ul>
+            </details>
             {error && <p role="alert">{error}</p>}
             <div className="panel-steps-actions">
               <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => preview(selected.id)}>
@@ -619,8 +690,16 @@ export default function DocumentsPanel({ user, companies, wizardCompany, onWizar
               <button
                 type="button"
                 className="btn btn-secondary"
-                disabled={busy || selected.status !== 'generado'}
-                onClick={() => send(selected.id)}
+                disabled={busy || selected.status !== 'generado' || !documentContact?.email}
+                onClick={async () => {
+                  // `docs/03` §3.7.1: se muestran destinatario y asunto para confirmar.
+                  const asunto = selected.data_snapshot?.asunto
+                    ? ` con asunto «${String(selected.data_snapshot.asunto)}»`
+                    : '';
+                  if (await askConfirm(
+                    `¿Enviar el documento ${selected.code} a ${documentContact?.email}${asunto}? Sale automáticamente desde el buzón central EMC.`,
+                  )) void send(selected.id);
+                }}
               >
                 Enviar por correo
               </button>
@@ -629,10 +708,35 @@ export default function DocumentsPanel({ user, companies, wizardCompany, onWizar
                   Anular
                 </button>
               )}
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  setSelected(null);
+                  setCreated(null);
+                  setSendResult(null);
+                  setWizard(EMPTY_WIZARD);
+                  setWizardOpen(true);
+                }}
+              >
+                Nuevo documento
+              </button>
             </div>
+            {/* `docs/03` §3.7.1: sin correo, el botón invita a editarlo. */}
+            {selected.status === 'generado' && !documentContact?.email && (
+              <p className="panel-hint">
+                Agrega un correo al contacto para poder enviarlo.{' '}
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => onEditContact?.(selected.company_id, documentContact?.id ?? null)}
+                >
+                  Agregar un correo al contacto
+                </button>
+              </p>
+            )}
             {previewUrl && <iframe className="panel-pdf-preview" title="Vista previa del documento" src={previewUrl} />}
-          </section>
-        </div>
+        </PanelModal>
       )}
     </section>
   );

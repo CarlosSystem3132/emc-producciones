@@ -21,6 +21,9 @@ class UserCreate(BaseModel):
     )
     public_email: EmailStr | None = None
     accepts_assignments: bool = True
+    experience: str | None = None
+    sales_goal: int | None = Field(default=None, ge=0)
+    status: str | None = Field(default="activo", pattern="^(activo|bloqueado)$")
 
 
 class UserPatch(BaseModel):

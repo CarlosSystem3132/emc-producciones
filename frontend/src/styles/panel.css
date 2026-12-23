@@ -1732,3 +1732,18 @@ body:has(.panel-modal-backdrop) {
         transition: none;
     }
 }
+
+/* Chat y FAQ */
+.panel-help { max-width: 70ch; opacity: .8; }
+.panel-chat-rows { display: grid; gap: .5rem; }
+.panel-chat-transcript { display: grid; gap: .5rem; max-height: 45vh; overflow-y: auto; }
+.panel-chat-transcript .chat-line { margin: 0; padding: .6rem .8rem; max-width: 85%; border: 1px solid color-mix(in srgb, currentColor 18%, transparent); border-radius: 8px; justify-self: start; overflow-wrap: anywhere; }
+.panel-chat-transcript .chat-line-usuario { justify-self: end; background: color-mix(in srgb, currentColor 8%, transparent); }
+
+/* Confirmaciones y acciones destructivas */
+.panel-dialog { max-width: min(26rem, 92vw); padding: 1.25rem; border: 0; border-radius: 10px; }
+.panel-dialog::backdrop { background: rgb(0 0 0 / .55); }
+.panel-dialog input { width: 100%; padding: .5rem; margin-bottom: 1rem; }
+.panel-dialog div { display: flex; justify-content: flex-end; gap: .5rem; }
+.panel-dialog button { padding: .5rem 1rem; cursor: pointer; }
+button.is-danger { border: 1px solid #a3362d !important; color: #a3362d !important; background: #fff !important; }

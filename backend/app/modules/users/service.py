@@ -35,6 +35,9 @@ async def create_user(
     whatsapp_e164: str | None = None,
     public_email: str | None = None,
     accepts_assignments: bool = True,
+    experience: str | None = None,
+    sales_goal: int | None = None,
+    status: str | None = None,
 ) -> User:
     """Crea la cuenta con la contraseña elegida por el administrador (`docs/05` §3.4)."""
     if role not in ROLES:
@@ -44,7 +47,7 @@ async def create_user(
         password_hash=hash_password(password),
         full_name=full_name,
         role=role,
-        status="activo",
+        status=status or "activo",
     )
     db.add(user)
     await db.flush()
@@ -58,6 +61,8 @@ async def create_user(
                 whatsapp_e164=whatsapp_e164,
                 public_email=public_email,
                 accepts_assignments=accepts_assignments,
+                experience=experience,
+                sales_goal=sales_goal,
             )
         )
     audit_service.record(

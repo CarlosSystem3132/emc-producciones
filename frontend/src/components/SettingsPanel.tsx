@@ -1,3 +1,4 @@
+import { askConfirm } from '../lib/dialog';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import BackupButton from './BackupButton';
@@ -68,7 +69,10 @@ export default function SettingsPanel() {
   const [legalFields, setLegalFields] = useState<LegalField[]>([]);
   // Reservas
   const [holdMinutes, setHoldMinutes] = useState('30');
+  const [holdWarnMinutes, setHoldWarnMinutes] = useState('10');
   const [maxStands, setMaxStands] = useState('3');
+  const [negotiationMinutes, setNegotiationMinutes] = useState('');
+  const [negotiationWarnMinutes, setNegotiationWarnMinutes] = useState('10');
   const [newLeadHours, setNewLeadHours] = useState('4');
   const [inactiveDays, setInactiveDays] = useState('7');
   // Precios
@@ -97,6 +101,7 @@ export default function SettingsPanel() {
   const [newRubro, setNewRubro] = useState('');
   // Usuarios
   const [admins, setAdmins] = useState<UserOut[]>([]);
+  const [creatingAdmin, setCreatingAdmin] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -107,7 +112,10 @@ export default function SettingsPanel() {
           orgValue,
           legalFieldValue,
           holdValue,
+          holdWarnValue,
           maxStandsValue,
+          negotiationValue,
+          negotiationWarnValue,
           newLeadValue,
           inactiveValue,
           currencyValue,
@@ -128,7 +136,10 @@ export default function SettingsPanel() {
           getSetting<Record<string, string>>('org.profile', {}),
           getSetting<Record<string, LegalField>>('org.legal_fields', {}),
           getSetting<number>('hold.minutes', 30),
+          getSetting<number>('hold.warning_minutes', 10),
           getSetting<number>('hold.max_stands', 3),
+          getSetting<number | null>('negotiation.minutes', null),
+          getSetting<number>('negotiation.warning_minutes', 10),
           getSetting<number>('alerts.new_lead_hours', 4),
           getSetting<number>('alerts.inactive_days', 7),
           getSetting<string>('pricing.currency', '$us'),
@@ -153,7 +164,10 @@ export default function SettingsPanel() {
         setOrg(orgValue ?? {});
         setLegalFields(Object.values(legalFieldValue ?? {}).filter((item) => item && typeof item === 'object'));
         setHoldMinutes(String(holdValue ?? 30));
+        setHoldWarnMinutes(String(holdWarnValue ?? 10));
         setMaxStands(String(maxStandsValue ?? 3));
+        setNegotiationMinutes(negotiationValue === null || negotiationValue === undefined ? '' : String(negotiationValue));
+        setNegotiationWarnMinutes(String(negotiationWarnValue ?? 10));
         setNewLeadHours(String(newLeadValue ?? 4));
         setInactiveDays(String(inactiveValue ?? 7));
         setCurrency(currencyValue ?? '$us');
@@ -207,7 +221,11 @@ export default function SettingsPanel() {
         );
       } else if (sectionToSave === 'reservas') {
         await putSetting('hold.minutes', Number(holdMinutes));
+        await putSetting('hold.warning_minutes', Number(holdWarnMinutes));
         await putSetting('hold.max_stands', Number(maxStands));
+        // DEC-01: la duración de la negociación se configura antes de producción.
+        await putSetting('negotiation.minutes', negotiationMinutes === '' ? null : Number(negotiationMinutes));
+        await putSetting('negotiation.warning_minutes', Number(negotiationWarnMinutes));
         await putSetting('alerts.new_lead_hours', Number(newLeadHours));
         await putSetting('alerts.inactive_days', Number(inactiveDays));
       } else if (sectionToSave === 'precios') {
@@ -282,8 +300,36 @@ export default function SettingsPanel() {
     }
   }
 
+  async function createAdmin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const form = new FormData(event.currentTarget);
+      await apiPost(
+        '/v1/admin/users',
+        {
+          email: String(form.get('email')).trim().toLowerCase(),
+          full_name: String(form.get('full_name')).trim(),
+          role: 'admin',
+          password: String(form.get('password')),
+        },
+        { auth: true },
+      );
+      const rows = await apiGet<{ items: UserOut[] }>('/v1/admin/users', { auth: true });
+      setAdmins((rows.items ?? []).filter((row) => row.role === 'admin'));
+      setCreatingAdmin(false);
+      setNotice('Administrador creado.');
+    } catch (reason) {
+      setError(reason instanceof ApiError ? reason.translation.message : 'No se pudo crear el administrador.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function adminAction(target: UserOut, action: 'block' | 'unblock' | 'deactivate') {
-    if (!window.confirm(`¿Confirmar la acción «${action}» sobre ${target.full_name}?`)) return;
+    if (!await askConfirm(`¿Confirmar la acción «${action}» sobre ${target.full_name}?`)) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -336,7 +382,7 @@ export default function SettingsPanel() {
               <div key={index} className="panel-form-row">
                 <input placeholder="Campo" value={field.campo} onChange={(e) => setLegalFields(legalFields.map((f, i) => (i === index ? { ...f, campo: e.target.value } : f)))} />
                 <input placeholder="Valor" value={field.valor} onChange={(e) => setLegalFields(legalFields.map((f, i) => (i === index ? { ...f, valor: e.target.value } : f)))} />
-                <button type="button" className="btn btn-secondary" onClick={() => setLegalFields(legalFields.filter((_, i) => i !== index))}>Quitar</button>
+                <button type="button" className="btn is-danger" onClick={() => setLegalFields(legalFields.filter((_, i) => i !== index))}>Quitar</button>
               </div>
             ))}
             <button type="button" className="btn btn-secondary" onClick={() => setLegalFields([...legalFields, { campo: '', valor: '' }])}>Agregar campo</button>
@@ -348,7 +394,10 @@ export default function SettingsPanel() {
       {section === 'reservas' && (
         <form className="panel-form" onSubmit={(event) => save('reservas', event)}>
           <label>Duración del bloqueo (min)<input type="number" min={1} value={holdMinutes} onChange={(e) => setHoldMinutes(e.target.value)} /></label>
+          <label>Aviso de bloqueo (min antes de vencer)<input type="number" min={1} value={holdWarnMinutes} onChange={(e) => setHoldWarnMinutes(e.target.value)} /></label>
           <label>Máximo de stands por solicitud<input type="number" min={1} value={maxStands} onChange={(e) => setMaxStands(e.target.value)} /></label>
+          <label>Duración de la negociación (min; obligatoria antes de producción)<input type="number" min={1} value={negotiationMinutes} placeholder="Sin configurar" onChange={(e) => setNegotiationMinutes(e.target.value)} /></label>
+          <label>Aviso de negociación (min antes de vencer)<input type="number" min={1} value={negotiationWarnMinutes} onChange={(e) => setNegotiationWarnMinutes(e.target.value)} /></label>
           <label>Horas laborales para el primer contacto<input type="number" min={1} value={newLeadHours} onChange={(e) => setNewLeadHours(e.target.value)} /></label>
           <label>Días de alerta por inactividad<input type="number" min={1} value={inactiveDays} onChange={(e) => setInactiveDays(e.target.value)} /></label>
           <button className="btn btn-primary" disabled={busy}>Guardar</button>
@@ -444,6 +493,19 @@ export default function SettingsPanel() {
 
       {section === 'usuarios' && (
         <div>
+          <div className="panel-toolbar">
+            <button type="button" className="btn btn-primary" disabled={busy} onClick={() => setCreatingAdmin((value) => !value)}>
+              {creatingAdmin ? 'Cancelar' : 'Crear administrador'}
+            </button>
+          </div>
+          {creatingAdmin && (
+            <form className="panel-form" onSubmit={createAdmin}>
+              <label>Nombre completo*<input name="full_name" required maxLength={120} /></label>
+              <label>Correo de acceso*<input name="email" type="email" required /></label>
+              <label>Contraseña*<input name="password" type="password" minLength={8} maxLength={128} required /></label>
+              <button className="btn btn-primary" disabled={busy}>Crear administrador</button>
+            </form>
+          )}
           <ul className="panel-list">
             {admins.map((admin) => (
               <li key={admin.id} className="panel-list-row">
@@ -454,16 +516,16 @@ export default function SettingsPanel() {
                 </div>
                 <div className="panel-row-actions">
                   {admin.status === 'activo' ? (
-                    <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void adminAction(admin, 'block')}>Bloquear</button>
+                    <button type="button" className="btn is-danger" disabled={busy} onClick={() => void adminAction(admin, 'block')}>Bloquear</button>
                   ) : (
                     <button type="button" className="btn btn-secondary" disabled={busy} onClick={() => void adminAction(admin, 'unblock')}>Desbloquear</button>
                   )}
-                  <button type="button" className="btn btn-secondary" disabled={busy || admin.status === 'inactivo'} onClick={() => void adminAction(admin, 'deactivate')}>Desactivar</button>
+                  <button type="button" className="btn is-danger" disabled={busy || admin.status === 'inactivo'} onClick={() => void adminAction(admin, 'deactivate')}>Desactivar</button>
                 </div>
               </li>
             ))}
           </ul>
-          <p>La creación de administradores y la gestión completa de ejecutivos están en «Ejecutivos».</p>
+          <p>La gestión completa de ejecutivos está en «Ejecutivos».</p>
         </div>
       )}
 

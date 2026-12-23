@@ -8,6 +8,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from app.modules.companies.schemas import ContactIn
 from app.modules.reservations.models import Reservation
 
 
@@ -23,6 +24,31 @@ class SellReservation(BaseModel):
     total_amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
     advance_amount: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     #: Moneda de la venta (`docs/03` §4.3); si no viene, la de la reserva.
+    currency: str | None = Field(default=None, max_length=8)
+    proof_key: str | None = Field(default=None, max_length=255)
+    contract_key: str | None = Field(default=None, max_length=255)
+    notes: str | None = Field(default=None, max_length=500)
+
+
+class LeadSellItem(BaseModel):
+    """Stand (reserva) de la oportunidad incluido en la venta (`docs/03` §4.3).
+
+    `package_id` es el paquete final de la línea; `None` = sin paquete («Beneficios
+    básicos»). El paquete incluye el stand y reemplaza su precio (`docs/04` §1.8).
+    """
+
+    reservation_id: int
+    package_id: int | None = None
+
+
+class LeadSell(BaseModel):
+    """«Registrar venta» multi-línea de una oportunidad (`docs/03` §4.3)."""
+
+    items: list[LeadSellItem] = Field(min_length=1, max_length=20)
+    total_amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    #: Motivo obligatorio cuando el monto difiere del calculado (`docs/03` §4.3).
+    adjust_reason: str | None = Field(default=None, max_length=200)
+    advance_amount: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     currency: str | None = Field(default=None, max_length=8)
     proof_key: str | None = Field(default=None, max_length=255)
     contract_key: str | None = Field(default=None, max_length=255)
@@ -71,6 +97,8 @@ class DirectSaleCompany(BaseModel):
 class DirectSale(BaseModel):
     company_id: int | None = None
     company: DirectSaleCompany | None = None
+    #: Contacto opcional de la venta (`docs/03` §3.5.1).
+    contact: ContactIn | None = None
     items: list[DirectSaleItem] = Field(min_length=1)
     executive_id: int | None = None
     total_amount: Decimal | None = Field(default=None, gt=0, max_digits=12, decimal_places=2)

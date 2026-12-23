@@ -1,3 +1,4 @@
+import { askConfirm } from '../lib/dialog';
 import { useEffect, useRef, useState } from 'react';
 import type { SubmitEvent } from 'react';
 import { apiGet, apiPatch, apiPost, apiPut, apiUpload, ApiError, apiUrl, getAccessToken } from '../lib/api';
@@ -214,7 +215,7 @@ export default function TemplatesPanel() {
   }
 
   async function publish(versionId: number) {
-    if (!selected || !window.confirm('Publicar aprueba esta versión para que los ejecutivos la usen. ¿Continuar?')) return;
+    if (!selected || !await askConfirm('Publicar aprueba esta versión para que los ejecutivos la usen. ¿Continuar?')) return;
     setBusy(true); setError('');
     try {
       const updated = await apiPost<TemplateOut>(`/v1/admin/templates/${selected.id}/publish`, { version_id: versionId }, { auth: true });
@@ -254,7 +255,7 @@ export default function TemplatesPanel() {
   }
 
   async function archiveSelected() {
-    if (!selected || !window.confirm(`¿Archivar la plantilla «${selected.name}»? Dejará de estar disponible sin eliminarse.`)) return;
+    if (!selected || !await askConfirm(`¿Archivar la plantilla «${selected.name}»? Dejará de estar disponible sin eliminarse.`)) return;
     setBusy(true); setError('');
     try {
       const updated = await apiPost<TemplateOut>(`/v1/admin/templates/${selected.id}/archive`, undefined, { auth: true });
@@ -265,7 +266,7 @@ export default function TemplatesPanel() {
   }
 
   async function restoreVersion(versionId: number) {
-    if (!selected || !window.confirm('¿Restaurar esta versión? Volverá a ser la vigente.')) return;
+    if (!selected || !await askConfirm('¿Restaurar esta versión? Volverá a ser la vigente.')) return;
     setBusy(true); setError('');
     try {
       const updated = await apiPost<TemplateOut>(`/v1/admin/templates/${selected.id}/restore-version`, { version_id: versionId }, { auth: true });
@@ -354,7 +355,7 @@ export default function TemplatesPanel() {
                   const tipo = event.target.value as TemplateBlock['tipo'];
                   setBlocks((rows) => rows.map((row) => row === block ? { ...row, tipo, locked: tipo === 'clausula' ? row.locked : false } : row));
                 }}>{BLOCK_TYPES.map((tipo) => <option key={tipo} value={tipo}>{tipo.replaceAll('_', ' ')}</option>)}</select></label>
-                <button type="button" className="btn btn-secondary" onClick={() => setBlocks((rows) => rows.filter((row) => row !== block))}>Quitar bloque</button>
+                <button type="button" className="btn is-danger" onClick={() => setBlocks((rows) => rows.filter((row) => row !== block))}>Quitar bloque</button>
               </div>
               <label>Contenido
                 <textarea ref={(element) => { textRefs.current[`block:${String(block.id)}`] = element; }} onFocus={() => setFocusField({ kind: 'block', id: String(block.id) })} rows={4} value={block.contenido} onChange={(event) => setBlocks((rows) => rows.map((row) => row === block ? { ...row, contenido: event.target.value } : row))} />

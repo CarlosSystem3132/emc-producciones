@@ -321,3 +321,8 @@ export async function fetchAllPages<T>(
   }
   return all;
 }
+
+/** Prefijo de superficie por rol (`docs/04` §5): administrador o ejecutivo. */
+export function apiPrefix(user: { role: string } | null | undefined): string {
+  return user?.role === 'admin' ? '/v1/admin' : '/v1/exec';
+}

@@ -58,6 +58,9 @@ async def admin_create_user(payload: UserCreate, db: DbSession, user: User = Adm
         whatsapp_e164=payload.whatsapp_e164,
         public_email=str(payload.public_email) if payload.public_email else None,
         accepts_assignments=payload.accepts_assignments,
+        experience=payload.experience,
+        sales_goal=payload.sales_goal,
+        status=payload.status,
     )
     return user_out(created)
 

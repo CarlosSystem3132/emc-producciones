@@ -18,7 +18,7 @@ from app.core.clock import utc_now
 from app.core.errors import ProblemError
 from app.modules.audit import service as audit_service
 from app.modules.companies.models import Company
-from app.modules.companies.repository import create_company
+from app.modules.companies.repository import build_contact, create_company
 from app.modules.duplicates.service import register_company_candidates
 from app.modules.leads.models import Activity, Lead
 from app.modules.leads.service import get_lead_or_404
@@ -31,7 +31,7 @@ from app.modules.reservations.models import (
     Reservation,
 )
 from app.modules.stands import service as stands_service
-from app.modules.stands.models import Stand
+from app.modules.stands.models import STAND_RESERVADO, Stand
 from app.modules.stands.service import REASON_VENTA_DIRECTA, write_stand_event
 from app.modules.users.models import User
 
@@ -51,18 +51,25 @@ async def direct_sale(
     proof_key: str | None,
     contract_key: str | None,
     notes: str | None,
+    contact: dict[str, Any] | None,
     exec_max_pct: Decimal,
-) -> tuple[Lead, Reservation | None, list[int]]:
+) -> tuple[Lead, Reservation | None, list[int], list[tuple[int, Decimal | None, dict[str, Any]]]]:
     """Registra la venta directa completa o no registra nada."""
     if company_id is None and company_data is None:
         raise ProblemError(422, "validation_error", reason="company_required")
     data: dict[str, Any] = company_data or {}
 
     company = None
+    matches: list[tuple[int, Decimal | None, dict[str, Any]]] = []
     if company_id is not None:
         company = await db.get(Company, company_id)
         if company is None:
             raise ProblemError(404, "not_found", entity="company")
+        # Contacto opcional sobre la empresa existente (`docs/03` §3.5.1).
+        if contact and any(value for key, value in contact.items() if key != "is_primary"):
+            db.add(build_contact(company.id, contact))
+            company.contact_status = "con_contacto"
+            await db.flush()
     else:
         company = await create_company(
             db,
@@ -73,9 +80,10 @@ async def direct_sale(
             owner_executive_id=executive_id,
             tax_id=data.get("tax_id"),
             rubro_id=data.get("rubro_id"),
+            contact=contact,
         )
         # «Elige o crea la empresa (avisa de duplicados)» (`docs/05` §3.7).
-        await register_company_candidates(db, company)
+        matches = await register_company_candidates(db, company)
 
     # Validación total antes de escribir: si algún stand no está disponible, no se registra nada.
     # Los stands se toman en orden ascendente de `id` (`docs/02` §3) para evitar interbloqueos.
@@ -178,7 +186,7 @@ async def direct_sale(
               "total": str(computed_total), "advance": str(advance_amount)},
     )
     await db.commit()
-    return lead, first_reservation, stand_ids
+    return lead, first_reservation, stand_ids, matches
 
 async def get_reservation_or_404(db: AsyncSession, user: User, reservation_id: int) -> Reservation:
     reservation = await scope.get_reservation(db, user, reservation_id)
@@ -207,6 +215,86 @@ async def sell_reservation(
         contract_key=payload.get("contract_key"),
         notes=payload.get("notes"),
     )
+
+async def sell_lead(
+    db: AsyncSession,
+    user: User,
+    lead_id: int,
+    payload: dict[str, Any],
+) -> tuple[Lead, list[Reservation]]:
+    """«Registrar venta» de los stands de una oportunidad (`docs/03` §4.3).
+
+    Venta multi-línea atómica: todas las reservas elegidas pasan de `reservado` a
+    `vendido` junto con sus stands, o no se registra nada. El monto total declarado
+    (editable con motivo) se guarda en la primera línea y el anticipo solo en la
+    primera, para que los reportes no los cuenten dos veces.
+    """
+    lead = await get_lead_or_404(db, user, lead_id)
+    total_amount = payload["total_amount"]
+    advance_amount = payload.get("advance_amount")
+    if total_amount is None or total_amount <= 0:
+        raise ProblemError(422, "validation_error", reason="amount_required")
+    if advance_amount is not None and advance_amount > 0 and not payload.get("proof_key"):
+        raise ProblemError(422, "validation_error", reason="proof_required")
+
+    entries = sorted(payload.get("items") or [], key=lambda entry: entry["reservation_id"])
+    if not entries:
+        raise ProblemError(422, "validation_error", reason="items_required")
+
+    # Validación completa antes de escribir (`docs/02` §3): orden por id para evitar
+    # interbloqueos. `package_id` indica el paquete final de la línea (None = sin
+    # paquete, «Beneficios básicos»).
+    seen: set[int] = set()
+    plans: list[tuple[Reservation, Stand, Package | None, bool]] = []
+    for index, entry in enumerate(entries):
+        reservation_id = entry["reservation_id"]
+        if reservation_id in seen:
+            raise ProblemError(422, "validation_error", reason="duplicate_item")
+        seen.add(reservation_id)
+        reservation = await get_reservation_or_404(db, user, reservation_id)
+        if reservation.lead_id != lead.id:
+            raise ProblemError(404, "not_found", entity="reservation")
+        if reservation.status != RES_RESERVADO:
+            raise ProblemError(409, "conflict", reason="not_confirmed")
+        stand = await db.get(Stand, reservation.stand_id, with_for_update=True)
+        if stand is None:
+            raise ProblemError(404, "not_found", entity="stand")
+        if stand.status != STAND_RESERVADO:
+            raise ProblemError(409, "conflict", reason="stand_not_reserved")
+        package: Package | None = None
+        if entry.get("package_id") is not None:
+            package = await db.get(Package, entry["package_id"])
+            if package is None or not package.active:
+                raise ProblemError(422, "validation_error", reason="package_not_available")
+        plans.append((reservation, stand, package, index == 0))
+
+    notes = str(payload.get("notes") or "").strip()
+    adjust_reason = str(payload.get("adjust_reason") or "").strip()
+    if adjust_reason:
+        notes = f"{notes} · " if notes else ""
+        notes += f"Monto ajustado: {adjust_reason}"
+
+    sold: list[Reservation] = []
+    for reservation, stand, package, is_first in plans:
+        reservation.package_id = package.id if package is not None else None
+        result = await stands_service.sell_reservation(
+            db, reservation, stand, lead,
+            actor_id=user.id, is_admin=user.role == "admin",
+            total_amount=total_amount,
+            advance_amount=advance_amount if is_first else None,
+            currency=payload.get("currency"),
+            proof_key=payload.get("proof_key"),
+            contract_key=payload.get("contract_key"),
+            notes=notes or None,
+            commit=False,
+        )
+        result.total_amount = total_amount if is_first else None
+        sold.append(result)
+    await db.commit()
+    for row in sold:
+        await db.refresh(row)
+    return lead, sold
+
 
 async def release_reservation(
     db: AsyncSession, user: User, reservation_id: int, payload: dict[str, Any]

@@ -811,11 +811,13 @@ async def sell_reservation(
     proof_key: str | None = None,
     contract_key: str | None = None,
     notes: str | None = None,
+    commit: bool = True,
 ) -> Reservation:
     """Reservado → Vendido. Exige monto; comprobante si hay anticipo (`docs/04` §2).
 
     Solo desde una reserva confirmada (`reservado`): una negociación abierta no se
-    vende sin «Confirmar reserva» (`docs/06` AF-07).
+    vende sin «Confirmar reserva» (`docs/06` AF-07). Con `commit=False` el llamador
+    posee la transacción (venta multi-línea de una oportunidad, `docs/03` §4.3).
     """
     if reservation.status != RES_RESERVADO:
         raise ProblemError(409, "conflict", reason="not_confirmed")
@@ -855,7 +857,14 @@ async def sell_reservation(
             occurred_at=now,
         )
     )
-    await db.commit()
+    # Auditoría de la venta (`docs/02`: toda transición escribe `audit_log`).
+    audit_service.record(
+        db, action="venta_registrada", entity="reservation", entity_id=reservation.id,
+        actor_user_id=actor_id,
+        diff={"stand_id": stand.id, "lead_id": lead.id, "total": str(total_amount)},
+    )
+    if commit:
+        await db.commit()
     return reservation
 
 

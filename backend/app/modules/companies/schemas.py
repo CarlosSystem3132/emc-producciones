@@ -18,6 +18,17 @@ class ContactIn(BaseModel):
     is_primary: bool = True
 
 
+class ContactPatch(BaseModel):
+    """Edición de contacto (`docs/03` §3.2): datos y contacto principal."""
+
+    full_name: str | None = Field(default=None, max_length=120)
+    position: str | None = Field(default=None, max_length=120)
+    email: EmailStr | None = None
+    whatsapp_e164: str | None = Field(default=None, max_length=20)
+    phone: str | None = Field(default=None, max_length=20)
+    is_primary: bool | None = None
+
+
 class CompanyCreate(BaseModel):
     legal_name: str = Field(min_length=1, max_length=200)
     country: str = Field(min_length=1, max_length=60)
@@ -49,8 +60,15 @@ class DoNotContact(BaseModel):
 
 
 class BulkReassign(BaseModel):
+    """Reasignación de cartera (`docs/03` §3.2 y §3.9): ejecutivo elegido o
+    reparto equitativo por menor cartera activa (`docs/03` §3.2.2)."""
+
     company_ids: list[int] = Field(min_length=1)
-    executive_id: int
+    executive_id: int | None = None
+    assignment_mode: str = Field(
+        default="ejecutivo_especifico",
+        pattern="^(ejecutivo_especifico|equitativa)$",
+    )
 
 
 class BulkDoNotContact(BaseModel):

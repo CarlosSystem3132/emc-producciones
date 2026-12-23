@@ -28,6 +28,7 @@ from app.modules.reservations.schemas import (
     CancelReservation,
     DirectSale,
     ExtendNegotiation,
+    LeadSell,
     ReleaseReservation,
     ReserveStand,
     SellReservation,
@@ -62,6 +63,27 @@ async def sell_reservation(
         db, user, reservation_id, payload.model_dump()
     )
     return reservation_out(reservation)
+
+
+@exec_router.post(
+    "/leads/{lead_id}/sell",
+    dependencies=[Depends(require_roles("ejecutivo", "admin"))],
+)
+@admin_router.post(
+    "/leads/{lead_id}/sell", dependencies=[Depends(require_roles("admin"))]
+)
+async def sell_lead(
+    lead_id: int,
+    payload: LeadSell,
+    db: DbSession,
+    user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """«Registrar venta» de los stands de la oportunidad (`docs/03` §4.3)."""
+    lead, sold = await reservations_service.sell_lead(db, user, lead_id, payload.model_dump())
+    return {
+        "lead": lead_out(lead),
+        "reservations": [reservation_out(row) for row in sold],
+    }
 
 
 @exec_router.post(
@@ -190,11 +212,12 @@ async def admin_register_direct_sale(
     payload: DirectSale, db: DbSession, user: User = Depends(get_current_user)
 ) -> dict[str, Any]:
     data = payload.model_dump()
-    lead, reservation, stand_ids = await reservations_service.direct_sale(
+    lead, reservation, stand_ids, matches = await reservations_service.direct_sale(
         db,
         actor=user,
         company_id=data.get("company_id"),
         company_data=data.get("company"),
+        contact=data.get("contact"),
         items=data["items"],
         executive_id=data.get("executive_id"),
         total_amount=data.get("total_amount"),
@@ -210,6 +233,10 @@ async def admin_register_direct_sale(
         "lead": lead_out(lead),
         "reservation": reservation_out(reservation) if reservation else None,
         "stands": stand_ids,
+        # Aviso de duplicados al crear la empresa (`docs/03` §3.5.1).
+        "duplicate_candidates": [
+            {"company_id": m[0], "score": str(m[1]), **m[2]} for m in matches
+        ],
     }
 
 
